@@ -176,6 +176,54 @@ jobs:
             echo "- screenshots taken 60, 150 and 300 seconds after start (see artifacts)"
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # contrib and ports are built on top of the finished system. A failure
+      # here does not fail the run: the step records how far the build got
+      # and which files it added to the system tree.
+      - name: Build contrib and ports
+        run: |
+          cd "$ROOT/src"
+          for r in contrib ports; do
+            git clone -q --depth 1 "https://github.com/aros-development-team/$r" "$r"
+            echo "$r $(git -C "$r" rev-parse HEAD)" >> "$ROOT/extras-commits.txt"
+          done
+          tree="$ROOT/build/bin/$TARGET/AROS"
+          list() { (cd "$tree" && find . -type f | LC_ALL=C sort) > "$1"; }
+          list "$ROOT/files-base.lst"
+          cd "$ROOT/build"
+          echo "### contrib and ports" >> "$GITHUB_STEP_SUMMARY"
+          cat "$ROOT/extras-commits.txt" | sed 's/^/- /' >> "$GITHUB_STEP_SUMMARY"
+          prev="$ROOT/files-base.lst"
+          for r in contrib ports; do
+            start=$(date +%s)
+            timeout 150m make -j"$(nproc)" "$r" > "$ROOT/build-$r.log" 2>&1 && rc=0 || rc=$?
+            list "$ROOT/files-$r.lst"
+            LC_ALL=C comm -13 "$prev" "$ROOT/files-$r.lst" > "$ROOT/added-$r.lst"
+            prev="$ROOT/files-$r.lst"
+            {
+              echo
+              echo "**$r**: exit code $rc, $(( ($(date +%s) - start) / 60 )) min, $(wc -l < "$ROOT/added-$r.lst") files added"
+              echo
+              echo "| Drawer | Files |"
+              echo "|---|---|"
+              cut -d/ -f2-4 "$ROOT/added-$r.lst" | LC_ALL=C sort | uniq -c | sort -rn | head -n 150 |
+                awk '{n=$1; $1=""; sub(/^ /,""); print "| " $0 " | " n " |"}'
+            } >> "$GITHUB_STEP_SUMMARY"
+            tail -n 60 "$ROOT/build-$r.log"
+          done
+          { echo '```'; df -h / /mnt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload file lists and logs of contrib and ports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: extras-${{ needs.toolchain.outputs.sha }}
+          retention-days: 7
+          path: |
+            /home/runner/aros/extras-commits.txt
+            /home/runner/aros/added-*.lst
+            /home/runner/aros/build-contrib.log
+            /home/runner/aros/build-ports.log
+
       - name: Upload results
         if: always()
         uses: actions/upload-artifact@v4
