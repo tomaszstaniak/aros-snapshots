@@ -176,54 +176,6 @@ jobs:
             echo "- screenshots taken 60, 150 and 300 seconds after start (see artifacts)"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      # contrib and ports are built on top of the finished system. A failure
-      # here does not fail the run: the step records how far the build got
-      # and which files it added to the system tree.
-      - name: Build contrib and ports
-        run: |
-          cd "$ROOT/src"
-          for r in contrib ports; do
-            git clone -q --depth 1 "https://github.com/aros-development-team/$r" "$r"
-            echo "$r $(git -C "$r" rev-parse HEAD)" >> "$ROOT/extras-commits.txt"
-          done
-          tree="$ROOT/build/bin/$TARGET/AROS"
-          list() { (cd "$tree" && find . -type f | LC_ALL=C sort) > "$1"; }
-          list "$ROOT/files-base.lst"
-          cd "$ROOT/build"
-          echo "### contrib and ports" >> "$GITHUB_STEP_SUMMARY"
-          cat "$ROOT/extras-commits.txt" | sed 's/^/- /' >> "$GITHUB_STEP_SUMMARY"
-          prev="$ROOT/files-base.lst"
-          for r in contrib ports; do
-            start=$(date +%s)
-            timeout 150m make -j"$(nproc)" "$r" > "$ROOT/build-$r.log" 2>&1 && rc=0 || rc=$?
-            list "$ROOT/files-$r.lst"
-            LC_ALL=C comm -13 "$prev" "$ROOT/files-$r.lst" > "$ROOT/added-$r.lst"
-            prev="$ROOT/files-$r.lst"
-            {
-              echo
-              echo "**$r**: exit code $rc, $(( ($(date +%s) - start) / 60 )) min, $(wc -l < "$ROOT/added-$r.lst") files added"
-              echo
-              echo "| Drawer | Files |"
-              echo "|---|---|"
-              cut -d/ -f2-4 "$ROOT/added-$r.lst" | LC_ALL=C sort | uniq -c | sort -rn | head -n 150 |
-                awk '{n=$1; $1=""; sub(/^ /,""); print "| " $0 " | " n " |"}'
-            } >> "$GITHUB_STEP_SUMMARY"
-            tail -n 60 "$ROOT/build-$r.log"
-          done
-          { echo '```'; df -h / /mnt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Upload file lists and logs of contrib and ports
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: extras-${{ needs.toolchain.outputs.sha }}
-          retention-days: 7
-          path: |
-            /home/runner/aros/extras-commits.txt
-            /home/runner/aros/added-*.lst
-            /home/runner/aros/build-contrib.log
-            /home/runner/aros/build-ports.log
-
       - name: Upload results
         if: always()
         uses: actions/upload-artifact@v4
@@ -236,3 +188,98 @@ jobs:
             /home/runner/aros/serial.log
             /home/runner/aros/shot-*.png
             ${{ env.ISO }}
+
+  # contrib and ports are built in jobs of their own, each on top of a system
+  # it builds itself. A port or a contrib part that fails does not fail the
+  # run: the job records how far it got and which files were added.
+  extras:
+    needs: toolchain
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: contrib
+            categories: ""
+          - name: ports-game
+            categories: game
+          - name: ports-print-office-text
+            categories: print office text
+          - name: ports-media
+            categories: emulation audio video graphics
+          - name: ports-other
+            categories: archive devel filetool library network scientific shell
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+
+      - name: Fetch sources
+        run: |
+          mkdir -p "$ROOT" && cd "$ROOT"
+          git init -q src && cd src
+          git remote add origin "$AROS_REPO"
+          git fetch -q --depth 1 origin "${{ needs.toolchain.outputs.sha }}"
+          git checkout -q FETCH_HEAD
+          git submodule update -q --init --recursive --depth 1
+          for r in contrib ports; do
+            git clone -q --depth 1 "https://github.com/aros-development-team/$r" "$r"
+            echo "- $r \`$(git -C "$r" rev-parse HEAD)\`" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+      - name: Restore the toolchain
+        uses: actions/cache/restore@v4
+        with:
+          path: /home/runner/aros/toolchain
+          key: ${{ needs.toolchain.outputs.key }}
+          fail-on-cache-miss: true
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y $APT_PACKAGES
+
+      - name: Build the system
+        run: |
+          mkdir -p "$ROOT/build" "$ROOT/portssources" && cd "$ROOT/build"
+          "$ROOT/src/configure" --target=$TARGET --enable-build-type=nightly \
+            --with-portssources="$ROOT/portssources" \
+            --with-aros-toolchain-install="$ROOT/toolchain" --with-aros-toolchain=yes
+          make -j"$(nproc)" > "$ROOT/build.log" 2>&1 || { tail -n 200 "$ROOT/build.log"; exit 1; }
+
+      - name: Build contrib
+        if: matrix.name == 'contrib'
+        run: |
+          tree="$ROOT/build/bin/$TARGET/AROS"
+          mkdir -p "$ROOT/ports-out"
+          (cd "$tree" && find . -type f | LC_ALL=C sort) > "$ROOT/before.lst"
+          cd "$ROOT/build"
+          start=$(date +%s)
+          timeout 290m make -j"$(nproc)" contrib > "$ROOT/ports-out/build-contrib.log" 2>&1 && rc=0 || rc=$?
+          (cd "$tree" && find . -type f | LC_ALL=C sort) > "$ROOT/after.lst"
+          LC_ALL=C comm -13 "$ROOT/before.lst" "$ROOT/after.lst" > "$ROOT/ports-out/added-contrib.lst"
+          {
+            echo "### contrib"
+            echo "exit code $rc, $(( ($(date +%s) - start) / 60 )) min, $(wc -l < "$ROOT/ports-out/added-contrib.lst") files added"
+            echo
+            echo "| Drawer | Files |"
+            echo "|---|---|"
+            cut -d/ -f2-4 "$ROOT/ports-out/added-contrib.lst" | LC_ALL=C sort | uniq -c | sort -rn | head -n 200 |
+              awk '{n=$1; $1=""; sub(/^ /,""); print "| " $0 " | " n " |"}'
+            echo '```'; df -h /; echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          tail -n 40 "$ROOT/ports-out/build-contrib.log"
+
+      - name: Build ports
+        if: matrix.name != 'contrib'
+        run: scripts/build-ports.sh "$ROOT" "$TARGET" ${{ matrix.categories }}
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}-${{ needs.toolchain.outputs.sha }}
+          retention-days: 7
+          path: /home/runner/aros/ports-out
