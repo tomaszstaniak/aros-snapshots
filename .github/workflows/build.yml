@@ -10,6 +10,10 @@ on:
       ref:
         description: Commit, tag or branch of aros-development-team/AROS
         default: master
+      extras:
+        description: Also build contrib and the ports (takes hours)
+        type: boolean
+        default: false
 
 env:
   AROS_REPO: https://github.com/aros-development-team/AROS
@@ -198,6 +202,7 @@ jobs:
   # it builds itself. A port or a contrib part that fails does not fail the
   # run: the job records how far it got and which files were added.
   extras:
+    if: inputs.extras
     needs: toolchain
     runs-on: ubuntu-24.04
     timeout-minutes: 355
