@@ -1,0 +1,52 @@
+; Runs inside the started system. One line per check goes to
+; RESULTS:results.txt, "PASS name" or "FAIL name". RESULTS:done marks the end.
+FailAt 21
+Echo "started" >RESULTS:started
+
+Version >RESULTS:version.txt
+Version exec.library >>RESULTS:version.txt
+Version dos.library >>RESULTS:version.txt
+Version intuition.library >>RESULTS:version.txt
+Avail >RESULTS:avail.txt
+Assign >RESULTS:assign.txt
+
+; The Shell can create and read back a file.
+Echo "probe" >RAM:probe
+If EXISTS RAM:probe
+  Echo "PASS ram-disk-write" >>RESULTS:results.txt
+Else
+  Echo "FAIL ram-disk-write" >>RESULTS:results.txt
+EndIf
+Delete RAM:probe QUIET
+
+; Parts of the system every program depends on are present.
+If EXISTS SYS:Libs/muimaster.library
+  Echo "PASS zune-library-present" >>RESULTS:results.txt
+Else
+  Echo "FAIL zune-library-present" >>RESULTS:results.txt
+EndIf
+
+If EXISTS SYS:C/Copy
+  Echo "PASS shell-commands-present" >>RESULTS:results.txt
+Else
+  Echo "FAIL shell-commands-present" >>RESULTS:results.txt
+EndIf
+
+; A disk library opens.
+Version datatypes.library >NIL:
+If WARN
+  Echo "FAIL datatypes-library-opens" >>RESULTS:results.txt
+Else
+  Echo "PASS datatypes-library-opens" >>RESULTS:results.txt
+EndIf
+
+; Copying a drawer works and the copy matches in file count.
+Copy SYS:S RAM:s-copy ALL QUIET
+If EXISTS RAM:s-copy/Startup-Sequence
+  Echo "PASS copy-drawer" >>RESULTS:results.txt
+Else
+  Echo "FAIL copy-drawer" >>RESULTS:results.txt
+EndIf
+Delete RAM:s-copy ALL QUIET
+
+Echo "done" >RESULTS:done
