@@ -30,6 +30,15 @@ for cat in "$@"; do
     port=$(basename "$(dirname "$mk")")
     targets=$(sed -n "s/^#MM-\{0,1\}[[:space:]]*ports-$cat[[:space:]]*:[[:space:]]*//p" "$mk" | tr -d '\\' | xargs)
     [ -n "$targets" ] || targets="ports-$cat-$port"
+    # A target named after the CPU is the category's own switch; the port
+    # behind it is ports-<category>-<port>.
+    case "$targets" in *'$(AROS_TARGET_CPU)'*) targets="ports-$cat-$port" ;; esac
+    # Ports written in Rust need a toolchain configured with --enable-rust.
+    case "$targets" in
+      *'$(TARGET_RUST)'*)
+        printf '%s\t%s\t%s\t%s\t%s\tskipped (needs Rust)\t0\t0\n' "$cat" "$port" "$targets" "$version" "$drawer" >> "$table"
+        continue ;;
+    esac
     version=$(field VERSION "$mk")
     drawer=$(field TARGETDIR "$mk")
 
