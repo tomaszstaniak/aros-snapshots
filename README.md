@@ -10,6 +10,8 @@ The `Test an AROS boot ISO` workflow runs a test script against the ISO of an ea
 
 The same run packs the built system (everything outside `Developer`) as the apkg system package `aros-base`, publishes it into a signed channel and tests it inside the started system: a second disk is partitioned and formatted, the system is copied to it, apkg takes the copy over, verifies it, and repairs a deleted and an overwritten file. `scripts/apkg-system-test.sh` does all of it and also runs locally. The keys are made for each run; nothing published here is meant to be installed.
 
+`tests/apkg-update` is the update from one build to the next, with the power cut in the middle: the copy of an older build is taken over, the update to a newer build is started, the machine is reset as soon as apkg begins to place files, and after the restart apkg has to finish the update and the system has to verify as the newer build. It needs the ISO of the older build and channels made from two builds, so it is run by hand for now.
+
 To run the guest test on your own machine against any AROS pc-x86_64 boot ISO (needs QEMU, mtools and xorriso):
 
 ```sh

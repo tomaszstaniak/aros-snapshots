@@ -1,0 +1,4 @@
+; Started with Run by the test script: the update that gets interrupted.
+Stack 8388608
+testinput:apkg >NIL: channel-update Target: testinput:channel-ab $apkgchannel aros-base --policy testinput:policy.json --yes
+Echo "finished" >RAM:update-finished

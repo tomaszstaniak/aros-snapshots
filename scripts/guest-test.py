@@ -82,8 +82,11 @@ class Qmp:
     def shot(self, path):
         self.cmd('screendump', filename=path)
         time.sleep(0.5)
-        with open(path, 'rb') as f:
-            return hashlib.sha256(f.read()).hexdigest()
+        try:
+            with open(path, 'rb') as f:
+                return hashlib.sha256(f.read()).hexdigest()
+        except FileNotFoundError:          # no picture: the display is gone
+            return None
 
 
 def main():
@@ -170,7 +173,7 @@ def main():
                 if outcome != 'reboot' or report['restarts'] >= 5:
                     break
                 report['restarts'] += 1
-                time.sleep(5)
+                time.sleep(1)                  # a test may ask for the reset mid-write
                 q.cmd('system_reset')
                 if wait_for_desktop() is None:
                     break

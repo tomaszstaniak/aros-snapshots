@@ -1,0 +1,125 @@
+; Updates a system from one build to the next with apkg, and cuts the power
+; in the middle of it.
+;
+; The CD holds two channels made with the same keys: channel-a offers the
+; build this CD was started from, channel-ab offers that build and a newer
+; one. Pass 1 partitions the second disk. Pass 2 formats it, copies the
+; running system to it, lets apkg take the copy over as aros-base (the older
+; build) and starts the update to the newer build; as soon as apkg has decided
+; to place files, the machine is reset. Pass 3 runs the update again: apkg
+; first finishes the interrupted one. The system must then verify as the
+; newer build.
+;
+; Beside this script: apkg, channel-a/, channel-ab/, policy.json, settings
+; (SetEnv lines for apkgchannel, apkgtarget and apkgnew, the newer version),
+; yes and update-in-background.
+FailAt 21
+If EXISTS RESULTS:started1
+  Skip pass3
+EndIf
+If EXISTS RESULTS:started
+  Skip pass2
+EndIf
+
+; ---- pass 1
+Echo "started" >RESULTS:started
+Partition DEVICE ata.device UNIT 1 SYSSIZE 3000 SYSTYPE SFS SYSNAME TGT FORCE QUIET >RESULTS:partition.txt
+Echo "PASS partition-created" >>RESULTS:results.txt
+Echo "reboot" >RESULTS:reboot1
+Quit
+
+; ---- pass 2
+Lab pass2
+Echo "started" >RESULTS:started1
+Version >RESULTS:version.txt
+Stack 8388608
+Execute testinput:settings
+SFSformat <testinput:yes >RESULTS:format.txt DEVICE TGT: NAME Target
+Copy SYS:~(Developer#?) Target: ALL CLONE QUIET
+If EXISTS Target:C/Copy
+  Echo "PASS system-copied" >>RESULTS:results.txt
+Else
+  Echo "FAIL system-copied" >>RESULTS:results.txt
+  Echo "done" >RESULTS:done
+  Quit
+EndIf
+
+testinput:apkg >RESULTS:takeover.txt channel-update Target: testinput:channel-a $apkgchannel aros-base --policy testinput:policy.json --target $apkgtarget --takeover --yes
+Set rc $RC
+Echo "rc=$rc" >RESULTS:takeover-rc.txt
+If $rc EQ 0 VAL
+  Echo "PASS takeover-of-older-build" >>RESULTS:results.txt
+Else
+  Echo "FAIL takeover-of-older-build" >>RESULTS:results.txt
+EndIf
+testinput:apkg >RESULTS:verify-older.txt verify Target: aros-base
+Search RESULTS:verify-older.txt "changed 0" >NIL:
+Set rc $RC
+Search RESULTS:verify-older.txt "missing 0" >NIL:
+Set rc2 $RC
+If "$rc$rc2" EQ "00"
+  Echo "PASS verify-older-build" >>RESULTS:results.txt
+Else
+  Echo "FAIL verify-older-build" >>RESULTS:results.txt
+EndIf
+
+; The update runs beside this script. The decision marker of its journal
+; says that files are being placed; the reset follows within seconds.
+Date >RESULTS:time-update-start.txt
+Run >NIL: <NIL: Execute testinput:update-in-background
+Lab waiting
+If EXISTS RAM:update-finished
+  Echo "update finished before it could be interrupted" >RESULTS:not-interrupted.txt
+  Skip pass3
+EndIf
+If NOT EXISTS Target:.apkg-transaction/decision
+  Wait 1
+  Skip waiting BACK
+EndIf
+Date >RESULTS:time-decision-seen.txt
+Echo "reboot" >RESULTS:reboot2
+Wait 600
+Quit
+
+; ---- pass 3
+Lab pass3
+Echo "started" >RESULTS:started2
+Stack 8388608
+Execute testinput:settings
+List Target: >RESULTS:target-after-reset.txt
+testinput:apkg >RESULTS:inspect-after-reset.txt inspect Target:
+; The journal still holds the decision marker: the update was cut after apkg
+; had decided and before it finished.
+If EXISTS RESULTS:time-decision-seen.txt
+  If EXISTS Target:.apkg-transaction/decision
+    Echo "PASS update-was-interrupted" >>RESULTS:results.txt
+  Else
+    Echo "FAIL update-was-interrupted" >>RESULTS:results.txt
+  EndIf
+EndIf
+
+testinput:apkg >RESULTS:update.txt channel-update Target: testinput:channel-ab $apkgchannel aros-base --policy testinput:policy.json --yes
+Set rc $RC
+Echo "rc=$rc" >RESULTS:update-rc.txt
+If $rc EQ 0 VAL
+  Echo "PASS update-completes-after-reset" >>RESULTS:results.txt
+Else
+  Echo "FAIL update-completes-after-reset" >>RESULTS:results.txt
+EndIf
+testinput:apkg >RESULTS:inspect-end.txt inspect Target:
+
+testinput:apkg >RESULTS:verify-newer.txt verify Target: aros-base
+Search RESULTS:verify-newer.txt "aros-base $apkgnew" >NIL:
+Set rc0 $RC
+Search RESULTS:verify-newer.txt "changed 0" >NIL:
+Set rc $RC
+Search RESULTS:verify-newer.txt "missing 0" >NIL:
+Set rc2 $RC
+If "$rc0$rc$rc2" EQ "000"
+  Echo "PASS verify-newer-build" >>RESULTS:results.txt
+Else
+  Echo "FAIL verify-newer-build" >>RESULTS:results.txt
+EndIf
+List Target: >RESULTS:target-end.txt
+Info >RESULTS:info.txt
+Echo "done" >RESULTS:done
