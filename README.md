@@ -8,6 +8,8 @@ The workflow runs every night on the current master and can be started by hand f
 
 The `Test an AROS boot ISO` workflow runs a test script against the ISO of an earlier run without building anything. `tests/selftest-fail` holds a script with one failing check, to confirm that a failed check turns a run red.
 
+The same run packs the built system (everything outside `Developer`) as the apkg system package `aros-base`, publishes it into a signed channel and tests it inside the started system: a second disk is partitioned and formatted, the system is copied to it, apkg takes the copy over, verifies it, and repairs a deleted and an overwritten file. `scripts/apkg-system-test.sh` does all of it and also runs locally. The keys are made for each run; nothing published here is meant to be installed.
+
 To run the guest test on your own machine against any AROS pc-x86_64 boot ISO (needs QEMU, mtools and xorriso):
 
 ```sh

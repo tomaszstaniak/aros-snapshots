@@ -1,0 +1,116 @@
+; Adopts a copy of the running system with apkg and verifies it.
+;
+; The machine has an empty second hard disk (ata.device unit 1). The first
+; pass partitions it and asks for a restart. The second pass formats the
+; partition, copies the system files to it, lets apkg take the copy over as
+; the system package aros-base from the channel on this CD, and verifies it.
+; A third part damages the copy and lets apkg repair it.
+;
+; Beside this script the CD holds: apkg, channel/ (a signed file channel),
+; policy.json and settings (SetEnv lines for the channel id and the target).
+FailAt 21
+
+If NOT EXISTS RESULTS:started
+  Echo "started" >RESULTS:started
+  Partition DEVICE ata.device UNIT 1 SYSSIZE 3000 SYSTYPE SFS SYSNAME TGT FORCE QUIET >RESULTS:partition.txt
+  Echo "PASS partition-created" >>RESULTS:results.txt
+  Echo "reboot" >RESULTS:reboot1
+  Quit
+EndIf
+
+Echo "started" >RESULTS:started1
+Version >RESULTS:version.txt
+Stack 8388608
+
+; SFSformat asks for one key of confirmation on its input.
+SFSformat <testinput:yes >RESULTS:format.txt DEVICE TGT: NAME Target
+If EXISTS Target:
+  Echo "PASS target-formatted" >>RESULTS:results.txt
+Else
+  Echo "FAIL target-formatted" >>RESULTS:results.txt
+  Echo "done" >RESULTS:done
+  Quit
+EndIf
+
+; A plain copy of the system files, as an installed system that apkg has
+; never seen. The Developer drawer is not part of aros-base and stays behind.
+Date >RESULTS:time-1-copy-start.txt
+Copy SYS:~(Developer#?) Target: ALL CLONE QUIET
+Echo "rc=$RC" >RESULTS:copy-rc.txt
+Date >RESULTS:time-2-copy-end.txt
+If EXISTS Target:C/Copy
+  Echo "PASS system-copied" >>RESULTS:results.txt
+Else
+  Echo "FAIL system-copied" >>RESULTS:results.txt
+EndIf
+
+; settings: SetEnv lines for apkgchannel (the channel id) and apkgtarget.
+Execute testinput:settings
+
+testinput:apkg >RESULTS:takeover.txt channel-update Target: testinput:channel $apkgchannel aros-base --policy testinput:policy.json --target $apkgtarget --takeover --yes
+Set rc $RC
+Echo "rc=$rc" >RESULTS:takeover-rc.txt
+If $rc EQ 0 VAL
+  Echo "PASS takeover" >>RESULTS:results.txt
+Else
+  Echo "FAIL takeover" >>RESULTS:results.txt
+EndIf
+Date >RESULTS:time-3-takeover-end.txt
+
+testinput:apkg >RESULTS:verify.txt verify Target: aros-base
+; verify ends with code 0 whatever it finds, so its totals are read.
+Search RESULTS:verify.txt "changed 0" >NIL:
+Set rc $RC
+Search RESULTS:verify.txt "missing 0" >NIL:
+Set rc2 $RC
+If "$rc$rc2" EQ "00"
+  Echo "PASS verify-after-takeover" >>RESULTS:results.txt
+Else
+  Echo "FAIL verify-after-takeover" >>RESULTS:results.txt
+EndIf
+Date >RESULTS:time-4-verify-end.txt
+
+; Damage: one system file deleted, one overwritten. Verify must report both
+; and repair must restore both.
+Delete Target:C/Copy QUIET
+Echo "damaged" >Target:Libs/muimaster.library
+testinput:apkg >RESULTS:verify-damaged.txt verify Target: aros-base
+; verify ends with code 0 whatever it finds, so its totals are read.
+Search RESULTS:verify-damaged.txt "changed 1" >NIL:
+Set rc $RC
+Search RESULTS:verify-damaged.txt "missing 1" >NIL:
+Set rc2 $RC
+If "$rc$rc2" EQ "00"
+  Echo "PASS verify-reports-damage" >>RESULTS:results.txt
+Else
+  Echo "FAIL verify-reports-damage" >>RESULTS:results.txt
+EndIf
+testinput:apkg >RESULTS:repair.txt channel-update Target: testinput:channel $apkgchannel aros-base --policy testinput:policy.json --repair --yes
+Set rc $RC
+Echo "rc=$rc" >RESULTS:repair-rc.txt
+If $rc EQ 0 VAL
+  Echo "PASS repair" >>RESULTS:results.txt
+Else
+  Echo "FAIL repair" >>RESULTS:results.txt
+EndIf
+testinput:apkg >RESULTS:verify-repaired.txt verify Target: aros-base
+; verify ends with code 0 whatever it finds, so its totals are read.
+Search RESULTS:verify-repaired.txt "changed 0" >NIL:
+Set rc $RC
+Search RESULTS:verify-repaired.txt "missing 0" >NIL:
+Set rc2 $RC
+If "$rc$rc2" EQ "00"
+  Echo "PASS verify-after-repair" >>RESULTS:results.txt
+Else
+  Echo "FAIL verify-after-repair" >>RESULTS:results.txt
+EndIf
+If EXISTS Target:C/Copy
+  Echo "PASS repair-restored-deleted-file" >>RESULTS:results.txt
+Else
+  Echo "FAIL repair-restored-deleted-file" >>RESULTS:results.txt
+EndIf
+List Target: >RESULTS:target-list.txt
+Info >RESULTS:info.txt
+Date >RESULTS:time-5-end.txt
+
+Echo "done" >RESULTS:done

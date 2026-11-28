@@ -22,6 +22,9 @@ env:
   AROS_REPO: https://github.com/aros-development-team/AROS
   TARGET: pc-x86_64
   ROOT: /home/runner/aros
+  # apkg with system packages; the commit is pinned.
+  APKG_REPO: https://github.com/pomaros/apkg-fusion
+  APKG_REF: 20406a665e67b478ea33f36e6d83dffe78ca4ccf
   APT_PACKAGES: >-
     libpng-dev zlib1g-dev libxcursor-dev libgl1-mesa-dev libasound2-dev
     gawk bison flex netpbm automake cmake genisoimage meson ninja-build
@@ -176,6 +179,23 @@ jobs:
           for f in "$ROOT"/guest-test/*.ppm; do pnmtopng "$f" > "${f%.ppm}.png" && rm "$f"; done
           exit $rc
 
+      # The built system is packed as the apkg system package aros-base. In
+      # the started system a plain copy of the system on a second disk is
+      # taken over by apkg, verified, damaged and repaired.
+      - name: Test the system as an apkg package
+        run: |
+          git init -q "$ROOT/apkg" && cd "$ROOT/apkg"
+          git fetch -q --depth 1 "$APKG_REPO" "$APKG_REF" && git checkout -q FETCH_HEAD
+          cd "$GITHUB_WORKSPACE"
+          accel=tcg
+          if [ -e /dev/kvm ]; then accel=kvm; fi
+          version=$(TZ=UTC git -C "$ROOT/src" log -1 --date=format-local:%Y%m%d --format=%cd)
+          rc=0
+          scripts/apkg-system-test.sh "$ISO" "$ROOT/build/bin/$TARGET/AROS" \
+            "$ROOT/toolchain/x86_64-aros-gcc" "$ROOT/apkg" "$version" "$ROOT/apkg-test" "$accel" || rc=$?
+          for f in "$ROOT"/apkg-test/results/*.ppm; do pnmtopng "$f" > "${f%.ppm}.png" && rm "$f"; done
+          exit $rc
+
       - name: Upload results
         if: always()
         uses: actions/upload-artifact@v4
@@ -186,6 +206,8 @@ jobs:
             /home/runner/aros/build.log
             /home/runner/aros/manifest.sha256
             /home/runner/aros/guest-test
+            /home/runner/aros/apkg-test/results
+            /home/runner/aros/apkg-test/package.json
             ${{ env.ISO }}
 
   # contrib and ports are built in jobs of their own, each on top of a system
