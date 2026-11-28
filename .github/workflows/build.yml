@@ -5,6 +5,9 @@ name: Build AROS pc-x86_64
 # how long each part took and how much disk it used.
 
 on:
+  # Every night, the current master.
+  schedule:
+    - cron: "17 2 * * *"
   workflow_dispatch:
     inputs:
       ref:
@@ -40,7 +43,7 @@ jobs:
           mkdir -p "$ROOT" && cd "$ROOT"
           git init -q src && cd src
           git remote add origin "$AROS_REPO"
-          git fetch -q --depth 1 origin "${{ inputs.ref }}"
+          git fetch -q --depth 1 origin "${{ inputs.ref || 'master' }}"
           git checkout -q FETCH_HEAD
           sha=$(git rev-parse HEAD)
           key=$(git ls-tree -r HEAD tools/crosstools configure | sha256sum | cut -c1-16)
@@ -169,21 +172,8 @@ jobs:
           if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; accel=kvm; fi
           rc=0
           python3 scripts/guest-test.py --iso "$ISO" --tests tests/guest \
-            --out "$ROOT/guest-test" --accel "$accel" || rc=$?
+            --out "$ROOT/guest-test" --accel "$accel" --summary "$GITHUB_STEP_SUMMARY" || rc=$?
           for f in "$ROOT"/guest-test/*.ppm; do pnmtopng "$f" > "${f%.ppm}.png" && rm "$f"; done
-          python3 - "$ROOT/guest-test/report.json" "$accel" >> "$GITHUB_STEP_SUMMARY" <<'PY'
-          import json, sys
-          r = json.load(open(sys.argv[1]))
-          print("### Test of the started system")
-          print(f"- accelerator: {sys.argv[2]}")
-          print(f"- desktop reached: {r['booted']} ({r['boot_seconds']} s)")
-          print(f"- test script finished: {r['finished']}")
-          print()
-          print("| Check | Result |")
-          print("|---|---|")
-          for c in r["checks"]:
-              print(f"| {c['name']} | {c['result']} |")
-          PY
           exit $rc
 
       - name: Upload results
@@ -267,12 +257,31 @@ jobs:
           (cd "$tree" && find . -type f | LC_ALL=C sort) > "$ROOT/before.lst"
           cd "$ROOT/build"
           start=$(date +%s)
-          timeout 290m make -j"$(nproc)" contrib > "$ROOT/ports-out/build-contrib.log" 2>&1 && rc=0 || rc=$?
+          log="$ROOT/ports-out/build-contrib.log"
+          setsid make -j"$(nproc)" contrib > "$log" 2>&1 &
+          pid=$!
+          # Stops the build after 290 minutes, or when the log has not grown
+          # for 20 minutes, and records which processes were running then.
+          rc=running
+          while [ "$rc" = running ]; do
+            sleep 30
+            if ! kill -0 "$pid" 2>/dev/null; then
+              wait "$pid" && rc=0 || rc=$?
+            elif [ $(( $(date +%s) - start )) -gt 17400 ]; then
+              rc="stopped after 290 min"
+            elif [ $(( $(date +%s) - $(stat -c %Y "$log") )) -gt 1200 ]; then
+              rc="stopped, no output for 20 min"
+            fi
+          done
+          if kill -0 "$pid" 2>/dev/null; then
+            ps -eo pid,ppid,etimes,stat,args --forest > "$ROOT/ports-out/processes-when-stopped.txt"
+            kill -TERM -- "-$pid"; sleep 5; kill -KILL -- "-$pid" 2>/dev/null || true
+          fi
           (cd "$tree" && find . -type f | LC_ALL=C sort) > "$ROOT/after.lst"
           LC_ALL=C comm -13 "$ROOT/before.lst" "$ROOT/after.lst" > "$ROOT/ports-out/added-contrib.lst"
           {
             echo "### contrib"
-            echo "exit code $rc, $(( ($(date +%s) - start) / 60 )) min, $(wc -l < "$ROOT/ports-out/added-contrib.lst") files added"
+            echo "result: $rc, $(( ($(date +%s) - start) / 60 )) min, $(wc -l < "$ROOT/ports-out/added-contrib.lst") files added"
             echo
             echo "| Drawer | Files |"
             echo "|---|---|"

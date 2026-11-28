@@ -1,0 +1,11 @@
+; Checks the test runner itself: one check passes and one fails, so a run
+; with this script must be reported as failed.
+FailAt 21
+Echo "started" >RESULTS:started
+Echo "PASS runner-reports-pass" >>RESULTS:results.txt
+If EXISTS SYS:no-such-file
+  Echo "PASS runner-reports-fail" >>RESULTS:results.txt
+Else
+  Echo "FAIL runner-reports-fail" >>RESULTS:results.txt
+EndIf
+Echo "done" >RESULTS:done

@@ -3,6 +3,7 @@
 and reads its results back.
 
     guest-test.py --iso aros.iso --tests tests/guest --out results [--accel kvm]
+                  [--summary summary.md]
 
 The ISO is used as it is. The tests travel on a second CD (volume TESTINPUT)
 and the results come back on a FAT disk (volume RESULTS). Once the desktop
@@ -89,6 +90,7 @@ def main():
     ap.add_argument('--accel', default='tcg')
     ap.add_argument('--boot-timeout', type=int, default=300)
     ap.add_argument('--run-timeout', type=int, default=300)
+    ap.add_argument('--summary', help='append a Markdown summary to this file')
     a = ap.parse_args()
 
     os.makedirs(a.out, exist_ok=True)
@@ -160,6 +162,15 @@ def main():
         json.dump(report, f, indent=1)
 
     failed = [c['name'] for c in report['checks'] if c['result'] == 'FAIL']
+    if a.summary:
+        with open(a.summary, 'a') as f:
+            f.write('### Test of the started system\n'
+                    f'- accelerator: {a.accel}\n'
+                    f"- desktop reached: {report['booted']} ({report['boot_seconds']} s)\n"
+                    f"- test script finished: {report['finished']}\n\n"
+                    '| Check | Result |\n|---|---|\n')
+            for c in report['checks']:
+                f.write(f"| {c['name']} | {c['result']} |\n")
     print(f"started: {report['booted']} ({report['boot_seconds']} s), script finished: {report['finished']}, "
           f"checks: {len(report['checks'])}, failed: {len(failed)}")
     for c in report['checks']:

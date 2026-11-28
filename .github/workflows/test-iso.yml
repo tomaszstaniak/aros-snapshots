@@ -1,0 +1,58 @@
+name: Test an AROS boot ISO
+
+# Runs a guest test script against the boot ISO of an earlier build, without
+# building anything. Useful for working on the tests themselves.
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Run of "Build AROS pc-x86_64" whose ISO is tested
+        required: true
+      tests:
+        description: Drawer with the script named "run"
+        default: tests/guest
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install QEMU and the disk tools
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y qemu-system-x86 mtools xorriso netpbm
+
+      - name: Fetch the ISO
+        uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          pattern: aros-pc-x86_64-*
+          path: build
+
+      - name: Test the started system
+        run: |
+          iso=$(find build -name '*.iso' | head -n 1)
+          test -n "$iso"
+          accel=tcg
+          if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; accel=kvm; fi
+          rc=0
+          python3 scripts/guest-test.py --iso "$iso" --tests "${{ inputs.tests }}" \
+            --out results --accel "$accel" --summary "$GITHUB_STEP_SUMMARY" || rc=$?
+          for f in results/*.ppm; do pnmtopng "$f" > "${f%.ppm}.png" && rm "$f"; done
+          exit $rc
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: guest-test-${{ inputs.run_id }}
+          retention-days: 7
+          path: results
