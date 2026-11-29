@@ -14,6 +14,8 @@ The same run packs the built system (everything outside `Developer`) as the apkg
 
 `tests/apkg-update` is the update from one build to the next, with the power cut in the middle: the copy of an older build is taken over, the update to a newer build is started, the machine is reset as soon as apkg begins to place files, and after the restart apkg has to finish the update and the system has to verify as the newer build. Each run does this from the newest published snapshot older than the build; `scripts/apkg-update-test.sh` runs it locally from two boot ISOs. The apkg tests come after the publication of the ISO and do not hold it back.
 
+`Test the update between two snapshots` runs the same update test on any two published snapshots without building the system.
+
 `Build one contrib target` builds the system and one make target of contrib from any contrib repository and branch.
 
 To run the guest test on your own machine against any AROS pc-x86_64 boot ISO (needs QEMU, mtools and xorriso):
