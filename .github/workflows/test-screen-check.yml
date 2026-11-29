@@ -1,0 +1,20 @@
+name: Test the vision model key
+
+# One question without a picture: shows whether the key and the service
+# used by scripts/screen-check.py answer.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+        run: python3 scripts/screen-check.py --probe

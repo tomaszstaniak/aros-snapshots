@@ -21,16 +21,18 @@ SESSION = str(uuid.uuid4())
 
 
 def ask(key, question, picture):
-    with open(picture, 'rb') as f:
-        data = base64.b64encode(f.read()).decode()
-    body = json.dumps({
-        'model': MODEL, 'max_tokens': 50,
-        'messages': [{'role': 'user', 'content': [
-            {'type': 'text', 'text': 'Look at this screenshot. Answer ONLY with "YES" or "NO". ' + question},
-            {'type': 'image', 'source': {'type': 'base64', 'media_type': 'image/png', 'data': data}}]}]}).encode()
+    if picture:
+        with open(picture, 'rb') as f:
+            data = base64.b64encode(f.read()).decode()
+        content = [{'type': 'text', 'text': 'Look at this screenshot. Answer ONLY with "YES" or "NO". ' + question},
+                   {'type': 'image', 'source': {'type': 'base64', 'media_type': 'image/png', 'data': data}}]
+    else:
+        content = [{'type': 'text', 'text': 'Answer ONLY with "YES" or "NO". ' + question}]
+    body = json.dumps({'model': MODEL, 'max_tokens': 50,
+                       'messages': [{'role': 'user', 'content': content}]}).encode()
     request = urllib.request.Request(URL, data=body, headers={
         'Content-Type': 'application/json', 'anthropic-version': '2023-06-01',
-        'x-api-key': key, 'x-opencode-session': SESSION})
+        'x-api-key': key, 'x-opencode-session': SESSION, 'User-Agent': 'screen-check/1.0'})
     for attempt in (1, 2, 3):
         try:
             with urllib.request.urlopen(request, timeout=120) as reply:
@@ -52,13 +54,18 @@ def ask(key, question, picture):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--checks', required=True)
-    ap.add_argument('--dir', required=True)
+    ap.add_argument('--checks')
+    ap.add_argument('--dir')
+    ap.add_argument('--probe', action='store_true', help='one question without a picture, to test the key')
     ap.add_argument('--summary')
     ap.add_argument('--strict', action='store_true')
     a = ap.parse_args()
 
     key = os.environ.get('OPENCODE_API_KEY', '')
+    if a.probe:
+        answer, note = ask(key, 'Is seven greater than three?', None)
+        print(f'model: {MODEL}, answer: {answer or note}')
+        sys.exit(0 if answer == 'yes' else 1)
     lines = ['### Pictures of the screen, judged by a vision model', f'- model: {MODEL}', '']
     failed = 0
     if not key:
