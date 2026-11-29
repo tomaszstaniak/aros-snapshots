@@ -17,6 +17,10 @@ on:
         description: Also build contrib and the ports (takes hours)
         type: boolean
         default: false
+      publish:
+        description: Publish the tested ISO as a release of this repository
+        type: boolean
+        default: false
 
 env:
   AROS_REPO: https://github.com/aros-development-team/AROS
@@ -90,6 +94,8 @@ jobs:
     needs: toolchain
     runs-on: ubuntu-24.04
     timeout-minutes: 350
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -209,6 +215,36 @@ jobs:
             /home/runner/aros/apkg-test/results
             /home/runner/aros/apkg-test/package.json
             ${{ env.ISO }}
+
+      # A build that passed both tests is published as a release named after
+      # the date and the commit of the AROS sources. A release that already
+      # exists is left as it is.
+      - name: Publish the snapshot
+        if: github.event_name == 'schedule' || inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.toolchain.outputs.sha }}
+        run: |
+          day=$(TZ=UTC git -C "$ROOT/src" log -1 --date=format-local:%Y%m%d --format=%cd)
+          name="$day-${SHA:0:8}"
+          tag="snapshot-$name"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag exists already, nothing published." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          out="$ROOT/release" && mkdir -p "$out"
+          cp "$ISO" "$out/aros-$TARGET-$name.iso"
+          cp "$ROOT/manifest.sha256" "$out/aros-$TARGET-$name-files.sha256"
+          (cd "$out" && sha256sum "aros-$TARGET-$name.iso" > SHA256SUMS)
+          python3 scripts/release-notes.py --sha "$SHA" \
+            --date "$(git -C "$ROOT/src" log -1 --format=%cI)" --target "$TARGET" \
+            --run "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            --report "The started system=$ROOT/guest-test/report.json" \
+            --report "The system as an apkg package=$ROOT/apkg-test/results/report.json" \
+            > "$ROOT/notes.md"
+          gh release create "$tag" --target "$GITHUB_SHA" --title "AROS $TARGET snapshot $name" \
+            --notes-file "$ROOT/notes.md" "$out"/*
+          echo "Published [$tag]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$tag)" >> "$GITHUB_STEP_SUMMARY"
 
   # contrib and ports are built in jobs of their own, each on top of a system
   # it builds itself. A port or a contrib part that fails does not fail the
