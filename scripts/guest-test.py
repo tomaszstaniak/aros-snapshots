@@ -128,7 +128,9 @@ def main():
     q = Qmp(sock)
     report = {'booted': False, 'finished': False, 'boot_seconds': None, 'restarts': 0, 'checks': []}
 
-    def wait_for_desktop():
+    picture = {'hash': None}
+
+    def wait_for_desktop(least=40):
         # The desktop counts as started when the picture has stopped changing.
         start = time.time(); last = None; same = 0
         while time.time() - start < a.boot_timeout:
@@ -136,9 +138,25 @@ def main():
             h = q.shot(os.path.join(a.out, 'boot.ppm'))
             same = same + 1 if h == last else 0
             last = h
-            if same >= 2 and time.time() - start >= 40:
+            if same >= 2 and time.time() - start >= least:
+                picture['hash'] = h
                 return int(time.time() - start)
         return None
+
+    def answer_requesters():
+        # A filesystem cut in the middle of a write asks for an "Ok" before
+        # the start goes on, and SFS asks more than once ("unfinished
+        # transaction", then "will now be re-applied"). Left Amiga-V answers
+        # a requester; it is sent until the settled picture stops changing.
+        before = None
+        for _ in range(6):
+            if wait_for_desktop(20) is None:
+                return False
+            if picture['hash'] == before:
+                return True
+            before = picture['hash']
+            q.keys('meta_l', 'v')
+        return True
 
     def run_script(marker):
         # Returns 'done', 'reboot' or None. The marker is a file the script
@@ -174,13 +192,7 @@ def main():
                     break
                 report['restarts'] += 1
                 q.cmd('system_reset')          # at once: a test may ask for it mid-write
-                if wait_for_desktop() is None:
-                    break
-                # A filesystem cut in the middle of a write asks for an "Ok"
-                # before the start goes on (SFS: "unfinished transaction").
-                # Left Amiga-V answers a requester; then the desktop settles.
-                q.keys('meta_l', 'v')
-                if wait_for_desktop() is None:
+                if wait_for_desktop() is None or not answer_requesters():
                     break
             time.sleep(5)
         q.shot(os.path.join(a.out, 'end.ppm'))
