@@ -1,0 +1,81 @@
+name: Test the update between two snapshots
+
+# Takes two published snapshots and updates the older one to the newer one
+# with apkg inside the started older system, with a reset while files are
+# placed. Builds nothing but apkg; needs the toolchain cache of the newer
+# snapshot's build.
+
+on:
+  workflow_dispatch:
+    inputs:
+      older:
+        description: Tag of the older snapshot
+        required: true
+      newer:
+        description: Tag of the newer snapshot
+        required: true
+
+env:
+  AROS_REPO: https://github.com/aros-development-team/AROS
+  TARGET: pc-x86_64
+  ROOT: /home/runner/aros
+  APKG_REPO: https://github.com/pomaros/apkg-fusion
+  APKG_REF: 20406a665e67b478ea33f36e6d83dffe78ca4ccf
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  update:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch the snapshots
+        id: src
+        run: |
+          mkdir -p "$ROOT/older" "$ROOT/newer"
+          gh release download "${{ inputs.older }}" --pattern '*.iso' --pattern '*-files.sha256' --dir "$ROOT/older"
+          gh release download "${{ inputs.newer }}" --pattern '*.iso' --pattern '*-files.sha256' --dir "$ROOT/newer"
+          short=$(echo "${{ inputs.newer }}" | cut -d- -f3)
+          sha=$(gh api "repos/aros-development-team/AROS/commits/$short" -q .sha)
+          git init -q "$ROOT/src" && cd "$ROOT/src"
+          git fetch -q --depth 1 "$AROS_REPO" "$sha" && git checkout -q FETCH_HEAD
+          key=$(git ls-tree -r HEAD tools/crosstools configure | sha256sum | cut -c1-16)
+          echo "key=toolchain-$TARGET-$key" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the toolchain
+        uses: actions/cache/restore@v4
+        with:
+          path: /home/runner/aros/toolchain
+          key: ${{ steps.src.outputs.key }}
+          fail-on-cache-miss: true
+
+      - name: Install tools
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y qemu-system-x86 mtools xorriso netpbm
+
+      - name: Test the update
+        run: |
+          git init -q "$ROOT/apkg" && cd "$ROOT/apkg"
+          git fetch -q --depth 1 "$APKG_REPO" "$APKG_REF" && git checkout -q FETCH_HEAD
+          cd "$GITHUB_WORKSPACE"
+          xorriso -osirrox on -indev "$ROOT"/newer/*.iso -extract / "$ROOT/newer/tree" >/dev/null 2>&1
+          chmod -R u+w "$ROOT/newer/tree"
+          accel=tcg
+          if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; accel=kvm; fi
+          rc=0
+          NEW_FILES=$(echo "$ROOT"/newer/*-files.sha256) scripts/apkg-update-test.sh \
+            "$ROOT"/older/*.iso "$ROOT"/older/*-files.sha256 "$(echo "${{ inputs.older }}" | cut -d- -f2)" \
+            "$ROOT/newer/tree" "$(echo "${{ inputs.newer }}" | cut -d- -f2)" \
+            "$ROOT/toolchain/x86_64-aros-gcc" "$ROOT/apkg" "$ROOT/apkg-update" "$accel" || rc=$?
+          for f in "$ROOT"/apkg-update/results/*.ppm; do pnmtopng "$f" > "${f%.ppm}.png" && rm "$f"; done
+          exit $rc
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: update-${{ inputs.older }}-${{ inputs.newer }}
+          retention-days: 7
+          path: /home/runner/aros/apkg-update/results

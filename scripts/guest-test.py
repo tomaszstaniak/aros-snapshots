@@ -149,7 +149,7 @@ def main():
             q.type('execute testinput:run\n')
             waited = 0
             while waited < a.run_timeout:
-                time.sleep(5); waited += 5
+                time.sleep(1); waited += 1
                 if results_has(disk, 'done'):
                     return 'done'
                 if results_has(disk, f"reboot{report['restarts'] + 1}"):
@@ -173,8 +173,7 @@ def main():
                 if outcome != 'reboot' or report['restarts'] >= 5:
                     break
                 report['restarts'] += 1
-                time.sleep(1)                  # a test may ask for the reset mid-write
-                q.cmd('system_reset')
+                q.cmd('system_reset')          # at once: a test may ask for it mid-write
                 if wait_for_desktop() is None:
                     break
             time.sleep(5)

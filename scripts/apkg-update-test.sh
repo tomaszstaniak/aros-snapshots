@@ -11,7 +11,9 @@
 #                the built system); the older package holds exactly these
 #                files, taken from the ISO. The ISO itself has more: boot
 #                files that only the CD needs.
-# <newer-tree>   the built tree of the newer build (bin/pc-x86_64/AROS)
+# <newer-tree>   the built tree of the newer build (bin/pc-x86_64/AROS), or
+#                the tree taken from its boot ISO with NEW_FILES set to its
+#                checksum list
 # The guest's apkg is built with the Developer drawer of the older system.
 # <work> receives old/, keys/, input/ and results/. The keys are made for
 # this run only.
@@ -38,7 +40,12 @@ channel() {  # <tree> <version> <channel directory> [file list]
 }
 channel "$work/old" "$old_version" "$work/channel-a" "$work/old-files.lst" > "$work/package-old.json"
 channel "$work/old" "$old_version" "$work/channel-ab" "$work/old-files.lst" > /dev/null
-channel "$new_tree" "$new_version" "$work/channel-ab" > "$work/package-new.json"
+new_list=
+if [ -n "${NEW_FILES:-}" ]; then
+  new_list="$work/new-files.lst"
+  sed -E 's/^[0-9a-f]+ +(\.\/)?//' "$NEW_FILES" > "$new_list"
+fi
+channel "$new_tree" "$new_version" "$work/channel-ab" $new_list > "$work/package-new.json"
 rm -rf "$work/old"
 
 cp "$here"/tests/apkg-update/* "$work/input/"
