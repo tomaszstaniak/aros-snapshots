@@ -6,13 +6,15 @@ The `Build AROS pc-x86_64` workflow takes a commit of the AROS repository, build
 
 The workflow runs every night on the current master and can be started by hand for any commit. contrib and the ports are built only when asked for, in separate jobs, one port at a time, with a table of what built and which files it added.
 
-A nightly build that passed its tests is published under [Releases](https://github.com/tomaszstaniak/aros-snapshots/releases) as `snapshot-<date>-<commit>`, with the boot ISO, its checksum and the checksums of every file of the system. The date and the commit are those of the AROS sources. A published snapshot is never replaced. Which snapshot a distribution builds on is the distribution's choice.
+A nightly build that started and passed `tests/guest` is published under [Releases](https://github.com/tomaszstaniak/aros-snapshots/releases) as `snapshot-<date>-<commit>`, with the boot ISO, its checksum and the checksums of every file of the system. The date and the commit are those of the AROS sources. A published snapshot is never replaced. Which snapshot a distribution builds on is the distribution's choice.
 
 The `Test an AROS boot ISO` workflow runs a test script against the ISO of an earlier run without building anything. `tests/selftest-fail` holds a script with one failing check, to confirm that a failed check turns a run red.
 
 The same run packs the built system (everything outside `Developer`) as the apkg system package `aros-base`, publishes it into a signed channel and tests it inside the started system: a second disk is partitioned and formatted, the system is copied to it, apkg takes the copy over, verifies it, and repairs a deleted and an overwritten file. `scripts/apkg-system-test.sh` does all of it and also runs locally. The keys are made for each run; nothing published here is meant to be installed.
 
-`tests/apkg-update` is the update from one build to the next, with the power cut in the middle: the copy of an older build is taken over, the update to a newer build is started, the machine is reset as soon as apkg begins to place files, and after the restart apkg has to finish the update and the system has to verify as the newer build. It needs the ISO of the older build and channels made from two builds, so it is run by hand for now.
+`tests/apkg-update` is the update from one build to the next, with the power cut in the middle: the copy of an older build is taken over, the update to a newer build is started, the machine is reset as soon as apkg begins to place files, and after the restart apkg has to finish the update and the system has to verify as the newer build. Each run does this from the newest published snapshot older than the build; `scripts/apkg-update-test.sh` runs it locally from two boot ISOs. The apkg tests come after the publication of the ISO and do not hold it back.
+
+`Build one contrib target` builds the system and one make target of contrib from any contrib repository and branch.
 
 To run the guest test on your own machine against any AROS pc-x86_64 boot ISO (needs QEMU, mtools and xorriso):
 

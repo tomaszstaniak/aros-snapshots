@@ -185,40 +185,9 @@ jobs:
           for f in "$ROOT"/guest-test/*.ppm; do pnmtopng "$f" > "${f%.ppm}.png" && rm "$f"; done
           exit $rc
 
-      # The built system is packed as the apkg system package aros-base. In
-      # the started system a plain copy of the system on a second disk is
-      # taken over by apkg, verified, damaged and repaired.
-      - name: Test the system as an apkg package
-        run: |
-          git init -q "$ROOT/apkg" && cd "$ROOT/apkg"
-          git fetch -q --depth 1 "$APKG_REPO" "$APKG_REF" && git checkout -q FETCH_HEAD
-          cd "$GITHUB_WORKSPACE"
-          accel=tcg
-          if [ -e /dev/kvm ]; then accel=kvm; fi
-          version=$(TZ=UTC git -C "$ROOT/src" log -1 --date=format-local:%Y%m%d --format=%cd)
-          rc=0
-          scripts/apkg-system-test.sh "$ISO" "$ROOT/build/bin/$TARGET/AROS" \
-            "$ROOT/toolchain/x86_64-aros-gcc" "$ROOT/apkg" "$version" "$ROOT/apkg-test" "$accel" || rc=$?
-          for f in "$ROOT"/apkg-test/results/*.ppm; do pnmtopng "$f" > "${f%.ppm}.png" && rm "$f"; done
-          exit $rc
-
-      - name: Upload results
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: aros-${{ env.TARGET }}-${{ needs.toolchain.outputs.sha }}
-          retention-days: 7
-          path: |
-            /home/runner/aros/build.log
-            /home/runner/aros/manifest.sha256
-            /home/runner/aros/guest-test
-            /home/runner/aros/apkg-test/results
-            /home/runner/aros/apkg-test/package.json
-            ${{ env.ISO }}
-
-      # A build that passed both tests is published as a release named after
-      # the date and the commit of the AROS sources. A release that already
-      # exists is left as it is.
+      # A build that started and passed tests/guest is published as a release
+      # named after the date and the commit of the AROS sources. A release
+      # that already exists is left as it is.
       - name: Publish the snapshot
         if: github.event_name == 'schedule' || inputs.publish
         env:
@@ -240,11 +209,66 @@ jobs:
             --date "$(git -C "$ROOT/src" log -1 --format=%cI)" --target "$TARGET" \
             --run "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
             --report "The started system=$ROOT/guest-test/report.json" \
-            --report "The system as an apkg package=$ROOT/apkg-test/results/report.json" \
             > "$ROOT/notes.md"
           gh release create "$tag" --target "$GITHUB_SHA" --title "AROS $TARGET snapshot $name" \
             --notes-file "$ROOT/notes.md" "$out"/*
           echo "Published [$tag]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$tag)" >> "$GITHUB_STEP_SUMMARY"
+
+      # The built system is packed as the apkg system package aros-base. In
+      # the started system a plain copy of the system on a second disk is
+      # taken over by apkg, verified, damaged and repaired.
+      - name: Test the system as an apkg package
+        run: |
+          git init -q "$ROOT/apkg" && cd "$ROOT/apkg"
+          git fetch -q --depth 1 "$APKG_REPO" "$APKG_REF" && git checkout -q FETCH_HEAD
+          cd "$GITHUB_WORKSPACE"
+          accel=tcg
+          if [ -e /dev/kvm ]; then accel=kvm; fi
+          version=$(TZ=UTC git -C "$ROOT/src" log -1 --date=format-local:%Y%m%d --format=%cd)
+          rc=0
+          scripts/apkg-system-test.sh "$ISO" "$ROOT/build/bin/$TARGET/AROS" \
+            "$ROOT/toolchain/x86_64-aros-gcc" "$ROOT/apkg" "$version" "$ROOT/apkg-test" "$accel" || rc=$?
+          for f in "$ROOT"/apkg-test/results/*.ppm; do pnmtopng "$f" > "${f%.ppm}.png" && rm "$f"; done
+          exit $rc
+
+      # The newest published snapshot older than this build is updated to
+      # this build with apkg, with a reset while files are placed.
+      - name: Test the update from the previous snapshot
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(TZ=UTC git -C "$ROOT/src" log -1 --date=format-local:%Y%m%d --format=%cd)
+          tag=$(gh release list --limit 200 --json tagName -q '.[].tagName' | grep '^snapshot-' |
+                sort | awk -v v="snapshot-$version" '$0 < v' | tail -n 1)
+          if [ -z "$tag" ]; then
+            echo "No published snapshot older than $version: the update test was not run." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          mkdir -p "$ROOT/previous"
+          gh release download "$tag" --pattern '*.iso' --dir "$ROOT/previous"
+          old=$(echo "$tag" | cut -d- -f2)
+          accel=tcg
+          if [ -e /dev/kvm ]; then accel=kvm; fi
+          rc=0
+          scripts/apkg-update-test.sh "$ROOT"/previous/*.iso "$old" "$ISO" "$version" \
+            "$ROOT/toolchain/x86_64-aros-gcc" "$ROOT/apkg" "$ROOT/apkg-update" "$accel" || rc=$?
+          for f in "$ROOT"/apkg-update/results/*.ppm; do pnmtopng "$f" > "${f%.ppm}.png" && rm "$f"; done
+          exit $rc
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aros-${{ env.TARGET }}-${{ needs.toolchain.outputs.sha }}
+          retention-days: 7
+          path: |
+            /home/runner/aros/build.log
+            /home/runner/aros/manifest.sha256
+            /home/runner/aros/guest-test
+            /home/runner/aros/apkg-test/results
+            /home/runner/aros/apkg-test/package.json
+            /home/runner/aros/apkg-update/results
+            ${{ env.ISO }}
 
   # contrib and ports are built in jobs of their own, each on top of a system
   # it builds itself. A port or a contrib part that fails does not fail the
