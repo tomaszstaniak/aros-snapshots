@@ -1,0 +1,237 @@
+#!/usr/bin/env python3
+"""Installs AROS from a boot ISO onto an empty hard disk with InstallAROS,
+starts the installed system from the disk, installs once more over it and
+starts it again.
+
+    install-test.py --iso aros.iso --out results [--accel kvm]
+                    [--summary summary.md]
+
+InstallAROS is started from a Shell and driven from the keyboard: P is the
+shortcut of its Proceed button, and every page is left at its defaults. The
+first pass creates the partitions and restarts the machine, the second one
+copies the system. The installed disk is then started without the CD and
+tests/installed/run runs on it; it leaves a file on the system partition.
+The second installation formats that partition, and tests/reinstalled/run
+checks that the file is gone and the system still starts.
+
+A picture of every installer page is kept in the output drawer.
+
+Exit code 0: both installations started from the disk and no check failed.
+"""
+import argparse, importlib.util, json, os, shutil, struct, subprocess, sys, tempfile, time
+
+here = os.path.dirname(os.path.abspath(__file__))
+spec = importlib.util.spec_from_file_location('guest_test', os.path.join(here, 'guest-test.py'))
+gt = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(gt)
+
+
+class Machine:
+    def __init__(self, a, name, drives, boot):
+        self.a = a
+        self.sockdir = tempfile.mkdtemp(prefix='qmp')
+        sock = os.path.join(self.sockdir, 's')
+        args = ['qemu-system-x86_64', '-accel', a.accel, '-m', str(a.memory), '-smp', '2',
+                '-vga', 'std', '-display', 'none',
+                '-serial', 'file:' + os.path.join(a.out, f'serial-{name}.log'),
+                '-qmp', f'unix:{sock},server=on,wait=off', '-boot', boot]
+        for d in drives:
+            args += ['-drive', d]
+        self.qemu = subprocess.Popen(args)
+        self.q = gt.Qmp(sock)
+        self.name = name
+        self.shots = 0
+
+    def shot(self, label=None):
+        if label:
+            self.shots += 1
+            path = os.path.join(self.a.out, f'{self.name}-{self.shots:02d}-{label}.ppm')
+        else:
+            path = os.path.join(self.a.out, 'now.ppm')
+        return self.q.shot(path)
+
+    def settle(self, every=3, same=2, least=0, limit=120):
+        # True once the picture has stayed the same for `same` looks in a row.
+        start = time.time(); last = None; count = 0
+        while time.time() - start < limit:
+            time.sleep(every)
+            h = self.shot()
+            count = count + 1 if h == last else 0
+            last = h
+            if count >= same and time.time() - start >= least:
+                return True
+        return False
+
+    def desktop(self):
+        return self.settle(every=10, same=2, least=40, limit=self.a.boot_timeout)
+
+    def shell(self, command):
+        self.q.keys('meta_r', 'w')             # Wanderer: open a Shell
+        time.sleep(6)
+        self.q.type(command + '\n')
+
+    def proceed(self, label, **wait):
+        self.q.keys('p')
+        ok = self.settle(**wait)
+        self.shot(label)
+        return ok
+
+    def stop(self):
+        try: self.q.cmd('quit')
+        except Exception: pass
+        self.qemu.wait(timeout=30)
+        shutil.rmtree(self.sockdir, ignore_errors=True)
+
+
+def has_partition(disk):
+    with open(disk, 'rb') as f:
+        sector = f.read(512)
+    if sector[510:512] != b'\x55\xaa':
+        return False
+    return any(sector[446 + 16 * i + 4] for i in range(4))
+
+
+def copy_system(m):
+    # From the first installer page to the end of the copying.
+    m.shell('sys:tools/installaros')
+    ok = m.settle(limit=60)
+    m.shot('welcome')
+    for page in ('page-2', 'page-3', 'page-4', 'page-5', 'ready'):
+        ok = m.proceed(page) and ok
+    ok = m.proceed('installed', every=10, same=3, least=20, limit=m.a.install_timeout) and ok
+    m.q.keys('p')                              # leave the installer
+    time.sleep(8)
+    m.shot('after')
+    return ok
+
+
+def run_guest(a, name, tests, hd, checks):
+    # Starts the disk without the boot CD and runs a guest script on it.
+    out = os.path.join(a.out, name)
+    os.makedirs(out, exist_ok=True)
+    results = os.path.join(a.out, 'results.img')
+    cd = os.path.join(a.out, 'input.iso')
+    gt.make_results_disk(results)
+    gt.make_input_iso(tests, cd)
+    m = Machine(a, name, [f'file={hd},format=raw,if=ide,index=0',
+                          f'file={results},format=raw,if=ide,index=1',
+                          f'file={cd},format=raw,if=ide,index=2,media=cdrom,readonly=on'], 'c')
+    started = finished = False
+    try:
+        started = m.desktop()
+        m.shot('desktop')
+        if started:
+            for attempt in (1, 2):
+                m.shell('execute testinput:run')
+                waited = 0
+                while waited < a.run_timeout and not finished:
+                    time.sleep(1); waited += 1
+                    finished = gt.results_has(results, 'done')
+                    if attempt == 1 and waited >= 30 and not gt.results_has(results, 'started'):
+                        break
+                if finished or gt.results_has(results, 'started'):
+                    break
+            time.sleep(8)                      # let the filesystem write its cache
+            m.shot('end')
+    finally:
+        m.stop()
+    subprocess.run(['mcopy', '-n', '-s', '-i', f'{results}@@{gt.PART_OFFSET}', '::*', out],
+                   capture_output=True)
+    checks.append({'result': 'PASS' if started else 'FAIL', 'name': f'{name}: desktop reached from the hard disk'})
+    checks.append({'result': 'PASS' if finished else 'FAIL', 'name': f'{name}: test script finished'})
+    try:
+        with open(os.path.join(out, 'results.txt'), errors='replace') as f:
+            for line in f:
+                parts = line.split(None, 1)
+                if len(parts) == 2 and parts[0] in ('PASS', 'FAIL'):
+                    checks.append({'result': parts[0], 'name': f'{name}: {parts[1].strip()}'})
+    except FileNotFoundError:
+        pass
+    for path in (results, cd):
+        os.remove(path)
+    return started and finished
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--iso', required=True)
+    ap.add_argument('--out', required=True)
+    ap.add_argument('--accel', default='tcg')
+    ap.add_argument('--tests', default=os.path.join(here, '..', 'tests'))
+    ap.add_argument('--disk', type=int, default=4096, help='size of the hard disk in MB')
+    ap.add_argument('--memory', type=int, default=2048)
+    ap.add_argument('--boot-timeout', type=int, default=300)
+    ap.add_argument('--install-timeout', type=int, default=1800)
+    ap.add_argument('--run-timeout', type=int, default=300)
+    ap.add_argument('--summary', help='append a Markdown summary to this file')
+    a = ap.parse_args()
+
+    os.makedirs(a.out, exist_ok=True)
+    hd = os.path.join(a.out, 'disk.img')
+    with open(hd, 'wb') as f:
+        f.truncate(a.disk * 1024 * 1024)
+    live = [f'file={hd},format=raw,if=ide,index=0',
+            f'file={a.iso},format=raw,if=ide,index=2,media=cdrom,readonly=on']
+    checks = []
+
+    def check(ok, name):
+        checks.append({'result': 'PASS' if ok else 'FAIL', 'name': name})
+        return ok
+
+    def stages():
+        m = Machine(a, 'install', live, 'd')
+        try:
+            if not check(m.desktop(), 'install: desktop reached from the boot ISO'):
+                return
+            m.shell('sys:tools/installaros')
+            m.settle(limit=60)
+            m.shot('welcome')
+            m.proceed('drive')
+            m.proceed('partitions-created')
+            m.q.keys('p')                      # "Reboot AROS now"
+            time.sleep(15)
+            restarted = m.desktop()
+            m.shot('desktop-after-partitioning')
+            if not check(restarted and has_partition(hd), 'install: partitions created, system restarted'):
+                return
+            if not check(copy_system(m), 'install: installer went through its pages'):
+                return
+        finally:
+            m.stop()
+        if not run_guest(a, 'installed', os.path.join(a.tests, 'installed'), hd, checks):
+            return
+        m = Machine(a, 'reinstall', live, 'd')
+        try:
+            if not check(m.desktop(), 'reinstall: desktop reached from the boot ISO'):
+                return
+            if not check(copy_system(m), 'reinstall: installer went through its pages'):
+                return
+        finally:
+            m.stop()
+        run_guest(a, 'reinstalled', os.path.join(a.tests, 'reinstalled'), hd, checks)
+
+    stages()
+    os.remove(hd)
+    try: os.remove(os.path.join(a.out, 'now.ppm'))
+    except OSError: pass
+
+    failed = [c['name'] for c in checks if c['result'] == 'FAIL']
+    complete = any(c['name'] == 'reinstalled: test script finished' for c in checks)
+    with open(os.path.join(a.out, 'report.json'), 'w') as f:
+        json.dump({'complete': complete, 'checks': checks}, f, indent=1)
+    if a.summary:
+        with open(a.summary, 'a') as f:
+            f.write('### Installation on a hard disk with InstallAROS\n'
+                    f'- accelerator: {a.accel}\n'
+                    f'- all stages ran: {complete}\n\n'
+                    '| Check | Result |\n|---|---|\n')
+            for c in checks:
+                f.write(f"| {c['name']} | {c['result']} |\n")
+    print(f'all stages ran: {complete}, checks: {len(checks)}, failed: {len(failed)}')
+    for c in checks:
+        print(f"  {c['result']} {c['name']}")
+    sys.exit(0 if complete and not failed else 1)
+
+
+if __name__ == '__main__':
+    main()

@@ -1,0 +1,45 @@
+; Runs on the system installed a second time over the first one.
+; One line per check goes to RESULTS:results.txt. RESULTS:done marks the end.
+FailAt 21
+Echo "started" >RESULTS:started
+
+Version >RESULTS:version.txt
+Assign >RESULTS:assign.txt
+Info >RESULTS:info.txt
+
+; SYS: is the hard disk partition: a file written to SYS: shows up on DH0:.
+Echo "probe" >SYS:started-from-disk
+If EXISTS DH0:started-from-disk
+  Echo "PASS started-from-hard-disk" >>RESULTS:results.txt
+Else
+  Echo "FAIL started-from-hard-disk" >>RESULTS:results.txt
+EndIf
+Delete SYS:started-from-disk QUIET
+
+If EXISTS SYS:C/Copy
+  Echo "PASS shell-commands-present" >>RESULTS:results.txt
+Else
+  Echo "FAIL shell-commands-present" >>RESULTS:results.txt
+EndIf
+
+If EXISTS SYS:Libs/muimaster.library
+  Echo "PASS zune-library-present" >>RESULTS:results.txt
+Else
+  Echo "FAIL zune-library-present" >>RESULTS:results.txt
+EndIf
+
+Version datatypes.library >NIL:
+If WARN
+  Echo "FAIL datatypes-library-opens" >>RESULTS:results.txt
+Else
+  Echo "PASS datatypes-library-opens" >>RESULTS:results.txt
+EndIf
+
+; The second installation formatted the partition.
+If EXISTS SYS:before-reinstall
+  Echo "FAIL reinstall-formatted-the-partition" >>RESULTS:results.txt
+Else
+  Echo "PASS reinstall-formatted-the-partition" >>RESULTS:results.txt
+EndIf
+
+Echo "done" >RESULTS:done

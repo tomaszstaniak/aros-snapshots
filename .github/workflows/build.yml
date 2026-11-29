@@ -214,6 +214,19 @@ jobs:
             --notes-file "$ROOT/notes.md" "$out"/*
           echo "Published [$tag]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$tag)" >> "$GITHUB_STEP_SUMMARY"
 
+      # InstallAROS puts the system from the ISO on an empty hard disk; the
+      # disk is started without the CD, installed over once more and started
+      # again.
+      - name: Test the installation on a hard disk
+        run: |
+          accel=tcg
+          if [ -e /dev/kvm ]; then accel=kvm; fi
+          rc=0
+          python3 scripts/install-test.py --iso "$ISO" --out "$ROOT/install-test" \
+            --accel "$accel" --summary "$GITHUB_STEP_SUMMARY" || rc=$?
+          for f in "$ROOT"/install-test/*.ppm; do pnmtopng "$f" > "${f%.ppm}.png" && rm "$f"; done
+          exit $rc
+
       # The built system is packed as the apkg system package aros-base. In
       # the started system a plain copy of the system on a second disk is
       # taken over by apkg, verified, damaged and repaired.
@@ -266,6 +279,7 @@ jobs:
             /home/runner/aros/build.log
             /home/runner/aros/manifest.sha256
             /home/runner/aros/guest-test
+            /home/runner/aros/install-test
             /home/runner/aros/apkg-test/results
             /home/runner/aros/apkg-test/package.json
             /home/runner/aros/apkg-update/results

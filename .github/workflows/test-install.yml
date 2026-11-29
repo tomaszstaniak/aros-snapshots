@@ -1,0 +1,50 @@
+name: Test the installation of a snapshot
+
+# Takes the boot ISO of a published snapshot, installs it on an empty hard
+# disk with InstallAROS, starts the installed system from the disk, installs
+# once more over it and starts it again. Builds nothing.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag of the snapshot
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install QEMU and the disk tools
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y qemu-system-x86 mtools xorriso netpbm
+
+      - name: Fetch the ISO
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "${{ inputs.tag }}" --pattern '*.iso' --dir iso
+
+      - name: Install and start from the hard disk
+        run: |
+          accel=tcg
+          if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; accel=kvm; fi
+          rc=0
+          python3 scripts/install-test.py --iso iso/*.iso --out results --accel "$accel" \
+            --summary "$GITHUB_STEP_SUMMARY" || rc=$?
+          for f in results/*.ppm; do pnmtopng "$f" > "${f%.ppm}.png" && rm "$f"; done
+          exit $rc
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: install-test-${{ inputs.tag }}
+          retention-days: 7
+          path: results

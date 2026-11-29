@@ -16,6 +16,8 @@ The same run packs the built system (everything outside `Developer`) as the apkg
 
 `Test the update between two snapshots` runs the same update test on any two published snapshots without building the system.
 
+Every run also installs the system from the ISO on an empty hard disk with InstallAROS, starts it from the disk, installs once more over it and starts it again. The installer is driven from the keyboard and every page stays at its defaults. `Test the installation of a snapshot` runs this on a published snapshot.
+
 `Build one contrib target` builds the system and one make target of contrib from any contrib repository and branch.
 
 To run the guest test on your own machine against any AROS pc-x86_64 boot ISO (needs QEMU, mtools and xorriso):
