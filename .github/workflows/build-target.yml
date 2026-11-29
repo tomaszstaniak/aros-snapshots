@@ -1,0 +1,122 @@
+name: Build one contrib target
+
+# Builds the system and then one make target of contrib, from any contrib
+# repository and branch. For checking a change to contrib in the tree before
+# it is proposed. Needs the toolchain cache the main workflow fills.
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Commit, tag or branch of aros-development-team/AROS
+        default: master
+      contrib_repo:
+        description: contrib repository
+        default: https://github.com/aros-development-team/contrib
+      contrib_ref:
+        description: Branch, tag or commit of the contrib repository
+        default: master
+      target:
+        description: make target, for example contrib-gnu-gawk
+        required: true
+
+env:
+  AROS_REPO: https://github.com/aros-development-team/AROS
+  TARGET: pc-x86_64
+  ROOT: /home/runner/aros
+  APT_PACKAGES: >-
+    libpng-dev zlib1g-dev libxcursor-dev libgl1-mesa-dev libasound2-dev
+    gawk bison flex netpbm automake cmake genisoimage meson ninja-build
+    python3-mako python3-yaml python3-distutils-extra libswitch-perl gperf
+    gcc-multilib g++ libclang-dev jlha-utils wget liblzma-dev mtools xorriso
+    nasm
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+
+      - name: Fetch sources
+        id: src
+        run: |
+          mkdir -p "$ROOT" && cd "$ROOT"
+          git init -q src && cd src
+          git remote add origin "$AROS_REPO"
+          git fetch -q --depth 1 origin "${{ inputs.ref }}"
+          git checkout -q FETCH_HEAD
+          git submodule update -q --init --recursive --depth 1
+          key=$(git ls-tree -r HEAD tools/crosstools configure | sha256sum | cut -c1-16)
+          echo "key=toolchain-$TARGET-$key" >> "$GITHUB_OUTPUT"
+          git init -q contrib && cd contrib
+          git fetch -q --depth 1 "${{ inputs.contrib_repo }}" "${{ inputs.contrib_ref }}"
+          git checkout -q FETCH_HEAD
+          {
+            echo "### Sources"
+            echo "- AROS \`$(git -C "$ROOT/src" rev-parse HEAD)\`"
+            echo "- contrib \`$(git rev-parse HEAD)\` from ${{ inputs.contrib_repo }}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Restore the toolchain
+        uses: actions/cache/restore@v4
+        with:
+          path: /home/runner/aros/toolchain
+          key: ${{ steps.src.outputs.key }}
+          fail-on-cache-miss: true
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y $APT_PACKAGES
+
+      - name: Build the system
+        run: |
+          mkdir -p "$ROOT/build" "$ROOT/portssources" && cd "$ROOT/build"
+          "$ROOT/src/configure" --target=$TARGET --enable-build-type=nightly \
+            --with-portssources="$ROOT/portssources" \
+            --with-aros-toolchain-install="$ROOT/toolchain" --with-aros-toolchain=yes
+          make -j"$(nproc)" > "$ROOT/build.log" 2>&1 || { tail -n 200 "$ROOT/build.log"; exit 1; }
+
+      - name: Build the target
+        run: |
+          tree="$ROOT/build/bin/$TARGET/AROS"
+          mkdir -p "$ROOT/out"
+          (cd "$tree" && find . -type f | LC_ALL=C sort) > "$ROOT/before.lst"
+          cd "$ROOT/build"
+          start=$(date +%s)
+          log="$ROOT/out/build-target.log"
+          setsid make -j"$(nproc)" "${{ inputs.target }}" > "$log" 2>&1 &
+          pid=$!
+          # Stops the build when the log has not grown for 20 minutes.
+          rc=running
+          while [ "$rc" = running ]; do
+            sleep 30
+            if ! kill -0 "$pid" 2>/dev/null; then
+              wait "$pid" && rc=0 || rc=$?
+            elif [ $(( $(date +%s) - $(stat -c %Y "$log") )) -gt 1200 ]; then
+              rc="stopped, no output for 20 min"
+            fi
+          done
+          if kill -0 "$pid" 2>/dev/null; then
+            ps -eo pid,ppid,etimes,stat,args --forest > "$ROOT/out/processes-when-stopped.txt"
+            kill -TERM -- "-$pid"; sleep 5; kill -KILL -- "-$pid" 2>/dev/null || true
+          fi
+          (cd "$tree" && find . -type f | LC_ALL=C sort) > "$ROOT/after.lst"
+          LC_ALL=C comm -13 "$ROOT/before.lst" "$ROOT/after.lst" > "$ROOT/out/added.lst"
+          {
+            echo "### ${{ inputs.target }}"
+            echo "result: $rc, $(( ($(date +%s) - start) / 60 )) min, $(wc -l < "$ROOT/out/added.lst") files added"
+            echo '```'; head -n 60 "$ROOT/out/added.lst"; echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          tail -n 40 "$log"
+          test "$rc" = 0
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: target-${{ inputs.target }}
+          retention-days: 7
+          path: /home/runner/aros/out
