@@ -1,0 +1,11 @@
+# picture | expected answer | question
+install-01-welcome.png | yes | Is a window with the title "AROS Installer" visible?
+install-03-partitions-created.png | yes | Does the window say that the AROS partitions have been created?
+install-04-desktop-after-partitioning.png | yes | Is there a desktop icon labelled "DH0:NDOS"?
+install-10-ready.png | yes | Is the text "InstallAROS is ready to begin" visible?
+install-11-installed.png | yes | Is the text "you now have AROS installed" visible?
+installed-01-desktop.png | yes | Is there a hard disk icon labelled "AROS" on the desktop?
+installed-01-desktop.png | no | Is there an icon labelled "InstallAROS" on the desktop?
+installed-01-desktop.png | no | Is a window with the title "AROS Installer" visible?
+reinstalled-01-desktop.png | yes | Is there a hard disk icon labelled "AROS" on the desktop?
+reinstalled-01-desktop.png | no | Is an error message or a requester visible?

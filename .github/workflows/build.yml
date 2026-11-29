@@ -227,6 +227,12 @@ jobs:
           for f in "$ROOT"/install-test/*.ppm; do pnmtopng "$f" > "${f%.ppm}.png" && rm "$f"; done
           exit $rc
 
+      # Not a gate: the answers of a model are reported beside the checks.
+      - name: Check the pictures of the installation
+        env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+        run: python3 scripts/screen-check.py --checks tests/install-screens.txt --dir "$ROOT/install-test" --summary "$GITHUB_STEP_SUMMARY"
+
       # The built system is packed as the apkg system package aros-base. In
       # the started system a plain copy of the system on a second disk is
       # taken over by apkg, verified, damaged and repaired.
