@@ -176,6 +176,12 @@ def main():
                 q.cmd('system_reset')          # at once: a test may ask for it mid-write
                 if wait_for_desktop() is None:
                     break
+                # A filesystem cut in the middle of a write asks for an "Ok"
+                # before the start goes on (SFS: "unfinished transaction").
+                # Left Amiga-V answers a requester; then the desktop settles.
+                q.keys('meta_l', 'v')
+                if wait_for_desktop() is None:
+                    break
             time.sleep(5)
         q.shot(os.path.join(a.out, 'end.ppm'))
     finally:
