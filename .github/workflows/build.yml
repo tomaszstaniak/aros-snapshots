@@ -210,7 +210,7 @@ jobs:
             --run "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
             --report "The started system=$ROOT/guest-test/report.json" \
             > "$ROOT/notes.md"
-          gh release create "$tag" --target "$GITHUB_SHA" --title "AROS $TARGET snapshot $name" \
+          gh release create "$tag" --title "AROS $TARGET snapshot $name" \
             --notes-file "$ROOT/notes.md" "$out"/*
           echo "Published [$tag]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$tag)" >> "$GITHUB_STEP_SUMMARY"
 
