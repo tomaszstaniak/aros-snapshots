@@ -149,7 +149,7 @@ def main():
             q.type('execute testinput:run\n')
             waited = 0
             while waited < a.run_timeout:
-                time.sleep(1); waited += 1
+                time.sleep(0.2); waited += 0.25
                 if results_has(disk, 'done'):
                     return 'done'
                 if results_has(disk, f"reboot{report['restarts'] + 1}"):

@@ -73,11 +73,10 @@ If EXISTS RAM:update-finished
   Skip pass3
 EndIf
 If NOT EXISTS Target:.apkg-transaction/decision
-  Wait 1
   Skip waiting BACK
 EndIf
-Date >RESULTS:time-decision-seen.txt
 Echo "reboot" >RESULTS:reboot2
+Date >RESULTS:time-decision-seen.txt
 Wait 600
 Quit
 
