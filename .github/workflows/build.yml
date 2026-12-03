@@ -5,14 +5,14 @@ name: Build AROS pc-x86_64
 # how long each part took and how much disk it used.
 
 on:
-  # Every night, the current master.
+  # Every night, the commit of the official pc-x86_64 nightly build.
   schedule:
     - cron: "17 2 * * *"
   workflow_dispatch:
     inputs:
       ref:
-        description: Commit, tag or branch of aros-development-team/AROS
-        default: master
+        description: Commit, tag or branch of aros-development-team/AROS; "nightly" = the commit of the newest official nightly
+        default: nightly
       extras:
         description: Also build contrib and the ports (takes hours)
         type: boolean
@@ -44,19 +44,29 @@ jobs:
       sha: ${{ steps.src.outputs.sha }}
       key: ${{ steps.src.outputs.key }}
     steps:
+      - uses: actions/checkout@v4
+
       - name: Fetch sources
         id: src
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ inputs.ref || 'nightly' }}
         run: |
+          echo "### Sources" >> "$GITHUB_STEP_SUMMARY"
+          ref="$REF"
+          if [ "$ref" = nightly ]; then
+            IFS="$(printf '\t')" read -r ref started state url < <(scripts/nightly-commit.sh)
+            echo "Official nightly started $started ($state): $url" >> "$GITHUB_STEP_SUMMARY"
+          fi
           mkdir -p "$ROOT" && cd "$ROOT"
           git init -q src && cd src
           git remote add origin "$AROS_REPO"
-          git fetch -q --depth 1 origin "${{ inputs.ref || 'master' }}"
+          git fetch -q --depth 1 origin "$ref"
           git checkout -q FETCH_HEAD
           sha=$(git rev-parse HEAD)
           key=$(git ls-tree -r HEAD tools/crosstools configure | sha256sum | cut -c1-16)
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           echo "key=toolchain-$TARGET-$key" >> "$GITHUB_OUTPUT"
-          echo "### Sources" >> "$GITHUB_STEP_SUMMARY"
           echo "AROS commit \`$sha\` ($(git log -1 --format=%cI))" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Look for a cached toolchain

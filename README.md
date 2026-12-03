@@ -4,7 +4,7 @@ Test builds of mainline AROS ([aros-development-team/AROS](https://github.com/ar
 
 The `Build AROS pc-x86_64` workflow takes a commit of the AROS repository, builds the cross toolchain and the system, makes the boot ISO, starts it in QEMU and runs `tests/guest/run` inside the started system. A run fails when the system does not reach the desktop or a check fails. Each run reports the commit it built, how long the parts took, the size of the system tree and the result of every check.
 
-The workflow runs every night on the current master and can be started by hand for any commit. contrib and the ports are built only when asked for, in separate jobs, one port at a time, with a table of what built and which files it added.
+The workflow runs every night on the commit of the official pc-x86_64 nightly build, so a snapshot and the nightly of the same day are built from the same sources. The commit is read from the check run the nightly build reports on GitHub (`scripts/nightly-commit.sh`). The workflow can also be started by hand for any commit. contrib and the ports are built only when asked for, in separate jobs, one port at a time, with a table of what built and which files it added.
 
 A nightly build that started and passed `tests/guest` is published under [Releases](https://github.com/tomaszstaniak/aros-snapshots/releases) as `snapshot-<date>-<commit>`, with the boot ISO, its checksum and the checksums of every file of the system. The date and the commit are those of the AROS sources. A published snapshot is never replaced. Which snapshot a distribution builds on is the distribution's choice.
 
