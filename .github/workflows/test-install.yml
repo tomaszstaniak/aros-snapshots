@@ -10,6 +10,11 @@ on:
       tag:
         description: Tag of the snapshot
         required: true
+      disk-bus:
+        description: Controller of the hard disk
+        type: choice
+        options: [ide, sata]
+        default: ide
 
 permissions:
   contents: read
@@ -37,6 +42,7 @@ jobs:
           if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; accel=kvm; fi
           rc=0
           python3 scripts/install-test.py --iso iso/*.iso --out results --accel "$accel" \
+            --disk-bus "${{ inputs.disk-bus }}" \
             --summary "$GITHUB_STEP_SUMMARY" || rc=$?
           for f in results/*.ppm; do pnmtopng "$f" > "${f%.ppm}.png" && rm "$f"; done
           exit $rc
@@ -52,6 +58,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: install-test-${{ inputs.tag }}
+          name: install-test-${{ inputs.tag }}-${{ inputs.disk-bus }}
           retention-days: 7
           path: results

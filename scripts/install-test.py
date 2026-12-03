@@ -4,7 +4,7 @@ starts the installed system from the disk, installs once more over it and
 starts it again.
 
     install-test.py --iso aros.iso --out results [--accel kvm]
-                    [--summary summary.md]
+                    [--disk-bus ide|sata] [--summary summary.md]
 
 InstallAROS is started from a Shell and driven from the keyboard: P is the
 shortcut of its Proceed button, and every page is left at its defaults. The
@@ -15,6 +15,10 @@ The second installation formats that partition, and tests/reinstalled/run
 checks that the file is gone and the system still starts.
 
 A picture of every installer page is kept in the output drawer.
+
+--disk-bus sata starts a q35 machine, whose disks and CD drives are on its
+built-in AHCI (SATA) controller; the default is the IDE controller of the
+pc machine.
 
 Exit code 0: both installations started from the disk and no check failed.
 """
@@ -31,7 +35,8 @@ class Machine:
         self.a = a
         self.sockdir = tempfile.mkdtemp(prefix='qmp')
         sock = os.path.join(self.sockdir, 's')
-        args = ['qemu-system-x86_64', '-accel', a.accel, '-m', str(a.memory), '-smp', '2',
+        args = ['qemu-system-x86_64', '-machine', 'q35' if a.disk_bus == 'sata' else 'pc',
+                '-accel', a.accel, '-m', str(a.memory), '-smp', '2',
                 '-vga', 'std', '-display', 'none',
                 '-serial', 'file:' + os.path.join(a.out, f'serial-{name}.log'),
                 '-qmp', f'unix:{sock},server=on,wait=off', '-boot', boot]
@@ -159,6 +164,7 @@ def main():
     ap.add_argument('--accel', default='tcg')
     ap.add_argument('--tests', default=os.path.join(here, '..', 'tests'))
     ap.add_argument('--disk', type=int, default=4096, help='size of the hard disk in MB')
+    ap.add_argument('--disk-bus', choices=('ide', 'sata'), default='ide')
     ap.add_argument('--memory', type=int, default=2048)
     ap.add_argument('--boot-timeout', type=int, default=300)
     ap.add_argument('--install-timeout', type=int, default=1800)
@@ -223,6 +229,7 @@ def main():
         with open(a.summary, 'a') as f:
             f.write('### Installation on a hard disk with InstallAROS\n'
                     f'- accelerator: {a.accel}\n'
+                    f'- disk controller: {a.disk_bus}\n'
                     f'- all stages ran: {complete}\n\n'
                     '| Check | Result |\n|---|---|\n')
             for c in checks:
