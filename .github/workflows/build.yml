@@ -233,6 +233,24 @@ jobs:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
         run: python3 scripts/screen-check.py --checks tests/install-screens.txt --dir "$ROOT/install-test" --summary "$GITHUB_STEP_SUMMARY"
 
+      # deadwood's InputSim and Screenshot, built with the compiler and the
+      # Developer drawer of this build, run in the started system. Not a gate.
+      - name: Test input and screen tools in the started system
+        continue-on-error: true
+        run: |
+          mkdir -p "$ROOT/guest-tools-input"
+          cp tests/guest-tools/run "$ROOT/guest-tools-input/"
+          scripts/build-guest-tools.sh "$ROOT/toolchain/x86_64-aros-gcc" \
+            "$ROOT/build/bin/$TARGET/AROS/Developer" "$ROOT/guest-tools-input"
+          accel=tcg
+          if [ -e /dev/kvm ]; then accel=kvm; fi
+          rc=0
+          python3 scripts/guest-test.py --iso "$ISO" --tests "$ROOT/guest-tools-input" \
+            --out "$ROOT/guest-tools-test" --accel "$accel" --summary "$GITHUB_STEP_SUMMARY" \
+            --title "Input and screen tools" || rc=$?
+          for f in "$ROOT"/guest-tools-test/*.ppm; do pnmtopng "$f" > "${f%.ppm}.png" && rm "$f"; done
+          exit $rc
+
       # The built system is packed as the apkg system package aros-base. In
       # the started system a plain copy of the system on a second disk is
       # taken over by apkg, verified, damaged and repaired.
@@ -286,6 +304,7 @@ jobs:
             /home/runner/aros/manifest.sha256
             /home/runner/aros/guest-test
             /home/runner/aros/install-test
+            /home/runner/aros/guest-tools-test
             /home/runner/aros/apkg-test/results
             /home/runner/aros/apkg-test/package.json
             /home/runner/aros/apkg-update/results

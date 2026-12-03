@@ -128,8 +128,7 @@ int main(int argc, char **argv)
                 dtw.dtw_Mode = DTWM_RAW;
                 dtw.dtw_AttrList = NULL;
 
-                DoMethodA(dtimage, (Msg)&dtw);
-                if (IoErr())
+                if (!DoMethodA(dtimage, (Msg)&dtw))
                 {
                     Printf("Screenshot: Error writing file '%s'\n", (IPTR)filename);
                     result = RETURN_FAIL;

@@ -1,0 +1,51 @@
+; Runs inside the started system with InputSim and Screenshot on the same CD.
+; input.device takes events from a program and png.datatype writes a picture
+; of the screen.
+FailAt 21
+Echo "started" >RESULTS:started
+Copy TESTINPUT:InputSim TESTINPUT:Screenshot RAM: QUIET
+
+RAM:Screenshot RESULTS:screen-1.png
+Set rc $RC
+If $rc EQ 0
+  If EXISTS RESULTS:screen-1.png
+    Echo "PASS screenshot-writes-png" >>RESULTS:results.txt
+  Else
+    Echo "FAIL screenshot-writes-png no file" >>RESULTS:results.txt
+  EndIf
+Else
+  Echo "FAIL screenshot-writes-png rc $rc" >>RESULTS:results.txt
+EndIf
+
+; A new Shell window gets the keyboard; InputSim types commands into it.
+Run >NIL: NewShell "CON:0/0/600/150/typed/AUTO"
+Wait 4
+RAM:InputSim TYPE TEXT="Echo typed >RESULTS:typed.txt" >RESULTS:inputsim.txt
+RAM:InputSim KEY CODE=44 >>RESULTS:inputsim.txt
+RAM:InputSim TYPE TEXT="Echo *"a<b>c|d?e\\f*" >RESULTS:signs.txt" >>RESULTS:inputsim.txt
+RAM:InputSim KEY CODE=44 >>RESULTS:inputsim.txt
+Wait 3
+If EXISTS RESULTS:typed.txt
+  Echo "PASS inputsim-types-a-command" >>RESULTS:results.txt
+Else
+  Echo "FAIL inputsim-types-a-command" >>RESULTS:results.txt
+EndIf
+Search RESULTS:signs.txt "a<b>c|d?e\\f" >NIL:
+If WARN
+  Echo "FAIL inputsim-types-signs" >>RESULTS:results.txt
+Else
+  Echo "PASS inputsim-types-signs" >>RESULTS:results.txt
+EndIf
+
+RAM:InputSim MOVETO X=300 Y=200 >>RESULTS:inputsim.txt
+Set rc $RC
+If $rc EQ 0
+  Echo "PASS inputsim-moves-the-pointer" >>RESULTS:results.txt
+Else
+  Echo "FAIL inputsim-moves-the-pointer rc $rc" >>RESULTS:results.txt
+EndIf
+RAM:Screenshot RESULTS:screen-2.png
+RAM:InputSim TYPE TEXT="EndCLI" >>RESULTS:inputsim.txt
+RAM:InputSim KEY CODE=44 >>RESULTS:inputsim.txt
+Wait 2
+Echo "done" >RESULTS:done

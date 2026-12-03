@@ -92,7 +92,7 @@ static const struct {
     {';', 0x29, 0},           // Semicolon
     {'\'', 0x2A, 0},          // Apostrophe
     {'`', 0x00, 0},           // Backtick
-    {'\\', 0x2B, 0},          // Backslash
+    {'\\', 0x0D, 0},          // Backslash
     {',', 0x38, 0},           // Comma
     {'.', 0x39, 0},           // Period
     {'/', 0x3A, 0},           // Slash
@@ -115,7 +115,7 @@ static const struct {
     {':', 0x29, IEQUALIFIER_LSHIFT},    // Shift+;
     {'"', 0x2A, IEQUALIFIER_LSHIFT},    // Shift+'
     {'~', 0x00, IEQUALIFIER_LSHIFT},    // Shift+`
-    {'|', 0x2B, IEQUALIFIER_LSHIFT},    // Shift+\
+    {'|', 0x0D, IEQUALIFIER_LSHIFT},    // Shift+backslash
     {'<', 0x38, IEQUALIFIER_LSHIFT},    // Shift+,
     {'>', 0x39, IEQUALIFIER_LSHIFT},    // Shift+.
     {'?', 0x3A, IEQUALIFIER_LSHIFT},    // Shift+/
