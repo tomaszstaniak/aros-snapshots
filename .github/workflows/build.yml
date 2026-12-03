@@ -233,7 +233,7 @@ jobs:
           if [ -e /dev/kvm ]; then accel=kvm; fi
           rc=0
           python3 scripts/install-test.py --iso "$ISO" --out "$ROOT/install-test" \
-            --accel "$accel" --summary "$GITHUB_STEP_SUMMARY" || rc=$?
+            --accel "$accel" --keep-disk "$ROOT/installed-disk.img" --summary "$GITHUB_STEP_SUMMARY" || rc=$?
           for f in "$ROOT"/install-test/*.ppm; do pnmtopng "$f" > "${f%.ppm}.png" && rm "$f"; done
           exit $rc
 
@@ -278,6 +278,29 @@ jobs:
           for f in "$ROOT"/apkg-test/results/*.ppm; do pnmtopng "$f" > "${f%.ppm}.png" && rm "$f"; done
           exit $rc
 
+      # The disk installed by InstallAROS in the step above is started again
+      # and apkg takes the running system over as aros-base from the channel
+      # of the apkg step, then verifies it. Not a gate.
+      - name: Take over the system installed by InstallAROS with apkg
+        continue-on-error: true
+        run: |
+          disk="$ROOT/installed-disk.img"
+          if [ ! -e "$disk" ] || [ ! -d "$ROOT/apkg-test/input" ]; then
+            echo "No installed disk or no apkg channel: the takeover was not tested." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          cp -R "$ROOT/apkg-test/input" "$ROOT/apkg-installed-input"
+          cp tests/apkg-installed/run "$ROOT/apkg-installed-input/run"
+          accel=tcg
+          if [ -e /dev/kvm ]; then accel=kvm; fi
+          rc=0
+          python3 scripts/install-test.py --run-on-disk "$disk" --tests-input "$ROOT/apkg-installed-input" \
+            --name apkg-installed --title "apkg takeover of the system installed by InstallAROS" \
+            --out "$ROOT/apkg-installed" --accel "$accel" --summary "$GITHUB_STEP_SUMMARY" || rc=$?
+          rm -f "$disk"
+          for f in "$ROOT"/apkg-installed/*.ppm; do pnmtopng "$f" > "${f%.ppm}.png" && rm "$f"; done
+          exit $rc
+
       # The newest published snapshot older than this build is updated to
       # this build with apkg, with a reset while files are placed.
       - name: Test the update from the previous snapshot
@@ -314,6 +337,7 @@ jobs:
             /home/runner/aros/manifest.sha256
             /home/runner/aros/guest-test
             /home/runner/aros/install-test
+            /home/runner/aros/apkg-installed
             /home/runner/aros/guest-tools-test
             /home/runner/aros/apkg-test/results
             /home/runner/aros/apkg-test/package.json

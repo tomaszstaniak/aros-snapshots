@@ -21,6 +21,12 @@ built-in AHCI (SATA) controller; the default is the IDE controller of the
 pc machine.
 
 Exit code 0: both installations started from the disk and no check failed.
+
+    install-test.py --run-on-disk disk.img --tests-input DIR --name NAME --out results
+
+starts an installed disk kept by --keep-disk and runs DIR/run on it, with the
+other files of DIR beside it on the CD. Exit code 0: the script finished and
+no check failed.
 """
 import argparse, importlib.util, json, os, shutil, struct, subprocess, sys, tempfile, time
 
@@ -110,6 +116,10 @@ def copy_system(m):
     return ok
 
 
+def drive(a, path, index, extra=''):
+    return f'file={path},format=raw,if=ide,index={index}{extra}'
+
+
 def run_guest(a, name, tests, hd, checks):
     # Starts the disk without the boot CD and runs a guest script on it.
     out = os.path.join(a.out, name)
@@ -118,9 +128,8 @@ def run_guest(a, name, tests, hd, checks):
     cd = os.path.join(a.out, 'input.iso')
     gt.make_results_disk(results)
     gt.make_input_iso(tests, cd)
-    m = Machine(a, name, [f'file={hd},format=raw,if=ide,index=0',
-                          f'file={results},format=raw,if=ide,index=1',
-                          f'file={cd},format=raw,if=ide,index=2,media=cdrom,readonly=on'], 'c')
+    m = Machine(a, name, [drive(a, hd, 0), drive(a, results, 1),
+                          drive(a, cd, 2, ',media=cdrom,readonly=on')], 'c')
     started = finished = False
     try:
         started = m.desktop()
@@ -170,14 +179,23 @@ def main():
     ap.add_argument('--install-timeout', type=int, default=1800)
     ap.add_argument('--run-timeout', type=int, default=300)
     ap.add_argument('--summary', help='append a Markdown summary to this file')
+    ap.add_argument('--keep-disk', metavar='PATH', help='move the installed disk here at the end')
+    ap.add_argument('--run-on-disk', help='only start this installed disk and run --tests-input on it')
+    ap.add_argument('--tests-input', help='drawer with run and the files it needs')
+    ap.add_argument('--name', default='on-disk')
+    ap.add_argument('--title', default='Installed system')
     a = ap.parse_args()
 
     os.makedirs(a.out, exist_ok=True)
+    if a.run_on_disk:
+        checks = []
+        run_guest(a, a.name, a.tests_input, a.run_on_disk, checks)
+        report(a, checks, a.title, any(c['name'] == f'{a.name}: test script finished'
+                                       and c['result'] == 'PASS' for c in checks))
     hd = os.path.join(a.out, 'disk.img')
     with open(hd, 'wb') as f:
         f.truncate(a.disk * 1024 * 1024)
-    live = [f'file={hd},format=raw,if=ide,index=0',
-            f'file={a.iso},format=raw,if=ide,index=2,media=cdrom,readonly=on']
+    live = [drive(a, hd, 0), drive(a, a.iso, 2, ',media=cdrom,readonly=on')]
     checks = []
 
     def check(ok, name):
@@ -217,17 +235,23 @@ def main():
         run_guest(a, 'reinstalled', os.path.join(a.tests, 'reinstalled'), hd, checks)
 
     stages()
-    os.remove(hd)
+    if a.keep_disk:
+        shutil.move(hd, a.keep_disk)
+    else:
+        os.remove(hd)
+    report(a, checks, 'Installation on a hard disk with InstallAROS',
+           any(c['name'] == 'reinstalled: test script finished' for c in checks))
+
+
+def report(a, checks, title, complete):
     try: os.remove(os.path.join(a.out, 'now.ppm'))
     except OSError: pass
-
     failed = [c['name'] for c in checks if c['result'] == 'FAIL']
-    complete = any(c['name'] == 'reinstalled: test script finished' for c in checks)
     with open(os.path.join(a.out, 'report.json'), 'w') as f:
         json.dump({'complete': complete, 'checks': checks}, f, indent=1)
     if a.summary:
         with open(a.summary, 'a') as f:
-            f.write('### Installation on a hard disk with InstallAROS\n'
+            f.write(f'### {title}\n'
                     f'- accelerator: {a.accel}\n'
                     f'- disk controller: {a.disk_bus}\n'
                     f'- all stages ran: {complete}\n\n'
