@@ -168,7 +168,7 @@ def run_guest(a, name, tests, hd, checks):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--iso', required=True)
+    ap.add_argument('--iso', help='the boot ISO; needed unless --run-on-disk')
     ap.add_argument('--out', required=True)
     ap.add_argument('--accel', default='tcg')
     ap.add_argument('--tests', default=os.path.join(here, '..', 'tests'))
@@ -192,6 +192,8 @@ def main():
         run_guest(a, a.name, a.tests_input, a.run_on_disk, checks)
         report(a, checks, a.title, any(c['name'] == f'{a.name}: test script finished'
                                        and c['result'] == 'PASS' for c in checks))
+    if not a.iso:
+        ap.error('--iso is needed')
     hd = os.path.join(a.out, 'disk.img')
     with open(hd, 'wb') as f:
         f.truncate(a.disk * 1024 * 1024)
