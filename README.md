@@ -1,33 +1,48 @@
 # AROS snapshots
 
-Test builds of mainline AROS ([aros-development-team/AROS](https://github.com/aros-development-team/AROS), ABIv1) on GitHub-hosted runners.
+Tested builds of mainline AROS for PC (x86_64, ABIv1).
 
-The `Build AROS pc-x86_64` workflow takes a commit of the AROS repository, builds the cross toolchain and the system, makes the boot ISO, starts it in QEMU and runs `tests/guest/run` inside the started system. A run fails when the system does not reach the desktop or a check fails. Each run reports the commit it built, how long the parts took, the size of the system tree and the result of every check.
+AROS has an official nightly build, but nobody checks whether a given night's build boots, installs or can be updated. Here the same commit is built again every night and tested in QEMU. If it passes, it goes to [Releases](https://github.com/tomaszstaniak/aros-snapshots/releases) as `snapshot-<date>-<commit>`. If it fails, that night is skipped. A published snapshot is never changed.
 
-The workflow runs every night on the commit of the official pc-x86_64 nightly build, so a snapshot and the nightly of the same day are built from the same sources. The commit is read from the check run the nightly build reports on GitHub (`scripts/nightly-commit.sh`). The workflow can also be started by hand for any commit. contrib and the ports are built only when asked for, in separate jobs, one port at a time, with a table of what built and which files it added.
+This is not a distribution and not a fork. The sources are mainline, unchanged.
 
-A nightly build that started and passed `tests/guest` is published under [Releases](https://github.com/tomaszstaniak/aros-snapshots/releases) as `snapshot-<date>-<commit>`, with the boot ISO, its checksum and the checksums of every file of the system. The date and the commit are those of the AROS sources. A published snapshot is never replaced. Which snapshot a distribution builds on is the distribution's choice.
+## Why use it
 
-The `Test an AROS boot ISO` workflow runs a test script against the ISO of an earlier run without building anything. `tests/selftest-fail` holds a script with one failing check, to confirm that a failed check turns a run red.
+If you maintain a distribution, you can build on a snapshot instead of guessing which nightly is safe. You know the exact commit and what was tested on it. Which snapshot you pick is up to you. A good way: take a recent one, put your own software on it, use it for a while, and stay on it if nothing breaks. If something does, try the one before. Snapshots that distributions settle on can get an extra name, such as `2026.12`, so others can find them.
 
-The same run packs the built system (everything outside `Developer`) as the apkg system package `aros-base`, publishes it into a signed channel and tests it inside the started system: a second disk is partitioned and formatted, the system is copied to it, apkg takes the copy over, verifies it, and repairs a deleted and an overwritten file. `scripts/apkg-system-test.sh` does all of it and also runs locally. The keys are made for each run; nothing published here is meant to be installed.
+If you are a user, you will most likely get a snapshot through your distribution, not from here. The aim is that your distribution can then move your system to a newer snapshot with apkg, without a reinstall and without touching your own files. That works in the tests already, but not yet on a real installed system.
 
-`tests/apkg-update` is the update from one build to the next, with the power cut in the middle: the copy of an older build is taken over, the update to a newer build is started, the machine is reset as soon as apkg begins to place files, and after the restart apkg has to finish the update and the system has to verify as the newer build. Each run does this from the newest published snapshot older than the build; `scripts/apkg-update-test.sh` runs it locally from two boot ISOs. The apkg tests come after the publication of the ISO and do not hold it back.
+If you work on AROS itself, the list of snapshots shows the last night something worked and the first night it didn't, with the commits. You can also run the same tests on your own ISO.
 
-`Test the update between two snapshots` runs the same update test on any two published snapshots without building the system.
+## Why apkg
 
-Every run also installs the system from the ISO on an empty hard disk with InstallAROS, starts it from the disk, installs once more over it and starts it again. The installer is driven from the keyboard and every page stays at its defaults. `Test the installation of a snapshot` runs this on a published snapshot. It can put the hard disk on the SATA (AHCI) controller of a q35 machine instead of IDE.
+Every snapshot is also packed as an apkg system package. apkg knows each file it put in place, so it can check the system, fix a damaged file and update to a newer snapshot while leaving everything else alone. If the power goes off in the middle of an update, it finishes after the restart. This is what lets a distribution update a system without a reinstall.
 
-The disk installed by InstallAROS is then started once more and apkg takes the running system over as `aros-base` and verifies it (`tests/apkg-installed`). This step does not hold back a snapshot.
+## What is tested every night
 
-Two programs from `guest-tools` (InputSim and Screenshot) are built with the compiler of the same run and checked in the started system: one types commands into a new Shell window, the other writes a PNG of the screen. This step does not hold back a snapshot.
+- The system starts from the ISO and passes the checks in `tests/guest`. Only this decides whether the snapshot is published.
+- InstallAROS installs it on an empty disk, the system starts from that disk, and a second install over it works too.
+- apkg takes over a copy of the system, verifies it and repairs a deleted and an overwritten file.
+- apkg updates the previous snapshot to this one, with the machine reset in the middle of the update.
+- apkg takes over the system that InstallAROS installed.
+- InputSim and Screenshot from `guest-tools` are built and run.
 
-`Build one contrib target` builds the system and one make target of contrib from any contrib repository and branch.
+Everything runs in QEMU on GitHub's machines. Nothing has been tried on real hardware yet.
+
+contrib and the ports are not on the ISO. They can be built on request, to see whether they still build.
+
+## Workflows
+
+- `Build AROS pc-x86_64`: the nightly build and all the tests above. Can be started by hand for any commit, and with contrib and the ports.
+- `Test an AROS boot ISO`: runs the tests against the ISO of an earlier run.
+- `Test the installation of a snapshot`: the InstallAROS test on a published snapshot, with the disk on IDE or SATA.
+- `Test the update between two snapshots`: the apkg update test between any two published snapshots.
+- `Build one contrib target`: the system plus one contrib target, from any contrib repository and branch.
+
+The apkg keys are made for each run and thrown away. Nothing apkg publishes here is meant to be installed.
 
 To run the guest test on your own machine against any AROS pc-x86_64 boot ISO (needs QEMU, mtools and xorriso):
 
 ```sh
 python3 scripts/guest-test.py --iso aros-pc-x86_64.iso --tests tests/guest --out results
 ```
-
-The snapshots are unchanged mainline builds that started in QEMU and passed the checks listed in each release. They have not been tried on real hardware.
