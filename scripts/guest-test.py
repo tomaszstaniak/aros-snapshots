@@ -14,7 +14,8 @@ when it has finished.
 
 A script that needs a restart creates RESULTS:reboot1 (then reboot2, and so
 on) and ends; the machine is reset and the script is started again. With
---disk the machine gets one more, empty hard disk (ata.device unit 1).
+--disk the machine gets one more, empty hard disk (ata.device unit 1);
+--attach puts an existing disk image there instead and leaves it in place.
 
 Exit code 0: the guest script finished and no check failed.
 """
@@ -100,6 +101,7 @@ def main():
     ap.add_argument('--summary', help='append a Markdown summary to this file')
     ap.add_argument('--title', default='Test of the started system', help='heading of the summary')
     ap.add_argument('--disk', type=int, default=0, help='size in MB of an empty second hard disk')
+    ap.add_argument('--attach', help='an existing disk image to use as the second hard disk')
     ap.add_argument('--memory', type=int, default=2048)
     a = ap.parse_args()
 
@@ -117,6 +119,8 @@ def main():
         with open(target, 'wb') as f:
             f.truncate(a.disk * 1024 * 1024)
         extra = ['-drive', f'file={target},format=raw,if=ide,index=1']
+    elif a.attach:
+        extra = ['-drive', f'file={os.path.abspath(a.attach)},format=raw,if=ide,index=1']
     qemu = subprocess.Popen([
         'qemu-system-x86_64', '-accel', a.accel, '-m', str(a.memory), '-smp', '2',
         '-vga', 'std', '-display', 'none', '-serial', 'file:' + os.path.join(a.out, 'serial.log'),

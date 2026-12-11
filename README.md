@@ -37,6 +37,7 @@ contrib and the ports are not on the ISO. They can be built on request, to see w
 - `Test an AROS boot ISO`: runs the tests against the ISO of an earlier run.
 - `Test the installation of a snapshot`: the InstallAROS test on a published snapshot, with the disk on IDE or SATA.
 - `Test the update between two snapshots`: the apkg update test between any two published snapshots.
+- `Test installing a snapshot and updating it to a newer one`: the whole way of a user's system. InstallAROS installs the older snapshot, the user's own files go on it, apkg updates it to the newer snapshot from the newer boot ISO (with a reset in the middle), and the updated disk has to start, check out as the newer snapshot and still hold the user's files.
 - `Build one contrib target`: the system plus one contrib target, from any contrib repository and branch.
 
 The apkg keys are made for each run and thrown away. Nothing apkg publishes here is meant to be installed.

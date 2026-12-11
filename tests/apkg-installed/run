@@ -12,16 +12,17 @@ Version >RESULTS:version.txt
 Stack 8388608
 Execute testinput:settings
 
-testinput:apkg >RESULTS:takeover.txt channel-update SYS: testinput:channel $apkgchannel aros-base --policy testinput:policy.json --target $apkgtarget --takeover --yes
-Set rc $RC
-Echo "rc=$rc" >RESULTS:takeover-rc.txt
-If $rc EQ 0 VAL
+; apkg prints "status=<n> outcome=<n>" at the end; status 0 is success.
+; Its exit code is not used: it came back 0 when apkg refused the takeover.
+testinput:apkg >RESULTS:takeover.txt *>RESULTS:takeover-errors.txt channel-update SYS: testinput:channel $apkgchannel aros-base --policy testinput:policy.json --target $apkgtarget --takeover --yes
+Search RESULTS:takeover.txt "status=0 " >NIL:
+If $RC EQ 0 VAL
   Echo "PASS takeover-of-installed-system" >>RESULTS:results.txt
 Else
   Echo "FAIL takeover-of-installed-system" >>RESULTS:results.txt
 EndIf
 
-testinput:apkg >RESULTS:verify.txt verify SYS: aros-base
+testinput:apkg >RESULTS:verify.txt *>RESULTS:verify-errors.txt verify SYS: aros-base
 ; verify ends with code 0 whatever it finds, so its totals are read.
 Search RESULTS:verify.txt "changed 0" >NIL:
 Set rc $RC

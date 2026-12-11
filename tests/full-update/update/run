@@ -1,0 +1,98 @@
+; Started from the boot ISO of the newer snapshot, with the disk of the
+; older snapshot installed by InstallAROS as the second hard disk (volume
+; AROS:). apkg takes the installed system over as aros-base of the older
+; snapshot and updates it to the newer one; as soon as apkg has decided to
+; place files, the machine is reset. After the restart the update is run
+; again: apkg first finishes the interrupted one.
+;
+; Beside this script: apkg, channel-a/ (the older snapshot), channel-ab/
+; (both), policy.json, settings (SetEnv apkgchannel, apkgtarget, apkgnew),
+; update-in-background.
+;
+; apkg prints "status=<n> outcome=<n>" at the end; status 0 is success. Its
+; exit code is not used: it has come back 0 for a refused request.
+FailAt 21
+If EXISTS RESULTS:started
+  Skip pass2
+EndIf
+
+; ---- pass 1
+Echo "started" >RESULTS:started
+Version >RESULTS:version-update-environment.txt
+Info >RESULTS:info.txt
+Stack 8388608
+Execute testinput:settings
+If NOT EXISTS AROS:C/Copy
+  Echo "FAIL installed-system-found" >>RESULTS:results.txt
+  Echo "done" >RESULTS:done
+  Quit
+EndIf
+Echo "PASS installed-system-found" >>RESULTS:results.txt
+
+testinput:apkg >RESULTS:takeover.txt *>RESULTS:takeover-errors.txt channel-update AROS: testinput:channel-a $apkgchannel aros-base --policy testinput:policy.json --target $apkgtarget --takeover --yes
+Search RESULTS:takeover.txt "status=0 " >NIL:
+If $RC EQ 0 VAL
+  Echo "PASS takeover-of-installed-system" >>RESULTS:results.txt
+Else
+  Echo "FAIL takeover-of-installed-system" >>RESULTS:results.txt
+  Echo "done" >RESULTS:done
+  Quit
+EndIf
+testinput:apkg >RESULTS:verify-older.txt *>RESULTS:verify-older-errors.txt verify AROS: aros-base
+Search RESULTS:verify-older.txt "changed 0" >NIL:
+Set rc $RC
+Search RESULTS:verify-older.txt "missing 0" >NIL:
+Set rc2 $RC
+If "$rc$rc2" EQ "00"
+  Echo "PASS installed-system-verifies-as-older" >>RESULTS:results.txt
+Else
+  Echo "FAIL installed-system-verifies-as-older" >>RESULTS:results.txt
+EndIf
+
+Date >RESULTS:time-update-start.txt
+Run >NIL: <NIL: Execute testinput:update-in-background
+Lab waiting
+If EXISTS RAM:update-finished
+  Echo "update finished before it could be interrupted" >RESULTS:not-interrupted.txt
+  Skip pass2
+EndIf
+If NOT EXISTS AROS:.apkg-transaction/decision
+  Skip waiting BACK
+EndIf
+Echo "reboot" >RESULTS:reboot1
+Date >RESULTS:time-decision-seen.txt
+Wait 600
+Quit
+
+; ---- pass 2
+Lab pass2
+Echo "started" >RESULTS:started1
+Stack 8388608
+Execute testinput:settings
+If EXISTS RESULTS:time-decision-seen.txt
+  If EXISTS AROS:.apkg-transaction/decision
+    Echo "PASS update-was-interrupted" >>RESULTS:results.txt
+  Else
+    Echo "FAIL update-was-interrupted" >>RESULTS:results.txt
+  EndIf
+EndIf
+testinput:apkg >RESULTS:update.txt *>RESULTS:update-errors.txt channel-update AROS: testinput:channel-ab $apkgchannel aros-base --policy testinput:policy.json --yes
+Search RESULTS:update.txt "status=0 " >NIL:
+If $RC EQ 0 VAL
+  Echo "PASS update-completes-after-reset" >>RESULTS:results.txt
+Else
+  Echo "FAIL update-completes-after-reset" >>RESULTS:results.txt
+EndIf
+testinput:apkg >RESULTS:verify-newer.txt verify AROS: aros-base
+Search RESULTS:verify-newer.txt "aros-base $apkgnew" >NIL:
+Set rc0 $RC
+Search RESULTS:verify-newer.txt "changed 0" >NIL:
+Set rc $RC
+Search RESULTS:verify-newer.txt "missing 0" >NIL:
+Set rc2 $RC
+If "$rc0$rc$rc2" EQ "000"
+  Echo "PASS installed-system-verifies-as-newer" >>RESULTS:results.txt
+Else
+  Echo "FAIL installed-system-verifies-as-newer" >>RESULTS:results.txt
+EndIf
+Echo "done" >RESULTS:done

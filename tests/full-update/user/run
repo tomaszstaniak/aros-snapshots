@@ -1,0 +1,22 @@
+; Runs on the older snapshot, installed by InstallAROS and started from its
+; disk: leaves the user's own files and settings on the system partition.
+; tests/full-update/after/run looks for them once the system is updated.
+FailAt 21
+Echo "started" >RESULTS:started
+Version >RESULTS:version.txt
+
+MakeDir SYS:MyFiles
+Echo "a file of my own" >SYS:MyFiles/note.txt
+; A setting the system has (configuration: an update keeps the changed copy)
+; and one it has not.
+Echo "# changed by the user" >>SYS:Prefs/Env-Archive/AROSTCP/timesync.conf
+Echo "mine" >SYS:Prefs/Env-Archive/my-setting
+Echo "; added by the user" >>SYS:S/User-Startup
+Copy SYS:Prefs/Env-Archive/AROSTCP/timesync.conf RESULTS:timesync-before.conf
+
+If EXISTS SYS:MyFiles/note.txt
+  Echo "PASS user-files-written" >>RESULTS:results.txt
+Else
+  Echo "FAIL user-files-written" >>RESULTS:results.txt
+EndIf
+Echo "done" >RESULTS:done

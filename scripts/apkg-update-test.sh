@@ -16,7 +16,7 @@
 #                checksum list
 # The guest's apkg is built with the Developer drawer of the older system.
 # <work> receives old/, keys/, input/ and results/. The keys are made for
-# this run only.
+# this run only. With PREPARE_ONLY=1 the script stops once input/ is ready.
 set -eu
 old_iso=$1; old_files=$2; old_version=$3; new_tree=$4; new_version=$5; gcc=$6; apkg=$7; work=$8; accel=${9:-tcg}
 here=$(cd "$(dirname "$0")/.." && pwd)
@@ -60,6 +60,7 @@ p = json.load(open(sys.argv[1]))
 print(f"SetEnv apkgchannel {p['channel_id']}\nSetEnv apkgtarget {p['target']}\nSetEnv apkgnew {p['version']}")
 PY
 
+[ "${PREPARE_ONLY:-}" = 1 ] && exit 0
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
   echo "Update of aros-base from $old_version to $new_version." >> "$GITHUB_STEP_SUMMARY"
 fi
