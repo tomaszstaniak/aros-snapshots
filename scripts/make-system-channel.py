@@ -6,15 +6,23 @@ it into a channel directory.
         --apkg-source apkg-fusion --keys keys --channel channel
 
 The package holds every file of the tree outside the excluded drawers
-(Developer by default, which is too large for one package). Files under
-Prefs/Env-Archive are marked as configuration, so an update keeps a changed
-copy. The keys drawer is created on first use and must stay the same for
+(by default Developer, which is too large for one package, and efi). Files
+under Prefs/Env-Archive and GRUB's grub.cfg are marked as configuration, so
+an update keeps a changed copy.
+
+How the disk starts belongs to the installer, not to the package: GRUB's
+core.img is left out, because InstallAROS writes its own one and the boot
+sector points at where it lies on the disk. A package copy put over it left
+the disk stopping at "GRUB". The efi drawer only serves the boot CD. The keys drawer is created on first use and must stay the same for
 later versions: it holds the author key, the channel key and their
 identities. policy.json in the keys drawer is what a system has to trust to
 accept the package.
 """
 import argparse, json, os, secrets, shutil, subprocess, sys, tempfile
 from pathlib import Path
+
+INSTALLER_FILES = {'boot/grub/i386-pc/core.img'}
+CONFIGURATION_FILES = {'boot/grub/grub.cfg'}
 
 
 def run(*cmd):
@@ -42,7 +50,7 @@ def main():
     ap.add_argument('--keys', required=True, type=Path)
     ap.add_argument('--channel', required=True, type=Path)
     a = ap.parse_args()
-    exclude = set(a.exclude or ['Developer'])
+    exclude = set(a.exclude or ['Developer', 'efi'])
     apkg = a.apkg_source / 'build/apkg'
 
     a.keys.mkdir(parents=True, exist_ok=True)
@@ -65,8 +73,8 @@ def main():
         names = [l.strip() for l in a.files.read_text().splitlines() if l.strip()]
     else:
         names = [str(p.relative_to(a.tree)) for p in a.tree.rglob('*') if p.is_file()]
-    names = sorted(n for n in names if n.split('/')[0] not in exclude)
-    config = [n for n in names if n.startswith('Prefs/Env-Archive/')]
+    names = sorted(n for n in names if n.split('/')[0] not in exclude and n not in INSTALLER_FILES)
+    config = [n for n in names if n.startswith('Prefs/Env-Archive/') or n in CONFIGURATION_FILES]
 
     with tempfile.TemporaryDirectory(dir=a.channel.parent if a.channel.parent.exists() else None) as work:
         work = Path(work)

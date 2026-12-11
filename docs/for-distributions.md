@@ -24,7 +24,7 @@ Every snapshot on the [Releases](https://github.com/tomaszstaniak/aros-snapshots
 
 The system on the ISO includes apkg, the package manager, as `C:apkg`. The apkg version is fixed for each snapshot and tested with it. apkg comes with no channel set up: where updates come from is your decision.
 
-The whole system is also an apkg package called `aros-base`. This is what lets apkg check the system, repair damaged system files and update it to a newer snapshot.
+The whole system is also an apkg package called `aros-base`. This is what lets apkg check the system, repair damaged system files and update it to a newer snapshot. Two parts of the ISO are not in it: `Developer`, the SDK, and the boot loader. How a disk starts is set up by the installer, so an update does not touch GRUB's `core.img`, and keeps a changed `grub.cfg`.
 
 ## What your distribution adds
 
