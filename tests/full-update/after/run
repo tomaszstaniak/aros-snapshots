@@ -8,17 +8,7 @@ Stack 8388608
 Execute testinput:settings
 
 testinput:apkg >RESULTS:verify.txt *>RESULTS:verify-errors.txt verify SYS: aros-base
-Search RESULTS:verify.txt "aros-base $apkgnew" >NIL:
-Set rc0 $RC
-Search RESULTS:verify.txt "changed 0" >NIL:
-Set rc $RC
-Search RESULTS:verify.txt "missing 0" >NIL:
-Set rc2 $RC
-If "$rc0$rc$rc2" EQ "000"
-  Echo "PASS started-system-verifies-as-newer" >>RESULTS:results.txt
-Else
-  Echo "FAIL started-system-verifies-as-newer" >>RESULTS:results.txt
-EndIf
+Echo "VERIFY started-system-verifies-as-newer verify.txt aros-base $apkgnew" >>RESULTS:results.txt
 
 If EXISTS SYS:MyFiles/note.txt
   Echo "PASS own-file-kept" >>RESULTS:results.txt
@@ -30,17 +20,8 @@ If EXISTS SYS:Prefs/Env-Archive/my-setting
 Else
   Echo "FAIL own-setting-kept" >>RESULTS:results.txt
 EndIf
-Search SYS:Prefs/Env-Archive/AROSTCP/timesync.conf "changed by the user" >NIL:
-If $RC EQ 0 VAL
-  Echo "PASS changed-system-setting-kept" >>RESULTS:results.txt
-Else
-  Echo "FAIL changed-system-setting-kept" >>RESULTS:results.txt
-EndIf
-Search SYS:S/User-Startup "added by the user" >NIL:
-If $RC EQ 0 VAL
-  Echo "PASS user-startup-kept" >>RESULTS:results.txt
-Else
-  Echo "FAIL user-startup-kept" >>RESULTS:results.txt
-EndIf
 Copy SYS:Prefs/Env-Archive/AROSTCP/timesync.conf RESULTS:timesync-after.conf
+Echo "CONTAINS changed-system-setting-kept timesync-after.conf changed by the user" >>RESULTS:results.txt
+Copy SYS:S/User-Startup RESULTS:user-startup-after.txt
+Echo "CONTAINS user-startup-kept user-startup-after.txt added by the user" >>RESULTS:results.txt
 Echo "done" >RESULTS:done

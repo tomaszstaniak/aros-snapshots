@@ -50,6 +50,75 @@ def results_has(disk, name):
     return r.returncode == 0
 
 
+def apkg_status(path):
+    # The number of the last "status=<n> outcome=<n>" line apkg printed, or None.
+    try:
+        with open(path, errors='replace') as f:
+            lines = [l for l in f if l.startswith('status=')]
+        return int(lines[-1].split()[0].split('=')[1]) if lines else None
+    except (OSError, ValueError):
+        return None
+
+
+def read_checks(files):
+    """The checks of a guest script, from the RESULTS drawer copied to files.
+
+    PASS name / FAIL name: decided in the guest.
+    STATUS name file ok|refused: apkg's status line in file is 0, or is not.
+    VERIFY name file [package version]: apkg verify in file found no changed
+    and no missing file, for that package version if given.
+    TOTALS name file changed missing: apkg verify in file counted these.
+    CONTAINS name file text / LACKS name file text: file holds the text, or
+    does not.
+    The last two are decided here, because the Search command of AROS has
+    reported "status=0 " as found in a file holding only "status=14
+    outcome=0".
+    """
+    checks = []
+    try:
+        with open(os.path.join(files, 'results.txt'), errors='replace') as f:
+            lines = f.read().splitlines()
+    except FileNotFoundError:
+        return checks
+    for line in lines:
+        parts = line.split()
+        if len(parts) >= 2 and parts[0] in ('PASS', 'FAIL'):
+            checks.append({'result': parts[0], 'name': line.split(None, 1)[1].strip()})
+        elif len(parts) == 4 and parts[0] == 'STATUS':
+            code = apkg_status(os.path.join(files, parts[2]))
+            ok = code == 0 if parts[3] == 'ok' else code not in (None, 0)
+            checks.append({'result': 'PASS' if ok else 'FAIL', 'name': f'{parts[1]} (apkg status {code})'})
+        elif len(parts) in (3, 5) and parts[0] == 'VERIFY':
+            try:
+                with open(os.path.join(files, parts[2]), errors='replace') as f:
+                    text = f.read().splitlines()
+            except OSError:
+                text = []
+            ok = 'changed 0' in text and 'missing 0' in text and apkg_status(os.path.join(files, parts[2])) == 0
+            if len(parts) == 5:
+                ok = ok and any(l.startswith('Verification of ') and l.split('/', 1)[-1].startswith(f'{parts[3]} {parts[4]} ')
+                                for l in text)
+            checks.append({'result': 'PASS' if ok else 'FAIL', 'name': parts[1]})
+        elif len(parts) == 5 and parts[0] == 'TOTALS':
+            try:
+                with open(os.path.join(files, parts[2]), errors='replace') as f:
+                    text = f.read().splitlines()
+            except OSError:
+                text = []
+            ok = f'changed {parts[3]}' in text and f'missing {parts[4]}' in text
+            checks.append({'result': 'PASS' if ok else 'FAIL', 'name': parts[1]})
+        elif len(parts) >= 4 and parts[0] in ('CONTAINS', 'LACKS'):
+            text = line.split(None, 3)[3].encode()
+            try:
+                with open(os.path.join(files, parts[2]), 'rb') as f:
+                    found = text in f.read()
+            except OSError:
+                found = None
+            ok = found is not None and found == (parts[0] == 'CONTAINS')
+            checks.append({'result': 'PASS' if ok else 'FAIL', 'name': parts[1]})
+    return checks
+
+
 class Qmp:
     def __init__(self, path):
         deadline = time.time() + 30
@@ -209,14 +278,7 @@ def main():
     files = os.path.join(a.out, 'files')
     os.makedirs(files, exist_ok=True)
     subprocess.run(['mcopy', '-n', '-s', '-i', f'{disk}@@{PART_OFFSET}', '::*', files], capture_output=True)
-    try:
-        with open(os.path.join(files, 'results.txt'), errors='replace') as f:
-            for line in f:
-                parts = line.split(None, 1)
-                if len(parts) == 2 and parts[0] in ('PASS', 'FAIL'):
-                    report['checks'].append({'result': parts[0], 'name': parts[1].strip()})
-    except FileNotFoundError:
-        pass
+    report['checks'] = read_checks(files)
     for name in ('results.img', 'input.iso', 'target.img'):
         try: os.remove(os.path.join(a.out, name))
         except OSError: pass

@@ -5,14 +5,19 @@
 ; build this CD was started from, channel-ab offers that build and a newer
 ; one. Pass 1 partitions the second disk. Pass 2 formats it, copies the
 ; running system to it, lets apkg take the copy over as aros-base (the older
-; build) and starts the update to the newer build; as soon as apkg has decided
-; to place files, the machine is reset. Pass 3 runs the update again: apkg
-; first finishes the interrupted one. The system must then verify as the
-; newer build.
+; build), installs a second system package beside it and starts the update
+; to the newer build; as soon as apkg has decided to place files, the
+; machine is reset. Pass 3 runs the update again: apkg first finishes the
+; interrupted one. The system must then verify as the newer build, and the
+; second package must still be intact and update itself.
 ;
 ; Beside this script: apkg, channel-a/, channel-ab/, policy.json, settings
 ; (SetEnv lines for apkgchannel, apkgtarget and apkgnew, the newer version),
 ; yes and update-in-background.
+;
+; STATUS, VERIFY, CONTAINS and LACKS lines in results.txt are judged by the
+; host from the files they name (scripts/guest-test.py, read_checks): the
+; Search command and the return code of apkg have both given wrong answers.
 FailAt 21
 If EXISTS RESULTS:started1
   Skip pass3
@@ -44,51 +49,23 @@ Else
   Quit
 EndIf
 
-testinput:apkg >RESULTS:takeover.txt channel-update Target: testinput:channel-a $apkgchannel aros-base --policy testinput:policy.json --target $apkgtarget --takeover --yes
-Set rc $RC
-Echo "rc=$rc" >RESULTS:takeover-rc.txt
-If $rc EQ 0 VAL
-  Echo "PASS takeover-of-older-build" >>RESULTS:results.txt
-Else
-  Echo "FAIL takeover-of-older-build" >>RESULTS:results.txt
-EndIf
+testinput:apkg >RESULTS:takeover.txt *>RESULTS:takeover-errors.txt channel-update Target: testinput:channel-a $apkgchannel aros-base --policy testinput:policy.json --target $apkgtarget --takeover --yes
+Echo "STATUS takeover-of-older-build takeover.txt ok" >>RESULTS:results.txt
 testinput:apkg >RESULTS:verify-older.txt verify Target: aros-base
-Search RESULTS:verify-older.txt "changed 0" >NIL:
-Set rc $RC
-Search RESULTS:verify-older.txt "missing 0" >NIL:
-Set rc2 $RC
-If "$rc$rc2" EQ "00"
-  Echo "PASS verify-older-build" >>RESULTS:results.txt
-Else
-  Echo "FAIL verify-older-build" >>RESULTS:results.txt
-EndIf
+Echo "VERIFY verify-older-build verify-older.txt" >>RESULTS:results.txt
 
-;
-; A second system package beside aros-base: snapshot-test puts files in
-; Libs and Developer. snapshot-overlap claims C/Copy, a file of aros-base,
-; and must be refused with C/Copy left as it is. apkg prints
-; "status=<n> outcome=<n>" at the end; status 0 is success.
+; A second system package beside aros-base, the way a library or an SDK
+; would come: snapshot-test puts files in Libs and Developer.
+; snapshot-overlap claims C/Copy, a file of aros-base, and must be refused
+; with C/Copy left as it is.
 testinput:apkg >RESULTS:extra-install.txt *>RESULTS:extra-install-errors.txt channel-update Target: testinput:channel-a $apkgchannel snapshot-test --policy testinput:policy.json --yes
-Search RESULTS:extra-install.txt "status=0 " >NIL:
-Set rc $RC
-Search Target:Libs/snapshot-test.library "version 1" >NIL:
-Set rc2 $RC
-If "$rc$rc2" EQ "00"
-  Echo "PASS second-system-package-installed" >>RESULTS:results.txt
-Else
-  Echo "FAIL second-system-package-installed" >>RESULTS:results.txt
-EndIf
+Echo "STATUS second-system-package-installed extra-install.txt ok" >>RESULTS:results.txt
+Copy Target:Libs/snapshot-test.library RESULTS:extra-library-1.txt
+Echo "CONTAINS second-system-package-files-placed extra-library-1.txt version 1" >>RESULTS:results.txt
 testinput:apkg >RESULTS:overlap.txt *>RESULTS:overlap-errors.txt channel-update Target: testinput:channel-a $apkgchannel snapshot-overlap --policy testinput:policy.json --yes
-Search RESULTS:overlap.txt "status=0 " >NIL:
-Set rc $RC
-Search Target:C/Copy "overlapping copy" >NIL:
-Set rc2 $RC
-Echo "status-search=$rc copy-search=$rc2" >RESULTS:overlap-checks.txt
-If "$rc$rc2" EQ "55"
-  Echo "PASS overlapping-package-refused" >>RESULTS:results.txt
-Else
-  Echo "FAIL overlapping-package-refused" >>RESULTS:results.txt
-EndIf
+Echo "STATUS overlapping-package-refused overlap.txt refused" >>RESULTS:results.txt
+Copy Target:C/Copy RESULTS:copy-after-overlap.bin
+Echo "LACKS system-file-kept-after-refusal copy-after-overlap.bin overlapping copy" >>RESULTS:results.txt
 
 ; The update runs beside this script. The decision marker of its journal
 ; says that files are being placed; the reset follows within seconds.
@@ -124,64 +101,28 @@ If EXISTS RESULTS:time-decision-seen.txt
   EndIf
 EndIf
 
-testinput:apkg >RESULTS:update.txt channel-update Target: testinput:channel-ab $apkgchannel aros-base --policy testinput:policy.json --yes
-Set rc $RC
-Echo "rc=$rc" >RESULTS:update-rc.txt
-If $rc EQ 0 VAL
-  Echo "PASS update-completes-after-reset" >>RESULTS:results.txt
-Else
-  Echo "FAIL update-completes-after-reset" >>RESULTS:results.txt
-EndIf
+testinput:apkg >RESULTS:update.txt *>RESULTS:update-errors.txt channel-update Target: testinput:channel-ab $apkgchannel aros-base --policy testinput:policy.json --yes
+Echo "STATUS update-completes-after-reset update.txt ok" >>RESULTS:results.txt
 testinput:apkg >RESULTS:inspect-end.txt inspect Target:
-
 testinput:apkg >RESULTS:verify-newer.txt verify Target: aros-base
-Search RESULTS:verify-newer.txt "aros-base $apkgnew" >NIL:
-Set rc0 $RC
-Search RESULTS:verify-newer.txt "changed 0" >NIL:
-Set rc $RC
-Search RESULTS:verify-newer.txt "missing 0" >NIL:
-Set rc2 $RC
-If "$rc0$rc$rc2" EQ "000"
-  Echo "PASS verify-newer-build" >>RESULTS:results.txt
-Else
-  Echo "FAIL verify-newer-build" >>RESULTS:results.txt
-EndIf
-; The second system package came through the update of aros-base, then
-; it is updated itself.
+Echo "VERIFY verify-newer-build verify-newer.txt aros-base $apkgnew" >>RESULTS:results.txt
+
+; The second system package came through the update of aros-base, then it
+; is updated itself: one file changes, one is added in C.
 testinput:apkg >RESULTS:extra-verify.txt verify Target: snapshot-test
-Search RESULTS:extra-verify.txt "changed 0" >NIL:
-Set rc $RC
-Search RESULTS:extra-verify.txt "missing 0" >NIL:
-Set rc2 $RC
-If "$rc$rc2" EQ "00"
-  Echo "PASS second-package-kept-by-base-update" >>RESULTS:results.txt
-Else
-  Echo "FAIL second-package-kept-by-base-update" >>RESULTS:results.txt
-EndIf
+Echo "VERIFY second-package-kept-by-base-update extra-verify.txt" >>RESULTS:results.txt
 testinput:apkg >RESULTS:extra-update.txt *>RESULTS:extra-update-errors.txt channel-update Target: testinput:channel-ab $apkgchannel snapshot-test --policy testinput:policy.json --yes
-Search RESULTS:extra-update.txt "status=0 " >NIL:
-Set rc $RC
-Search Target:Libs/snapshot-test.library "version 2" >NIL:
-Set rc2 $RC
-If "$rc$rc2" EQ "00"
-  If EXISTS Target:C/snapshot-test
-    Echo "PASS second-system-package-updated" >>RESULTS:results.txt
-  Else
-    Echo "FAIL second-system-package-updated" >>RESULTS:results.txt
-  EndIf
+Echo "STATUS second-system-package-updated extra-update.txt ok" >>RESULTS:results.txt
+Copy Target:Libs/snapshot-test.library RESULTS:extra-library-2.txt
+Echo "CONTAINS second-system-package-changed-file extra-library-2.txt version 2" >>RESULTS:results.txt
+If EXISTS Target:C/snapshot-test
+  Echo "PASS second-system-package-added-file" >>RESULTS:results.txt
 Else
-  Echo "FAIL second-system-package-updated" >>RESULTS:results.txt
+  Echo "FAIL second-system-package-added-file" >>RESULTS:results.txt
 EndIf
 testinput:apkg >RESULTS:verify-end.txt verify Target: aros-base
-Search RESULTS:verify-end.txt "changed 0" >NIL:
-Set rc $RC
-Search RESULTS:verify-end.txt "missing 0" >NIL:
-Set rc2 $RC
-If "$rc$rc2" EQ "00"
-  Echo "PASS base-intact-after-second-package-update" >>RESULTS:results.txt
-Else
-  Echo "FAIL base-intact-after-second-package-update" >>RESULTS:results.txt
-EndIf
+Echo "VERIFY base-intact-after-second-package-update verify-end.txt" >>RESULTS:results.txt
+
 List Target: >RESULTS:target-end.txt
 Info >RESULTS:info.txt
 Echo "done" >RESULTS:done

@@ -153,14 +153,8 @@ def run_guest(a, name, tests, hd, checks):
                    capture_output=True)
     checks.append({'result': 'PASS' if started else 'FAIL', 'name': f'{name}: desktop reached from the hard disk'})
     checks.append({'result': 'PASS' if finished else 'FAIL', 'name': f'{name}: test script finished'})
-    try:
-        with open(os.path.join(out, 'results.txt'), errors='replace') as f:
-            for line in f:
-                parts = line.split(None, 1)
-                if len(parts) == 2 and parts[0] in ('PASS', 'FAIL'):
-                    checks.append({'result': parts[0], 'name': f'{name}: {parts[1].strip()}'})
-    except FileNotFoundError:
-        pass
+    for c in gt.read_checks(out):
+        checks.append({'result': c['result'], 'name': f"{name}: {c['name']}"})
     for path in (results, cd):
         os.remove(path)
     return started and finished

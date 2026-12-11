@@ -47,27 +47,12 @@ EndIf
 ; settings: SetEnv lines for apkgchannel (the channel id) and apkgtarget.
 Execute testinput:settings
 
-testinput:apkg >RESULTS:takeover.txt channel-update Target: testinput:channel $apkgchannel aros-base --policy testinput:policy.json --target $apkgtarget --takeover --yes
-Set rc $RC
-Echo "rc=$rc" >RESULTS:takeover-rc.txt
-If $rc EQ 0 VAL
-  Echo "PASS takeover" >>RESULTS:results.txt
-Else
-  Echo "FAIL takeover" >>RESULTS:results.txt
-EndIf
+testinput:apkg >RESULTS:takeover.txt *>RESULTS:takeover-errors.txt channel-update Target: testinput:channel $apkgchannel aros-base --policy testinput:policy.json --target $apkgtarget --takeover --yes
+Echo "STATUS takeover takeover.txt ok" >>RESULTS:results.txt
 Date >RESULTS:time-3-takeover-end.txt
 
 testinput:apkg >RESULTS:verify.txt verify Target: aros-base
-; verify ends with code 0 whatever it finds, so its totals are read.
-Search RESULTS:verify.txt "changed 0" >NIL:
-Set rc $RC
-Search RESULTS:verify.txt "missing 0" >NIL:
-Set rc2 $RC
-If "$rc$rc2" EQ "00"
-  Echo "PASS verify-after-takeover" >>RESULTS:results.txt
-Else
-  Echo "FAIL verify-after-takeover" >>RESULTS:results.txt
-EndIf
+Echo "VERIFY verify-after-takeover verify.txt" >>RESULTS:results.txt
 Date >RESULTS:time-4-verify-end.txt
 
 ; Damage: one system file deleted, one overwritten. Verify must report both
@@ -75,35 +60,11 @@ Date >RESULTS:time-4-verify-end.txt
 Delete Target:C/Copy QUIET
 Echo "damaged" >Target:Libs/muimaster.library
 testinput:apkg >RESULTS:verify-damaged.txt verify Target: aros-base
-; verify ends with code 0 whatever it finds, so its totals are read.
-Search RESULTS:verify-damaged.txt "changed 1" >NIL:
-Set rc $RC
-Search RESULTS:verify-damaged.txt "missing 1" >NIL:
-Set rc2 $RC
-If "$rc$rc2" EQ "00"
-  Echo "PASS verify-reports-damage" >>RESULTS:results.txt
-Else
-  Echo "FAIL verify-reports-damage" >>RESULTS:results.txt
-EndIf
-testinput:apkg >RESULTS:repair.txt channel-update Target: testinput:channel $apkgchannel aros-base --policy testinput:policy.json --repair --yes
-Set rc $RC
-Echo "rc=$rc" >RESULTS:repair-rc.txt
-If $rc EQ 0 VAL
-  Echo "PASS repair" >>RESULTS:results.txt
-Else
-  Echo "FAIL repair" >>RESULTS:results.txt
-EndIf
+Echo "TOTALS verify-reports-damage verify-damaged.txt 1 1" >>RESULTS:results.txt
+testinput:apkg >RESULTS:repair.txt *>RESULTS:repair-errors.txt channel-update Target: testinput:channel $apkgchannel aros-base --policy testinput:policy.json --repair --yes
+Echo "STATUS repair repair.txt ok" >>RESULTS:results.txt
 testinput:apkg >RESULTS:verify-repaired.txt verify Target: aros-base
-; verify ends with code 0 whatever it finds, so its totals are read.
-Search RESULTS:verify-repaired.txt "changed 0" >NIL:
-Set rc $RC
-Search RESULTS:verify-repaired.txt "missing 0" >NIL:
-Set rc2 $RC
-If "$rc$rc2" EQ "00"
-  Echo "PASS verify-after-repair" >>RESULTS:results.txt
-Else
-  Echo "FAIL verify-after-repair" >>RESULTS:results.txt
-EndIf
+Echo "VERIFY verify-after-repair verify-repaired.txt" >>RESULTS:results.txt
 If EXISTS Target:C/Copy
   Echo "PASS repair-restored-deleted-file" >>RESULTS:results.txt
 Else

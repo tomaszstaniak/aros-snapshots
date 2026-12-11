@@ -9,8 +9,9 @@
 ; (both), policy.json, settings (SetEnv apkgchannel, apkgtarget, apkgnew),
 ; update-in-background.
 ;
-; apkg prints "status=<n> outcome=<n>" at the end; status 0 is success. Its
-; exit code is not used: it has come back 0 for a refused request.
+; STATUS and VERIFY lines in results.txt are judged by the host from the
+; files they name (scripts/guest-test.py, read_checks): the Search command
+; and the return code of apkg have both given wrong answers.
 FailAt 21
 If EXISTS RESULTS:started
   Skip pass2
@@ -30,24 +31,9 @@ EndIf
 Echo "PASS installed-system-found" >>RESULTS:results.txt
 
 testinput:apkg >RESULTS:takeover.txt *>RESULTS:takeover-errors.txt channel-update AROS: testinput:channel-a $apkgchannel aros-base --policy testinput:policy.json --target $apkgtarget --takeover --yes
-Search RESULTS:takeover.txt "status=0 " >NIL:
-If $RC EQ 0 VAL
-  Echo "PASS takeover-of-installed-system" >>RESULTS:results.txt
-Else
-  Echo "FAIL takeover-of-installed-system" >>RESULTS:results.txt
-  Echo "done" >RESULTS:done
-  Quit
-EndIf
+Echo "STATUS takeover-of-installed-system takeover.txt ok" >>RESULTS:results.txt
 testinput:apkg >RESULTS:verify-older.txt *>RESULTS:verify-older-errors.txt verify AROS: aros-base
-Search RESULTS:verify-older.txt "changed 0" >NIL:
-Set rc $RC
-Search RESULTS:verify-older.txt "missing 0" >NIL:
-Set rc2 $RC
-If "$rc$rc2" EQ "00"
-  Echo "PASS installed-system-verifies-as-older" >>RESULTS:results.txt
-Else
-  Echo "FAIL installed-system-verifies-as-older" >>RESULTS:results.txt
-EndIf
+Echo "VERIFY installed-system-verifies-as-older verify-older.txt" >>RESULTS:results.txt
 
 Date >RESULTS:time-update-start.txt
 Run >NIL: <NIL: Execute testinput:update-in-background
@@ -77,22 +63,7 @@ If EXISTS RESULTS:time-decision-seen.txt
   EndIf
 EndIf
 testinput:apkg >RESULTS:update.txt *>RESULTS:update-errors.txt channel-update AROS: testinput:channel-ab $apkgchannel aros-base --policy testinput:policy.json --yes
-Search RESULTS:update.txt "status=0 " >NIL:
-If $RC EQ 0 VAL
-  Echo "PASS update-completes-after-reset" >>RESULTS:results.txt
-Else
-  Echo "FAIL update-completes-after-reset" >>RESULTS:results.txt
-EndIf
+Echo "STATUS update-completes-after-reset update.txt ok" >>RESULTS:results.txt
 testinput:apkg >RESULTS:verify-newer.txt verify AROS: aros-base
-Search RESULTS:verify-newer.txt "aros-base $apkgnew" >NIL:
-Set rc0 $RC
-Search RESULTS:verify-newer.txt "changed 0" >NIL:
-Set rc $RC
-Search RESULTS:verify-newer.txt "missing 0" >NIL:
-Set rc2 $RC
-If "$rc0$rc$rc2" EQ "000"
-  Echo "PASS installed-system-verifies-as-newer" >>RESULTS:results.txt
-Else
-  Echo "FAIL installed-system-verifies-as-newer" >>RESULTS:results.txt
-EndIf
+Echo "VERIFY installed-system-verifies-as-newer verify-newer.txt aros-base $apkgnew" >>RESULTS:results.txt
 Echo "done" >RESULTS:done
