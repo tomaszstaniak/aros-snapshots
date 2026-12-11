@@ -81,8 +81,9 @@ EndIf
 testinput:apkg >RESULTS:overlap.txt *>RESULTS:overlap-errors.txt channel-update Target: testinput:channel-a $apkgchannel snapshot-overlap --policy testinput:policy.json --yes
 Search RESULTS:overlap.txt "status=0 " >NIL:
 Set rc $RC
-Search Target:C/Copy "not the system's Copy" >NIL:
+Search Target:C/Copy "overlapping copy" >NIL:
 Set rc2 $RC
+Echo "status-search=$rc copy-search=$rc2" >RESULTS:overlap-checks.txt
 If "$rc$rc2" EQ "55"
   Echo "PASS overlapping-package-refused" >>RESULTS:results.txt
 Else

@@ -63,7 +63,7 @@ for c in channel-a channel-ab; do
 done
 extra snapshot-test 2 "$work/channel-ab" "Libs/snapshot-test.library=snapshot-test version 2" \
   "Developer/snapshot-test/README=snapshot-test SDK version 1" "C/snapshot-test=snapshot-test version 2"
-extra snapshot-overlap 1 "$work/channel-a" "C/Copy=not the system's Copy"
+extra snapshot-overlap 1 "$work/channel-a" "C/Copy=overlapping copy of C/Copy"
 
 cp "$here"/tests/apkg-update/* "$work/input/"
 for c in channel-a channel-ab; do
