@@ -49,4 +49,14 @@ Else
 EndIf
 Delete RAM:s-copy ALL QUIET
 
+; apkg is part of the system and runs: it reports on any drawer with a
+; status line, here one that is no package root.
+C:apkg >RESULTS:apkg-inspect.txt inspect RAM:
+Search RESULTS:apkg-inspect.txt "status=" >NIL:
+If $RC EQ 0 VAL
+  Echo "PASS apkg-runs" >>RESULTS:results.txt
+Else
+  Echo "FAIL apkg-runs" >>RESULTS:results.txt
+EndIf
+
 Echo "done" >RESULTS:done

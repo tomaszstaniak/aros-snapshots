@@ -4,11 +4,11 @@ Tested builds of mainline AROS for PC (x86_64, ABIv1).
 
 AROS has an official nightly build, but nobody checks whether a given night's build boots, installs or can be updated. Here the same commit is built again every night and tested in QEMU. If it passes, it goes to [Releases](https://github.com/tomaszstaniak/aros-snapshots/releases) as `snapshot-<date>-<commit>`. If it fails, that night is skipped. A published snapshot is never changed.
 
-This is not a distribution and not a fork. The sources are mainline, unchanged.
+This is not a distribution and not a fork. The sources are mainline, unchanged. The one thing added to the system is apkg, the package manager, as `C:apkg`.
 
 ## Why use it
 
-If you maintain a distribution, you can build on a snapshot instead of guessing which nightly is safe. You know the exact commit and what was tested on it. Which snapshot you pick is up to you. A good way: take a recent one, put your own software on it, use it for a while, and stay on it if nothing breaks. If something does, try the one before. Snapshots that distributions settle on can get an extra name, such as `2026.12`, so others can find them.
+If you maintain a distribution, you can build on a snapshot instead of guessing which nightly is safe. You know the exact commit and what was tested on it. Which snapshot you pick is up to you. A good way: take a recent one, put your own software on it, use it for a while, and stay on it if nothing breaks. If something does, try the one before. Snapshots that distributions settle on can get an extra name, such as `2026.12`, so others can find them. [Building a distribution on a snapshot](docs/for-distributions.md) explains what a snapshot gives you and what your distribution adds.
 
 If you are a user, you will most likely get a snapshot through your distribution, not from here. The aim is that your distribution can then move your system to a newer snapshot with apkg, without a reinstall and without touching your own files. That works in the tests already, but not yet on a real installed system.
 

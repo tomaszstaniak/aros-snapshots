@@ -27,12 +27,7 @@ chmod -R u+w "$work/old"
 sed -E 's/^[0-9a-f]+ +(\.\/)?//' "$old_files" > "$work/old-files.lst"
 
 [ -x "$apkg/build/apkg" ] || make -s -C "$apkg" build/apkg
-( cd "$apkg"
-  # shellcheck disable=SC2046
-  "$gcc" --sysroot="$work/old/Developer" -O2 -std=gnu11 -Wall -Werror=implicit-function-declaration \
-    -DPKG_FS_LOCAL_ONLY '-DPKG_RUNTIME="native"' '-DPKG_ABI="v1"' \
-    "-DPKG_BUILD_ID=\"$(git rev-parse --short HEAD)\"" -Iinclude -Isrc/apkg \
-    src/apkg/main.c $(make -s print-apkg-sources) -o "$work/input/apkg" )
+"$here/scripts/build-apkg.sh" "$apkg" "$gcc" "$work/old/Developer" "$work/input/apkg"
 
 channel() {  # <tree> <version> <channel directory> [file list]
   python3 "$here/scripts/make-system-channel.py" --tree "$1" --version "$2" \

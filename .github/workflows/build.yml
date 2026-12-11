@@ -150,6 +150,18 @@ jobs:
           test "${PIPESTATUS[0]}" -eq 0
           echo "BUILD_MIN=$(( ($(date +%s) - start) / 60 ))" >> "$GITHUB_ENV"
 
+      # apkg goes into the system as C:apkg before the ISO is made, so it is
+      # on the ISO, in the file list and in the aros-base package. No channel
+      # is set up: that is the distribution's choice.
+      - name: Put apkg into the system
+        run: |
+          git init -q "$ROOT/apkg" && cd "$ROOT/apkg"
+          git fetch -q --depth 1 "$APKG_REPO" "$APKG_REF" && git checkout -q FETCH_HEAD
+          cd "$GITHUB_WORKSPACE"
+          tree="$ROOT/build/bin/$TARGET/AROS"
+          scripts/build-apkg.sh "$ROOT/apkg" "$ROOT/toolchain/x86_64-aros-gcc" "$tree/Developer" "$tree/C/apkg"
+          echo "- apkg: pomaros/apkg-fusion $APKG_REF, as C:apkg" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Build the boot ISO
         run: |
           cd "$ROOT/build"

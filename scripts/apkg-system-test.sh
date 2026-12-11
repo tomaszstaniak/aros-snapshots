@@ -23,12 +23,7 @@ mkdir -p "$work/input"
 
 # The command line client for the guest, without the network transport: the
 # channel is read from the CD.
-( cd "$apkg"
-  # shellcheck disable=SC2046
-  "$gcc" --sysroot="$tree/Developer" -O2 -std=gnu11 -Wall -Werror=implicit-function-declaration \
-    -DPKG_FS_LOCAL_ONLY '-DPKG_RUNTIME="native"' '-DPKG_ABI="v1"' \
-    "-DPKG_BUILD_ID=\"$(git rev-parse --short HEAD)\"" -Iinclude -Isrc/apkg \
-    src/apkg/main.c $(make -s print-apkg-sources) -o "$work/input/apkg" )
+"$here/scripts/build-apkg.sh" "$apkg" "$gcc" "$tree/Developer" "$work/input/apkg"
 
 python3 "$here/scripts/make-system-channel.py" --tree "$tree" --version "$version" \
   --apkg-source "$apkg" --keys "$work/keys" --channel "$work/channel" | tee "$work/package.json"
