@@ -24,6 +24,7 @@ Every snapshot is also packed as an apkg system package. apkg knows each file it
 - InstallAROS installs it on an empty disk, the system starts from that disk, and a second install over it works too.
 - apkg takes over a copy of the system, verifies it and repairs a deleted and an overwritten file.
 - apkg updates the previous snapshot to this one, with the machine reset in the middle of the update.
+- A second system package, the way a library or an SDK would come, is installed beside `aros-base` into `Libs`, `Developer` and `C`, stays intact through the update of the system, and is updated itself. A package that claims a file of the system is refused.
 - apkg takes over the system that InstallAROS installed.
 - InputSim and Screenshot from `guest-tools` are built and run.
 

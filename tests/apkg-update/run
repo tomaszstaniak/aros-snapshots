@@ -63,6 +63,32 @@ Else
   Echo "FAIL verify-older-build" >>RESULTS:results.txt
 EndIf
 
+;
+; A second system package beside aros-base: snapshot-test puts files in
+; Libs and Developer. snapshot-overlap claims C/Copy, a file of aros-base,
+; and must be refused with C/Copy left as it is. apkg prints
+; "status=<n> outcome=<n>" at the end; status 0 is success.
+testinput:apkg >RESULTS:extra-install.txt *>RESULTS:extra-install-errors.txt channel-update Target: testinput:channel-a $apkgchannel snapshot-test --policy testinput:policy.json --yes
+Search RESULTS:extra-install.txt "status=0 " >NIL:
+Set rc $RC
+Search Target:Libs/snapshot-test.library "version 1" >NIL:
+Set rc2 $RC
+If "$rc$rc2" EQ "00"
+  Echo "PASS second-system-package-installed" >>RESULTS:results.txt
+Else
+  Echo "FAIL second-system-package-installed" >>RESULTS:results.txt
+EndIf
+testinput:apkg >RESULTS:overlap.txt *>RESULTS:overlap-errors.txt channel-update Target: testinput:channel-a $apkgchannel snapshot-overlap --policy testinput:policy.json --yes
+Search RESULTS:overlap.txt "status=0 " >NIL:
+Set rc $RC
+Search Target:C/Copy "not the system's Copy" >NIL:
+Set rc2 $RC
+If "$rc$rc2" EQ "55"
+  Echo "PASS overlapping-package-refused" >>RESULTS:results.txt
+Else
+  Echo "FAIL overlapping-package-refused" >>RESULTS:results.txt
+EndIf
+
 ; The update runs beside this script. The decision marker of its journal
 ; says that files are being placed; the reset follows within seconds.
 Date >RESULTS:time-update-start.txt
@@ -118,6 +144,42 @@ If "$rc0$rc$rc2" EQ "000"
   Echo "PASS verify-newer-build" >>RESULTS:results.txt
 Else
   Echo "FAIL verify-newer-build" >>RESULTS:results.txt
+EndIf
+; The second system package came through the update of aros-base, then
+; it is updated itself.
+testinput:apkg >RESULTS:extra-verify.txt verify Target: snapshot-test
+Search RESULTS:extra-verify.txt "changed 0" >NIL:
+Set rc $RC
+Search RESULTS:extra-verify.txt "missing 0" >NIL:
+Set rc2 $RC
+If "$rc$rc2" EQ "00"
+  Echo "PASS second-package-kept-by-base-update" >>RESULTS:results.txt
+Else
+  Echo "FAIL second-package-kept-by-base-update" >>RESULTS:results.txt
+EndIf
+testinput:apkg >RESULTS:extra-update.txt *>RESULTS:extra-update-errors.txt channel-update Target: testinput:channel-ab $apkgchannel snapshot-test --policy testinput:policy.json --yes
+Search RESULTS:extra-update.txt "status=0 " >NIL:
+Set rc $RC
+Search Target:Libs/snapshot-test.library "version 2" >NIL:
+Set rc2 $RC
+If "$rc$rc2" EQ "00"
+  If EXISTS Target:C/snapshot-test
+    Echo "PASS second-system-package-updated" >>RESULTS:results.txt
+  Else
+    Echo "FAIL second-system-package-updated" >>RESULTS:results.txt
+  EndIf
+Else
+  Echo "FAIL second-system-package-updated" >>RESULTS:results.txt
+EndIf
+testinput:apkg >RESULTS:verify-end.txt verify Target: aros-base
+Search RESULTS:verify-end.txt "changed 0" >NIL:
+Set rc $RC
+Search RESULTS:verify-end.txt "missing 0" >NIL:
+Set rc2 $RC
+If "$rc$rc2" EQ "00"
+  Echo "PASS base-intact-after-second-package-update" >>RESULTS:results.txt
+Else
+  Echo "FAIL base-intact-after-second-package-update" >>RESULTS:results.txt
 EndIf
 List Target: >RESULTS:target-end.txt
 Info >RESULTS:info.txt

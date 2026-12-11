@@ -43,6 +43,28 @@ fi
 channel "$new_tree" "$new_version" "$work/channel-ab" $new_list > "$work/package-new.json"
 rm -rf "$work/old"
 
+# A second system package beside aros-base, the way a library or an SDK
+# would come: snapshot-test 1 puts files in Libs and Developer, version 2
+# changes one and adds one in C. snapshot-overlap claims C/Copy, a file of
+# aros-base, and has to be refused.
+extra() {  # <name> <version> <channel directory> <file>=<text> ...
+  name=$1; version=$2; dir=$3; shift 3
+  tree="$work/extra-$name-$version"
+  [ -d "$tree" ] || for f in "$@"; do
+    mkdir -p "$tree/$(dirname "${f%%=*}")"
+    printf '%s\n' "${f#*=}" > "$tree/${f%%=*}"
+  done
+  python3 "$here/scripts/make-system-channel.py" --tree "$tree" --version "$version" --name "$name" \
+    --exclude none --apkg-source "$apkg" --keys "$work/keys" --channel "$dir" > /dev/null
+}
+for c in channel-a channel-ab; do
+  extra snapshot-test 1 "$work/$c" "Libs/snapshot-test.library=snapshot-test version 1" \
+    "Developer/snapshot-test/README=snapshot-test SDK version 1"
+done
+extra snapshot-test 2 "$work/channel-ab" "Libs/snapshot-test.library=snapshot-test version 2" \
+  "Developer/snapshot-test/README=snapshot-test SDK version 1" "C/snapshot-test=snapshot-test version 2"
+extra snapshot-overlap 1 "$work/channel-a" "C/Copy=not the system's Copy"
+
 cp "$here"/tests/apkg-update/* "$work/input/"
 for c in channel-a channel-ab; do
   mv "$work/$c" "$work/input/$c"
