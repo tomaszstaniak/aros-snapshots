@@ -57,7 +57,7 @@ Not ready yet:
 - **HTTPS.** apkg on the ISO reads channels from drawers only: a CD, a disk, or a network share mounted as a volume. Downloading from a web server comes next.
 - **Our own channel.** Snapshots are not yet published as a channel, and the keys used in tests are thrown away after each run. A channel with a kept key comes next.
 - **A template for your channel.** There is no ready script yet for taking `aros-base` into your channel under your key.
-- **Packages outside `SYS:Packages/`.** An ordinary package installs into its own drawer under `SYS:Packages/`. Software that has to go into the system, such as libraries or an SDK, needs more work in apkg.
+- **Packages outside `SYS:Packages/`.** An ordinary package installs into its own drawer under `SYS:Packages/`. Software that has to go into the system, such as libraries or an SDK, can be a second system package beside `aros-base`, as long as no file belongs to both. What it cannot do yet: be removed, add an assign or a line to `S:User-Startup` without owning the whole file, or keep protection bits and comments.
 - **Updating the running system.** It is not possible today, because files in use cannot be replaced. Updating from a started boot ISO is the supported way for now.
 
 ## Fixes
