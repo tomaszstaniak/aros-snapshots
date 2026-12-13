@@ -52,4 +52,8 @@ If you're choosing a PC snapshot for a distribution, check the [nightly results]
 
 ## Reference snapshots
 
-We propose selecting a tested snapshot each quarter and keeping its image, sources and SDK available for at least 12 months. A name such as `2026.12` would give developers and distributions a common baseline. Distributions could still choose any nightly snapshot. The 12 months refer to download availability. Binary compatibility can change as mainline evolves.
+Each quarter, we select a tested mainline snapshot and give it a year-month label such as `2026.12`. This gives distribution maintainers and application developers a common baseline.
+
+Distributions can also choose any published nightly.
+
+We keep each reference image, its sources and its SDK available for download for at least 12 months. Later snapshots may introduce incompatible ABI changes.
