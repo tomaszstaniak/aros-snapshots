@@ -135,6 +135,15 @@ jobs:
           sudo apt-get update -y
           sudo apt-get install -y $APT_PACKAGES qemu-system-x86
 
+      # Archives of the ports, kept between runs: a download server that is
+      # down for a night (savannah, libssh.org) does not stop the build.
+      - name: Restore the archives of the ports
+        uses: actions/cache/restore@v4
+        with:
+          path: /home/runner/aros/portssources
+          key: portssources-pc-none
+          restore-keys: portssources-pc-
+
       - name: Configure
         run: |
           mkdir -p "$ROOT/build" "$ROOT/portssources" && cd "$ROOT/build"
@@ -153,6 +162,21 @@ jobs:
       # apkg goes into the system as C:apkg before the ISO is made, so it is
       # on the ISO, in the file list and in the aros-base package. No channel
       # is set up: that is the distribution's choice.
+      - name: Name the archives of the ports
+        if: always()
+        id: ports
+        run: |
+          mkdir -p "$ROOT/portssources"
+          echo "key=portssources-pc-$(cd "$ROOT/portssources" && find . -type f | sort | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+
+      - name: Keep the archives of the ports
+        if: always()
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: /home/runner/aros/portssources
+          key: ${{ steps.ports.outputs.key }}
+
       - name: Put apkg into the system
         run: |
           git init -q "$ROOT/apkg" && cd "$ROOT/apkg"
@@ -415,6 +439,15 @@ jobs:
           sudo apt-get update -y
           sudo apt-get install -y $APT_PACKAGES
 
+      # Archives of the ports, kept between runs: a download server that is
+      # down for a night (savannah, libssh.org) does not stop the build.
+      - name: Restore the archives of the ports
+        uses: actions/cache/restore@v4
+        with:
+          path: /home/runner/aros/portssources
+          key: portssources-${{ matrix.name }}-none
+          restore-keys: portssources-${{ matrix.name }}-
+
       - name: Build the system
         run: |
           mkdir -p "$ROOT/build" "$ROOT/portssources" && cd "$ROOT/build"
@@ -468,6 +501,21 @@ jobs:
       - name: Build ports
         if: matrix.name != 'contrib'
         run: scripts/build-ports.sh "$ROOT" "$TARGET" ${{ matrix.categories }}
+
+      - name: Name the archives of the ports
+        if: always()
+        id: ports
+        run: |
+          mkdir -p "$ROOT/portssources"
+          echo "key=portssources-${{ matrix.name }}-$(cd "$ROOT/portssources" && find . -type f | sort | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+
+      - name: Keep the archives of the ports
+        if: always()
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: /home/runner/aros/portssources
+          key: ${{ steps.ports.outputs.key }}
 
       - name: Upload results
         if: always()

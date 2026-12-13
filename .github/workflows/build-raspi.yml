@@ -175,6 +175,15 @@ jobs:
           sudo apt-get update -y
           sudo apt-get install -y $APT_PACKAGES qemu-system-arm
 
+      # Archives of the ports, kept between runs: a download server that is
+      # down for a night (savannah, libssh.org) does not stop the build.
+      - name: Restore the archives of the ports
+        uses: actions/cache/restore@v4
+        with:
+          path: /home/runner/aros/portssources
+          key: portssources-raspi-none
+          restore-keys: portssources-raspi-
+
       - name: Configure
         run: |
           options="$CONFIGURE"
@@ -199,6 +208,21 @@ jobs:
             echo "- build: $(( ($(date +%s) - start) / 60 )) min"
             echo "- system tree: $(find "$tree" -type f | wc -l) files, $(du -sh "$tree" | cut -f1)"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Name the archives of the ports
+        if: always()
+        id: ports
+        run: |
+          mkdir -p "$ROOT/portssources"
+          echo "key=portssources-raspi-$(cd "$ROOT/portssources" && find . -type f | sort | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+
+      - name: Keep the archives of the ports
+        if: always()
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: /home/runner/aros/portssources
+          key: ${{ steps.ports.outputs.key }}
 
       - name: Start it on QEMU raspi3b
         run: |
