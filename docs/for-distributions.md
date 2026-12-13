@@ -1,6 +1,6 @@
 # Building a distribution on a snapshot
 
-This page explains what a snapshot gives a distribution, what the distribution adds, and who decides what. Some parts are not ready yet. Each section says which.
+The [README](../README.md#from-mainline-to-a-distribution) shows the proposed release process. The installation and apkg tests below run on PC x86_64. Raspberry Pi testing currently covers startup in QEMU.
 
 ## Who does what
 
@@ -15,18 +15,13 @@ mainline AROS → snapshot (this repository) → your distribution → your user
 
 ## What a snapshot gives you
 
-Every snapshot on the [Releases](https://github.com/tomaszstaniak/aros-snapshots/releases) page has:
-
-- the boot ISO;
-- `SHA256SUMS` for the ISO;
-- `-files.sha256`, the list of every file of the system with its checksum;
-- the AROS commit it was built from, in the release notes.
+Choose a build from [Releases](https://github.com/tomaszstaniak/aros-snapshots/releases). Current workflows produce a PC boot ISO or a Raspberry Pi SD image, plus the SDK, source archive, manifest and checksums. Check the release notes for the upstream commit and available variants.
 
 The system on the ISO includes apkg, the package manager, as `C:apkg`. The apkg version is fixed for each snapshot and tested with it. apkg comes with no channel set up: where updates come from is your decision.
 
 The whole system is also an apkg package called `aros-base`. This is what lets apkg check the system, repair damaged system files and update it to a newer snapshot. Two parts of the ISO are not in it: `Developer`, the SDK, and the boot loader. How a disk starts is set up by the installer, so an update does not touch GRUB's `core.img`, and keeps a changed `grub.cfg`.
 
-## What your distribution adds
+## Proposed distribution workflow
 
 1. **A channel.** A channel is a drawer of files: a signed index and the package archives. It can sit on any web server, on GitHub Pages, or on a CD or a disk. Your channel is signed with your own key, and your users' systems trust that key.
 2. **The system package.** You take `aros-base` of the snapshot you picked and publish it on your channel.
@@ -35,11 +30,11 @@ The whole system is also an apkg package called `aros-base`. This is what lets a
 
 To move your users to a newer snapshot, you publish its `aros-base` on your channel. Nothing reaches your users until you do that.
 
-## How a user's system is updated
+## How an update would reach users
 
 1. apkg sees a newer `aros-base` on your channel.
 2. It replaces only the system files that changed. Files that belong to your other packages, and files the user made, stay as they are. Settings under `Prefs/Env-Archive` that the user changed are kept.
-3. If the power goes off in the middle, apkg finishes the update at the next start.
+3. After an interruption, boot the update environment again so apkg can finish the transaction.
 
 A system cannot replace its own files while it is running. For now the update is done from a started boot ISO of the newer snapshot, with the installed disk beside it. The `Test installing a snapshot and updating it to a newer one` workflow does exactly this.
 
