@@ -197,7 +197,7 @@ jobs:
         run: |
           cd /mnt/aros/build
           start=$(date +%s)
-          { make -j"$(nproc)" && make -j"$(nproc)" boot-distfiles; } 2>&1 | tee "$ROOT/build.log" | tail -n 300
+          { make -j"$(nproc)" && make -j"$(nproc)" distfiles; } 2>&1 | tee "$ROOT/build.log" | tail -n 300
           test "${PIPESTATUS[0]}" -eq 0
           tree=$(dirname "$(find /mnt/aros/build/bin -maxdepth 3 -name aros-aarch64-bsp.rom | head -n 1)")
           test -f "$tree/aros-aarch64-raspi.img"
