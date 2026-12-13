@@ -3,8 +3,8 @@ name: Build AROS raspi-aarch64
 # Builds mainline AROS for the Raspberry Pi (raspi-aarch64, LLVM), both the
 # plain and the SMP variant from the same commit, starts each on QEMU's
 # raspi3b machine until the desktop has settled, and publishes the variants
-# that did as one release: the system, its SDK, the sources, a manifest and
-# SHA256SUMS. Runs apart from the pc-x86_64 workflow, so a failure on one
+# that did as one release: the SD card image that was started, the system,
+# its SDK, a manifest and checksums, and the sources. Runs apart from the pc-x86_64 workflow, so a failure on one
 # architecture does not hold back the other.
 
 on:
@@ -104,6 +104,39 @@ jobs:
             echo '```'; df -h / /mnt; echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+  # The sources do not depend on a variant: packed once, in their own job, so
+  # they are there whichever variant passes.
+  sources:
+    needs: toolchain
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch and pack the sources
+        env:
+          SHA: ${{ needs.toolchain.outputs.sha }}
+        run: |
+          mkdir -p "$ROOT" && cd "$ROOT"
+          git init -q src && cd src
+          git remote add origin "$AROS_REPO"
+          git fetch -q --depth 1 origin "$SHA"
+          git checkout -q FETCH_HEAD
+          git submodule update -q --init --recursive --depth 1
+          cd "$GITHUB_WORKSPACE"
+          day=$(TZ=UTC git -C "$ROOT/src" log -1 --date=format-local:%Y%m%d --format=%cd)
+          name="aros-$day-${SHA:0:8}-sources"
+          out="$ROOT/out" && mkdir -p "$out"
+          scripts/pack-sources.sh "$ROOT/src" "$out/$name.tar.xz" "aros-$day-${SHA:0:8}"
+          (cd "$out" && sha256sum "$name.tar.xz" > "$name-SHA256SUMS")
+          ls -la "$out"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: raspi-sources
+          retention-days: 7
+          path: /home/runner/aros/out
+
   system:
     needs: toolchain
     runs-on: ubuntu-24.04
@@ -171,6 +204,8 @@ jobs:
         run: |
           mkdir -p "$ROOT/empty"
           python3 scripts/make-raspi-sd.py "$TREE" "$ROOT/sdcard.img"
+          # The card as it was before the start is what gets published.
+          xz -T0 -6 -c "$ROOT/sdcard.img" > "$ROOT/sdcard.img.xz"
           rc=0
           python3 scripts/guest-test.py --raspi "$TREE" --sd "$ROOT/sdcard.img" --tests "$ROOT/empty" \
             --desktop-only --boot-timeout 1500 --out "$ROOT/start-test" \
@@ -179,7 +214,7 @@ jobs:
           rm -f "$ROOT/sdcard.img"
           exit $rc
 
-      - name: Pack the system, the SDK, the sources and the manifest
+      - name: Pack the SD card, the system, the SDK and the manifest
         env:
           SHA: ${{ needs.toolchain.outputs.sha }}
         run: |
@@ -190,15 +225,15 @@ jobs:
           out="$ROOT/out" && mkdir -p "$out"
           scripts/pack-tree.sh "$TREE" "$out/$name-system.tar.xz" "$name" "$when"
           scripts/pack-tree.sh "$TREE/Developer" "$out/$name-sdk.tar.xz" "$name-sdk" "$when"
-          if [ "${{ matrix.variant }}" = plain ]; then
-            scripts/pack-sources.sh "$ROOT/src" "$out/aros-$day-${SHA:0:8}-sources.tar.xz" "aros-$day-${SHA:0:8}"
-          fi
+          mv "$ROOT/sdcard.img.xz" "$out/$name-sdcard.img.xz"
           (cd "$TREE" && find . -type f -print0 | sort -z | xargs -0 sha256sum) > "$out/$name-files.sha256"
           python3 scripts/make-manifest.py --src "$ROOT/src" --target "$TARGET" \
             --variant "$([ "${{ matrix.variant }}" = smp ] && echo smp || true)" \
             "--configure=$OPTIONS" --compiler "$(ls "$ROOT"/toolchain/bin/clang 2>/dev/null || ls "$ROOT"/toolchain/*/bin/clang | head -n 1)" \
             --extra "qemu_start=$(python3 -c "import json;print(json.load(open('$ROOT/start-test/report.json'))['boot_seconds'])") s" \
-            --artifacts "$out" > "$out/$name-manifest.json"
+            --extra "sources=aros-$day-${SHA:0:8}-sources.tar.xz" \
+            --artifacts "$out" --out "$out/$name-manifest.json"
+          (cd "$out" && sha256sum * > "$name-SHA256SUMS")
           ls -la "$out"
 
       - name: Keep the result for publishing
@@ -221,9 +256,12 @@ jobs:
             /home/runner/aros/start-test
 
   # One release for the commit, holding every variant that built and
-  # started. A variant that failed is left out and named in the notes.
+  # started. A variant that failed is left out and named in the notes. A
+  # later run of the same commit adds a variant that is still missing;
+  # files already published are never replaced. Every variant has its own
+  # checksum file, so adding one changes nothing that was published.
   publish:
-    needs: [toolchain, system]
+    needs: [toolchain, sources, system]
     if: always() && needs.toolchain.result == 'success' && (github.event_name == 'schedule' || inputs.publish)
     runs-on: ubuntu-24.04
     permissions:
@@ -242,36 +280,72 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ needs.toolchain.outputs.sha }}
         run: |
-          out="$ROOT/release" && mkdir -p "$out"
-          passed=; failed=
+          src="$ROOT/variants/raspi-sources"
+          if ! ls "$src"/*-sources.tar.xz >/dev/null 2>&1; then
+            echo "The sources were not packed: nothing published." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          day=$(ls "$src" | sed -n 's/^aros-\([0-9]\{8\}\)-.*/\1/p' | head -n 1)
+          tag="raspi-snapshot-$day-${SHA:0:8}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            have=$(gh release view "$tag" --json assets -q '.assets[].name')
+          else
+            have=
+          fi
+          new="$ROOT/new" && mkdir -p "$new"
+          added=
           for v in plain smp; do
-            d="$ROOT/variants/raspi-$v"
-            if [ -d "$d/out" ] && ls "$d"/out/*-system.tar.xz >/dev/null 2>&1; then
-              cp "$d"/out/* "$out/"; passed="$passed $v"
-            else
-              failed="$failed $v"
-            fi
+            d="$ROOT/variants/raspi-$v/out"
+            ls "$d"/*-system.tar.xz >/dev/null 2>&1 || continue
+            system=$(basename "$(ls "$d"/*-system.tar.xz)")
+            if printf '%s\n' "$have" | grep -qxF "$system"; then continue; fi
+            cp "$d"/* "$new/"; added="$added $v"
           done
-          if [ -z "$passed" ]; then
+          for f in "$src"/*; do
+            printf '%s\n' "$have" | grep -qxF "$(basename "$f")" || cp "$f" "$new/"
+          done
+          if [ -z "$added" ]; then
+            if [ -n "$have" ]; then
+              echo "Release $tag has every variant that passed in this run already, nothing added." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
             echo "No variant built and started: nothing published." >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
-          day=$(ls "$out" | sed -n 's/.*-\([0-9]\{8\}\)-[0-9a-f]\{8\}-.*/\1/p' | head -n 1)
-          tag="raspi-snapshot-$day-${SHA:0:8}"
-          if gh release view "$tag" >/dev/null 2>&1; then
-            echo "Release $tag exists already, nothing published." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
+          if [ -z "$have" ]; then
+            printf 'Being published.\n' > "$ROOT/notes.md"
+            gh release create "$tag" --title "AROS raspi-aarch64 snapshot $day-${SHA:0:8}" --latest=false \
+              --notes-file "$ROOT/notes.md" "$new"/*
+          else
+            gh release upload "$tag" "$new"/*
           fi
-          (cd "$out" && sha256sum * > SHA256SUMS)
+          # The notes describe what the release holds now.
+          all=$(gh release view "$tag" --json assets -q '.assets[].name')
+          present=; missing=
+          for v in plain smp; do
+            if printf '%s\n' "$all" | grep -q "^aros-$TARGET$([ $v = smp ] && echo -smp)-$day-${SHA:0:8}-system.tar.xz$"; then
+              present="$present $v"
+            else
+              missing="$missing $v"
+            fi
+          done
           {
             echo "Mainline AROS (ABIv1) for the Raspberry Pi (raspi-aarch64, built with LLVM), from [aros-development-team/AROS@${SHA:0:8}](https://github.com/aros-development-team/AROS/commit/$SHA)."
             echo
-            echo "Variants:$(for v in $passed; do printf ' %s' "$v"; done)$([ -n "$failed" ] && printf '. Not published, because they did not build or start:%s' "$failed")."
+            echo "Variants:$present$([ -n "$missing" ] && printf '. Not here, because they did not build or start:%s' "$missing")."
             echo
-            echo "Each variant has the whole system (\`-system.tar.xz\`, to be copied onto a FAT32 SD card), its SDK (\`-sdk.tar.xz\`, the Developer drawer), the checksum of every file (\`-files.sha256\`) and a manifest with the source revisions, the configure options and the SHA-256 of each file (\`-manifest.json\`). The sources of the commit with their submodules are in \`-sources.tar.xz\`; \`SHA256SUMS\` covers everything."
+            echo "For each variant:"
             echo
-            echo "Each variant was started on QEMU's raspi3b machine until its desktop settled. Nothing more has been tested yet, and nobody has tried it on a real Raspberry Pi. [Build and test run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)."
+            echo "- \`-sdcard.img.xz\`: the SD card image that was started in the test. Unpack it and write it to a card of at least the same size."
+            echo "- \`-system.tar.xz\`: the same system as files, to copy onto a FAT32 card yourself."
+            echo "- \`-sdk.tar.xz\`: the SDK (the Developer drawer)."
+            echo "- \`-files.sha256\`: the checksum of every file of the system."
+            echo "- \`-manifest.json\`: the source revisions, the configure options and the SHA-256 of each file of the variant."
+            echo "- \`-SHA256SUMS\`: the checksums of the variant's files."
+            echo
+            echo "The sources of the commit with their submodules are in \`-sources.tar.xz\`, with their own \`-SHA256SUMS\`."
+            echo
+            echo "Each variant was started on QEMU's raspi3b machine until its desktop settled, and Wanderer opened a Shell window when asked. Nothing more has been tested yet, and nobody has tried it on a real Raspberry Pi. [Build and test run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)."
           } > "$ROOT/notes.md"
-          gh release create "$tag" --title "AROS raspi-aarch64 snapshot $day-${SHA:0:8}" --latest=false \
-            --notes-file "$ROOT/notes.md" "$out"/*
-          echo "Published [$tag]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$tag) with$passed" >> "$GITHUB_STEP_SUMMARY"
+          gh release edit "$tag" --notes-file "$ROOT/notes.md"
+          echo "Published [$tag]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$tag), added:$added; the release holds:$present" >> "$GITHUB_STEP_SUMMARY"

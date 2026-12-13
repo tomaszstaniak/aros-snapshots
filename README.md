@@ -2,7 +2,7 @@
 
 Tested builds of mainline AROS (ABIv1) for PC (x86_64) and the Raspberry Pi (AArch64).
 
-AROS has an official nightly build, but nobody checks whether a given night's build boots, installs or can be updated. Here the same commit is built again every night and tested in QEMU. If it passes, it goes to [Releases](https://github.com/tomaszstaniak/aros-snapshots/releases): `snapshot-<date>-<commit>` for PC, `raspi-snapshot-<date>-<commit>` for the Raspberry Pi. The two are built and published apart, so a failure on one does not hold back the other. If it fails, that night is skipped. A published snapshot is never changed.
+AROS has an official nightly build, but nobody checks whether a given night's build boots, installs or can be updated. Here the same commit is built again every night and tested in QEMU. If it passes, it goes to [Releases](https://github.com/tomaszstaniak/aros-snapshots/releases): `snapshot-<date>-<commit>` for PC, `raspi-snapshot-<date>-<commit>` for the Raspberry Pi. The two are built and published apart, so a failure on one does not hold back the other. If it fails, that night is skipped. Published files are never changed; a Raspberry Pi variant that failed one night can be added to its release by a later run of the same commit.
 
 This is not a distribution and not a fork. The sources are mainline, unchanged. The one thing added to the system is apkg, the package manager, as `C:apkg`.
 
@@ -28,7 +28,7 @@ Every snapshot is also packed as an apkg system package. apkg knows each file it
 - apkg takes over the system that InstallAROS installed.
 - InputSim and Screenshot from `guest-tools` are built and run.
 
-The Raspberry Pi build has two variants from the same commit, plain and SMP. Each is started on QEMU's raspi3b machine until its desktop settles; the tests above do not run on it yet.
+The Raspberry Pi build has two variants from the same commit, plain and SMP. Each is started on QEMU's raspi3b machine: the desktop must settle, look like Wanderer's and open a Shell window when asked. The tests above do not run on it yet. The release has the SD card image that was started, ready to write to a card.
 
 Every release also has the SDK, the sources of the commit with their submodules, the checksum of every file of the system, and a manifest with the source revisions, the configure options and the SHA-256 of each file.
 

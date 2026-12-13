@@ -4,10 +4,11 @@ configured and built, and the SHA-256 of every published file.
 
     make-manifest.py --src SRC --target pc-x86_64 [--variant smp]
                      --configure "configure options" --compiler PATH
-                     [--extra key=value ...] --artifacts DIR > manifest.json
+                     [--extra key=value ...] --artifacts DIR --out NAME-manifest.json
 
 The source revisions are the AROS commit and the commit of every submodule
-checked out with it.
+checked out with it. The manifest does not list itself, any other manifest
+or SHA256SUMS: a file cannot hold its own checksum.
 """
 import argparse, hashlib, json, os, subprocess
 
@@ -32,10 +33,14 @@ ap.add_argument('--configure', required=True)
 ap.add_argument('--compiler', required=True)
 ap.add_argument('--extra', action='append', default=[])
 ap.add_argument('--artifacts', required=True)
+ap.add_argument('--out', required=True)
 a = ap.parse_args()
 
 submodules = []
-for line in git(a.src, 'submodule', 'status', '--recursive').splitlines():
+# Each line is a status character (space, +, - or U), the commit and the path.
+status = subprocess.run(['git', '-C', a.src, 'submodule', 'status', '--recursive'],
+                        capture_output=True, text=True, check=True).stdout
+for line in status.splitlines():
     parts = line[1:].split()
     if len(parts) >= 2:
         submodules.append({'path': parts[1], 'commit': parts[0]})
@@ -62,6 +67,9 @@ manifest = {
     'files': {name: {'bytes': os.path.getsize(os.path.join(a.artifacts, name)),
                      'sha256': sha256(os.path.join(a.artifacts, name))}
               for name in sorted(os.listdir(a.artifacts))
-              if os.path.isfile(os.path.join(a.artifacts, name)) and name not in ('SHA256SUMS', 'manifest.json')},
+              if os.path.isfile(os.path.join(a.artifacts, name))
+              and not name.endswith('manifest.json') and not name.endswith('SHA256SUMS')},
 }
-print(json.dumps(manifest, indent=1))
+with open(a.out + '.part', 'w') as f:
+    f.write(json.dumps(manifest, indent=1) + '\n')
+os.replace(a.out + '.part', a.out)

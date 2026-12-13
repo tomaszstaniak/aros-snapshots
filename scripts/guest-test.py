@@ -177,6 +177,42 @@ class Qmp:
             return None
 
 
+def read_ppm(path):
+    # Width, height and RGB bytes of a binary PPM written by QEMU's screendump.
+    with open(path, 'rb') as f:
+        data = f.read()
+    fields = []; i = 0
+    while len(fields) < 4:
+        while data[i:i + 1].isspace(): i += 1
+        if data[i:i + 1] == b'#':
+            i = data.index(b'\n', i); continue
+        j = i
+        while not data[j:j + 1].isspace(): j += 1
+        fields.append(data[i:j]); i = j
+    if fields[0] != b'P6' or int(fields[3]) != 255:
+        raise ValueError('not an 8-bit P6 picture')
+    w, h = int(fields[1]), int(fields[2])
+    return w, h, data[i + 1:i + 1 + w * h * 3]
+
+
+def looks_like_desktop(path):
+    # Wanderer's desktop has a light screen bar across the top and a backdrop
+    # of many colours under it. A black or single-colour screen, a frozen
+    # boot picture or an alert on a plain background does not.
+    try:
+        w, h, rgb = read_ppm(path)
+    except (OSError, ValueError, IndexError):
+        return False, 'no picture'
+    if w < 320 or h < 200:
+        return False, f'picture {w}x{h}'
+    bar = rgb[3 * w * 2:3 * w * 14]
+    light = sum(1 for k in range(0, len(bar), 3) if bar[k] + bar[k + 1] + bar[k + 2] > 540)
+    below = rgb[3 * w * 20:]
+    colours = {below[k:k + 3] for k in range(0, len(below), 3 * 7)}
+    reason = f'{w}x{h}, screen bar {100 * light // (len(bar) // 3)}% light, {len(colours)} colours'
+    return light * 10 >= (len(bar) // 3) * 6 and len(colours) >= 48, reason
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--iso')
@@ -244,6 +280,7 @@ def main():
     report = {'booted': False, 'finished': False, 'boot_seconds': None, 'restarts': 0, 'checks': []}
 
     picture = {'hash': None}
+    desktop_checks = []
 
     def wait_for_desktop(least=40):
         # The desktop counts as started when the picture has stopped changing.
@@ -251,7 +288,7 @@ def main():
         while time.time() - start < a.boot_timeout:
             time.sleep(10)
             h = q.shot(os.path.join(a.out, 'boot.ppm'))
-            same = same + 1 if h == last else 0
+            same = same + 1 if h is not None and h == last else 0
             last = h
             if same >= 2 and time.time() - start >= least:
                 picture['hash'] = h
@@ -299,6 +336,19 @@ def main():
             report['booted'] = True
             report['boot_seconds'] = seconds
             q.shot(os.path.join(a.out, 'desktop.ppm'))
+            if a.desktop_only:
+                # The desktop must look like one and must answer: Right
+                # Amiga-W asks Wanderer for a Shell window, which changes
+                # the picture.
+                seen, why = looks_like_desktop(os.path.join(a.out, 'desktop.ppm'))
+                report['desktop_picture'] = why
+                desktop_checks.append({'result': 'PASS' if seen else 'FAIL',
+                                       'name': f'the picture is a Wanderer desktop ({why})'})
+                q.keys('meta_r', 'w')
+                time.sleep(15)
+                after = q.shot(os.path.join(a.out, 'shell.ppm'))
+                desktop_checks.append({'result': 'PASS' if after and after != picture['hash'] else 'FAIL',
+                                       'name': 'Wanderer opens a Shell on Right Amiga-W'})
             while not a.desktop_only:
                 marker = 'started' if not report['restarts'] else f"started{report['restarts']}"
                 outcome = run_script(marker)
@@ -323,7 +373,7 @@ def main():
     subprocess.run(['mcopy', '-n', '-s', '-i', f'{disk}@@{PART_OFFSET}', '::*', files], capture_output=True)
     report['checks'] = read_checks(files)
     if a.desktop_only:
-        report['checks'].insert(0, {'result': 'PASS' if report['booted'] else 'FAIL', 'name': 'desktop reached'})
+        report['checks'][:0] = [{'result': 'PASS' if report['booted'] else 'FAIL', 'name': 'desktop reached'}] + desktop_checks
     for name in ('results.img', 'input.iso', 'target.img'):
         try: os.remove(os.path.join(a.out, name))
         except OSError: pass
