@@ -31,14 +31,31 @@ The PC ISO includes `C:apkg`. In QEMU we package the base system as `aros-base`,
 
 The test channels use temporary signing keys. Distribution channels and user choice between a stable channel and `mainline-nightly` are planned. Raspberry Pi currently has boot tests only.
 
-## Downloads and test coverage
+## What we test
 
-| Target | Release tag | Required for publication |
-| --- | --- | --- |
-| PC x86_64 | `snapshot-<date>-<commit>` | Boot the ISO and pass the guest checks |
-| Raspberry Pi AArch64 | `raspi-snapshot-<date>-<commit>` | Start Wanderer and open a Shell in QEMU raspi3b, separately for plain and SMP |
+Runtime tests run in QEMU. **Publication requires the PC guest checks or the Pi desktop and Shell check, depending on the target.** The PC workflow runs installation and update checks after the publication step. See [individual runs](https://github.com/tomaszstaniak/aros-snapshots/actions) for results and skipped checks.
 
-The targets publish independently. Look for the PC ISO or Raspberry Pi SD image, matching SDK, source archive with submodules, build manifest and checksums. Older releases may contain fewer files. See [tests and workflows](docs/testing.md) for additional installation and update checks.
+| Check | PC x86_64 | Pi AArch64 | Nightly | On demand |
+| --- | :---: | :---: | :---: | :---: |
+| Boot the PC ISO and pass all six [guest checks](tests/guest/run) | ✓ | — | ✓ | ✓ |
+| Boot the SD image, check the Wanderer desktop and open a Shell (plain and SMP separately) | — | ✓ | ✓ | ✓ |
+| Install with InstallAROS, boot from disk and reinstall | ✓ | — | ✓ | ✓ |
+| Review installer screenshots with a vision model when a key is available | ✓ | — | ✓ | ✓ |
+| Build and run InputSim and Screenshot | ✓ | — | ✓ | ✓ |
+| Register an existing installation with apkg, verify system files and repair damaged or missing files | ✓ | — | ✓ | ✓ |
+| Update from an earlier snapshot and recover after a reset during the update | ✓ | — | ✓ | ✓ |
+| Update a second system package alongside `aros-base` and reject conflicting file ownership | ✓ | — | ✓ | ✓ |
+| Install an older snapshot, add user files, update from the newer ISO, interrupt, resume and verify the files after reboot | ✓ | — | — | ✓ |
+| Build contrib and ports | ✓ | — | — | ✓ |
+| Build a single contrib target from a selected repository and branch | ✓ | — | — | ✓ |
+
+The six PC guest checks cover writing a file to `RAM:`, finding `muimaster.library` and `C:Copy`, opening `datatypes.library`, copying `SYS:S` and checking for `Startup-Sequence`, and getting a status line from `apkg inspect`.
+
+Both nightly workflows can also run on demand. See [tests and workflows](docs/testing.md) for instructions and the checks you can run separately.
+
+## Downloads
+
+[Releases](https://github.com/tomaszstaniak/aros-snapshots/releases) use `snapshot-<date>-<commit>` for PC ISOs and `raspi-snapshot-<date>-<commit>` for Raspberry Pi SD images. The targets publish independently. Look for the matching SDK, source archive with submodules, build manifest and checksums. Older releases may contain fewer files.
 
 ## Reference snapshots
 
