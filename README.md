@@ -33,25 +33,18 @@ The test channels use temporary signing keys. Distribution channels and user cho
 
 ## What we test
 
-Runtime tests run in QEMU. **Publication requires the PC guest checks or the Pi desktop and Shell check, depending on the target.** The PC workflow runs installation and update checks after the publication step. See [individual runs](https://github.com/tomaszstaniak/aros-snapshots/actions) for results and skipped checks.
+Every published image has booted in QEMU. On **PC**, the system starts from the ISO and runs a [short Shell script](tests/guest/run) that checks file operations, system libraries and apkg. On **Raspberry Pi**, the test looks for the Wanderer desktop and opens a Shell. The plain and SMP images each have to pass on their own.
 
-| Check | PC x86_64 | Pi AArch64 | Nightly | On demand |
-| --- | :---: | :---: | :---: | :---: |
-| Boot the PC ISO and pass all six [guest checks](tests/guest/run) | ✓ | — | ✓ | ✓ |
-| Boot the SD image, check the Wanderer desktop and open a Shell (plain and SMP separately) | — | ✓ | ✓ | ✓ |
-| Install with InstallAROS, boot from disk and reinstall | ✓ | — | ✓ | ✓ |
-| Review installer screenshots with a vision model when a key is available | ✓ | — | ✓ | ✓ |
-| Build and run InputSim and Screenshot | ✓ | — | ✓ | ✓ |
-| Register an existing installation with apkg, verify system files and repair damaged or missing files | ✓ | — | ✓ | ✓ |
-| Update from an earlier snapshot and recover after a reset during the update | ✓ | — | ✓ | ✓ |
-| Update a second system package alongside `aros-base` and reject conflicting file ownership | ✓ | — | ✓ | ✓ |
-| Install an older snapshot, add user files, update from the newer ISO, interrupt, resume and verify the files after reboot | ✓ | — | — | ✓ |
-| Build contrib and ports | ✓ | — | — | ✓ |
-| Build a single contrib target from a selected repository and branch | ✓ | — | — | ✓ |
+If you're choosing a PC snapshot for a distribution, check the [nightly results](https://github.com/tomaszstaniak/aros-snapshots/actions/workflows/build.yml) for that build. The ISO goes online before the installation and upgrade tests finish. Those tests cover what happens on disk, including whether apkg can repair a damaged installation or finish an update after a reset.
 
-The six PC guest checks cover writing a file to `RAM:`, finding `muimaster.library` and `C:Copy`, opening `datatypes.library`, copying `SYS:S` and checking for `Startup-Sequence`, and getting a status line from `apkg inspect`.
+| Platform | Nightly coverage | On demand |
+| --- | --- | --- |
+| PC x86_64 | ISO boot, Shell and library checks, installation and reinstallation, installer screenshots, InputSim and Screenshot | Repeat the checks on a selected build or test an earlier ISO |
+| PC x86_64 · apkg | System registration and repair, interrupted updates, package upgrades and file ownership conflicts | Test an upgrade between two releases and check that user files survive a reboot |
+| PC x86_64 · software builds | — | Build contrib and ports or a single contrib target from a branch of your choice |
+| Raspberry Pi AArch64 | SD boot, Wanderer and Shell on QEMU raspi3b | Run both variants on a selected mainline revision |
 
-Both nightly workflows can also run on demand. See [tests and workflows](docs/testing.md) for instructions and the checks you can run separately.
+[How to run the tests and read the results](docs/testing.md)
 
 ## Downloads
 

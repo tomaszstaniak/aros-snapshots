@@ -12,6 +12,10 @@
 - apkg takes over the system that InstallAROS installed.
 - InputSim and Screenshot from `guest-tools` are built and run.
 
+The six PC guest checks cover writing a file to `RAM:`, finding `muimaster.library` and `C:Copy`, opening `datatypes.library`, copying `SYS:S` and checking for `Startup-Sequence`, and getting a status line from `apkg inspect`.
+
+The installer screenshot review uses a vision model when a key is available. The results appear in the run summary.
+
 ## Raspberry Pi (AArch64) boot checks
 
 The Raspberry Pi build has two variants from the same commit, plain and SMP. Each is started on QEMU's raspi3b machine: the desktop must settle, look like Wanderer's and open a Shell window when asked. The tests above do not run on it yet. The release has the SD card image that was started, ready to write to a card.
