@@ -1,6 +1,7 @@
 #!/bin/sh
-# Prints the AROS commit of the newest official nightly build for
-# pc-x86_64, as a tab-separated line: commit, start time of the nightly,
+# Prints the AROS commit of the newest official nightly build (pc-x86_64,
+# or the check run named as the first argument, such as
+# aros-development-team.AROS-raspi-aarch64-llvm), as a tab-separated line: commit, start time of the nightly,
 # state (in_progress or success), Azure Pipelines build page.
 #
 # The official nightly is built on Azure Pipelines at 00:00 UTC and reports
@@ -13,7 +14,7 @@
 set -eu
 
 repo=aros-development-team/AROS
-check=aros-development-team.AROS-pc-x86_64
+check=${1:-aros-development-team.AROS-pc-x86_64}
 since=$(date -u -d '5 days ago' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null ||
         date -u -v-5d +%Y-%m-%dT%H:%M:%SZ)
 

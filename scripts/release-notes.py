@@ -18,8 +18,8 @@ print(f'Mainline AROS (ABIv1) for {a.target}, built from '
       f'[aros-development-team/AROS@{a.sha[:8]}]'
       f'(https://github.com/aros-development-team/AROS/commit/{a.sha}) of {a.date}.')
 print()
-print('The ISO holds the core system as the mainline build makes it, with no changes. '
-      'contrib and the ports are not included.')
+print('The ISO holds the core system as the mainline build makes it. The one addition is apkg, the '
+      'package manager, as `C:apkg`. contrib and the ports are not included.')
 print()
 print('It was started in QEMU and passed the checks below before it was published. '
       f'Nobody has tried it on real hardware. [Build and test run]({a.run}).')
@@ -35,4 +35,7 @@ for item in a.report:
     for c in report['checks']:
         print(f"| {c['name']} | {c['result']} |")
 print()
-print('`SHA256SUMS` covers the ISO. The `-files.sha256` list has the checksum of every file of the built system.')
+print('Beside the ISO: the SDK (`-sdk.tar.xz`, the Developer drawer), the sources of the commit with '
+      'their submodules (`-sources.tar.xz`), the checksum of every file of the built system '
+      '(`-files.sha256`) and a manifest with the source revisions, the configure options and the '
+      'SHA-256 of each file (`-manifest.json`). `SHA256SUMS` covers everything.')

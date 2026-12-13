@@ -17,7 +17,14 @@ on) and ends; the machine is reset and the script is started again. With
 --disk the machine gets one more, empty hard disk (ata.device unit 1);
 --attach puts an existing disk image there instead and leaves it in place.
 
-Exit code 0: the guest script finished and no check failed.
+--raspi TREE --sd IMG starts a built raspi-aarch64 system on QEMU's raspi3b
+machine instead: the kernel, ROM and device tree come from TREE, the system
+from the SD card image IMG (scripts/make-raspi-sd.py). The tests and the
+results travel on USB mass storage, the tests as a FAT image (TESTINPUT).
+--desktop-only stops once the desktop has settled and runs no script.
+
+Exit code 0: the guest script finished and no check failed (with
+--desktop-only: the desktop was reached).
 """
 import argparse, hashlib, json, os, shutil, socket, struct, subprocess, sys, tempfile, time
 
@@ -42,6 +49,17 @@ def make_input_iso(tests, path):
         sys.exit('xorriso is required')
     subprocess.run([tool, '-as', 'mkisofs', '-quiet', '-V', 'TESTINPUT', '-r', '-o', path, tests],
                    check=True)
+
+
+def make_input_fat(tests, path):
+    # The tests for a machine without a CD drive: a FAT image, volume TESTINPUT.
+    with open(path, 'wb') as f:
+        f.truncate(64 * 1024 * 1024)
+    subprocess.run(['mformat', '-F', '-v', 'TESTINPUT', '-i', path, '::'], check=True, capture_output=True)
+    children = sorted(os.listdir(tests))
+    if children:
+        subprocess.run(['mcopy', '-s', '-b', '-i', path, *[os.path.join(tests, c) for c in children], '::'],
+                       check=True, capture_output=True)
 
 
 def results_has(disk, name):
@@ -161,7 +179,10 @@ class Qmp:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--iso', required=True)
+    ap.add_argument('--iso')
+    ap.add_argument('--raspi', help='a built raspi-aarch64 tree: start it on a raspi3b machine')
+    ap.add_argument('--sd', help='with --raspi: the SD card image')
+    ap.add_argument('--desktop-only', action='store_true', help='stop once the desktop is reached')
     ap.add_argument('--tests', required=True)
     ap.add_argument('--out', required=True)
     ap.add_argument('--accel', default='tcg')
@@ -173,6 +194,8 @@ def main():
     ap.add_argument('--attach', help='an existing disk image to use as the second hard disk')
     ap.add_argument('--memory', type=int, default=2048)
     a = ap.parse_args()
+    if not a.iso and not (a.raspi and a.sd):
+        ap.error('--iso, or --raspi with --sd, is needed')
 
     os.makedirs(a.out, exist_ok=True)
     disk = os.path.join(a.out, 'results.img')
@@ -180,7 +203,10 @@ def main():
     sockdir = tempfile.mkdtemp(prefix='qmp')     # socket paths must stay short
     sock = os.path.join(sockdir, 's')
     make_results_disk(disk)
-    make_input_iso(a.tests, cd)
+    if a.raspi:
+        make_input_fat(a.tests, cd)
+    else:
+        make_input_iso(a.tests, cd)
 
     extra = []
     target = os.path.join(a.out, 'target.img')
@@ -190,14 +216,30 @@ def main():
         extra = ['-drive', f'file={target},format=raw,if=ide,index=1']
     elif a.attach:
         extra = ['-drive', f'file={os.path.abspath(a.attach)},format=raw,if=ide,index=1']
-    qemu = subprocess.Popen([
-        'qemu-system-x86_64', '-accel', a.accel, '-m', str(a.memory), '-smp', '2',
-        '-vga', 'std', '-display', 'none', '-serial', 'file:' + os.path.join(a.out, 'serial.log'),
-        '-qmp', f'unix:{sock},server=on,wait=off',
-        '-drive', f'file={a.iso},format=raw,if=ide,index=2,media=cdrom,readonly=on',
-        '-drive', f'file={disk},format=raw,if=ide,index=0',
-        '-drive', f'file={cd},format=raw,if=ide,index=3,media=cdrom,readonly=on',
-        '-boot', 'd'] + extra)
+    if a.raspi:
+        # The machine of the Raspberry Pi 3 B: four Cortex-A53, 1 GiB, the
+        # system on the SD card, keyboard, tablet and the two media on USB.
+        t = a.raspi
+        args = ['qemu-system-aarch64', '-machine', 'raspi3b', '-smp', '4', '-m', '1024',
+                '-kernel', os.path.join(t, 'aros-aarch64-raspi.img'),
+                '-initrd', os.path.join(t, 'aros-aarch64-bsp.rom'),
+                '-dtb', os.path.join(t, 'bcm2710-rpi-3-b.dtb'),
+                '-drive', f'file={a.sd},format=raw,if=sd',
+                '-device', 'usb-kbd', '-device', 'usb-tablet', '-display', 'none',
+                '-serial', 'file:' + os.path.join(a.out, 'serial.log'),
+                '-serial', 'file:' + os.path.join(a.out, 'serial-aux.log'),
+                '-qmp', f'unix:{sock},server=on,wait=off',
+                '-drive', f'file={disk},format=raw,if=none,id=results', '-device', 'usb-storage,drive=results',
+                '-drive', f'file={cd},format=raw,if=none,id=input,readonly=on', '-device', 'usb-storage,drive=input']
+    else:
+        args = ['qemu-system-x86_64', '-accel', a.accel, '-m', str(a.memory), '-smp', '2',
+                '-vga', 'std', '-display', 'none', '-serial', 'file:' + os.path.join(a.out, 'serial.log'),
+                '-qmp', f'unix:{sock},server=on,wait=off',
+                '-drive', f'file={a.iso},format=raw,if=ide,index=2,media=cdrom,readonly=on',
+                '-drive', f'file={disk},format=raw,if=ide,index=0',
+                '-drive', f'file={cd},format=raw,if=ide,index=3,media=cdrom,readonly=on',
+                '-boot', 'd'] + extra
+    qemu = subprocess.Popen(args)
     q = Qmp(sock)
     report = {'booted': False, 'finished': False, 'boot_seconds': None, 'restarts': 0, 'checks': []}
 
@@ -256,7 +298,8 @@ def main():
         if seconds is not None:
             report['booted'] = True
             report['boot_seconds'] = seconds
-            while True:
+            q.shot(os.path.join(a.out, 'desktop.ppm'))
+            while not a.desktop_only:
                 marker = 'started' if not report['restarts'] else f"started{report['restarts']}"
                 outcome = run_script(marker)
                 if outcome == 'done':
@@ -279,6 +322,8 @@ def main():
     os.makedirs(files, exist_ok=True)
     subprocess.run(['mcopy', '-n', '-s', '-i', f'{disk}@@{PART_OFFSET}', '::*', files], capture_output=True)
     report['checks'] = read_checks(files)
+    if a.desktop_only:
+        report['checks'].insert(0, {'result': 'PASS' if report['booted'] else 'FAIL', 'name': 'desktop reached'})
     for name in ('results.img', 'input.iso', 'target.img'):
         try: os.remove(os.path.join(a.out, name))
         except OSError: pass
@@ -300,7 +345,7 @@ def main():
           f"checks: {len(report['checks'])}, failed: {len(failed)}")
     for c in report['checks']:
         print(f"  {c['result']} {c['name']}")
-    ok = report['booted'] and report['finished'] and report['checks'] and not failed
+    ok = report['booted'] and (a.desktop_only or report['finished']) and report['checks'] and not failed
     sys.exit(0 if ok else 1)
 
 

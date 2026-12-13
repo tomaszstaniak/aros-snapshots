@@ -1,0 +1,277 @@
+name: Build AROS raspi-aarch64
+
+# Builds mainline AROS for the Raspberry Pi (raspi-aarch64, LLVM), both the
+# plain and the SMP variant from the same commit, starts each on QEMU's
+# raspi3b machine until the desktop has settled, and publishes the variants
+# that did as one release: the system, its SDK, the sources, a manifest and
+# SHA256SUMS. Runs apart from the pc-x86_64 workflow, so a failure on one
+# architecture does not hold back the other.
+
+on:
+  schedule:
+    - cron: "47 2 * * *"
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Commit, tag or branch of aros-development-team/AROS; "nightly" = the commit of the newest official raspi-aarch64 nightly
+        default: nightly
+      publish:
+        description: Publish the variants that started as a release of this repository
+        type: boolean
+        default: false
+
+env:
+  AROS_REPO: https://github.com/aros-development-team/AROS
+  TARGET: raspi-aarch64
+  CONFIGURE: --target=raspi-aarch64 --with-toolchain=llvm --enable-build-type=nightly
+  NIGHTLY_CHECK: aros-development-team.AROS-raspi-aarch64-llvm
+  ROOT: /home/runner/aros
+  APT_PACKAGES: >-
+    libpng-dev zlib1g-dev libxcursor-dev libgl1-mesa-dev libasound2-dev
+    gawk bison flex netpbm automake cmake genisoimage meson ninja-build
+    python3-mako python3-yaml python3-distutils-extra libswitch-perl gperf
+    gcc-multilib g++ libclang-dev jlha-utils wget liblzma-dev mtools xorriso
+    nasm
+
+jobs:
+  toolchain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    outputs:
+      sha: ${{ steps.src.outputs.sha }}
+      key: ${{ steps.src.outputs.key }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch sources
+        id: src
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ inputs.ref || 'nightly' }}
+        run: |
+          echo "### Sources" >> "$GITHUB_STEP_SUMMARY"
+          ref="$REF"
+          if [ "$ref" = nightly ]; then
+            IFS="$(printf '\t')" read -r ref started state url < <(scripts/nightly-commit.sh "$NIGHTLY_CHECK")
+            echo "Official nightly started $started ($state): $url" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          mkdir -p "$ROOT" && cd "$ROOT"
+          git init -q src && cd src
+          git remote add origin "$AROS_REPO"
+          git fetch -q --depth 1 origin "$ref"
+          git checkout -q FETCH_HEAD
+          sha=$(git rev-parse HEAD)
+          key=$(git ls-tree -r HEAD tools/crosstools configure | sha256sum | cut -c1-16)
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "key=toolchain-$TARGET-llvm-$key" >> "$GITHUB_OUTPUT"
+          echo "AROS commit \`$sha\` ($(git log -1 --format=%cI))" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Look for a cached toolchain
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: /home/runner/aros/toolchain
+          key: ${{ steps.src.outputs.key }}
+
+      - name: Free disk space
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo mkdir -p /mnt/aros && sudo chown "$USER" /mnt/aros
+          df -h / /mnt
+
+      - name: Install build dependencies
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y $APT_PACKAGES
+
+      # LLVM is part of the cross toolchain and takes most of the time; the
+      # result is cached by the hash of tools/crosstools and configure.
+      - name: Build the cross toolchain
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          start=$(date +%s)
+          mkdir -p /mnt/aros/build "$ROOT/portssources" && cd /mnt/aros/build
+          "$ROOT/src/configure" $CONFIGURE --with-portssources="$ROOT/portssources" \
+            --with-aros-toolchain-install="$ROOT/toolchain"
+          make -j"$(nproc)" crosstools
+          {
+            echo "### Toolchain"
+            echo "- cores: $(nproc)"
+            echo "- build time: $(( ($(date +%s) - start) / 60 )) min"
+            echo "- toolchain size: $(du -sh "$ROOT/toolchain" | cut -f1)"
+            echo '```'; df -h / /mnt; echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  system:
+    needs: toolchain
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [plain, smp]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo mkdir -p /mnt/aros && sudo chown "$USER" /mnt/aros
+          df -h / /mnt
+
+      - name: Fetch sources
+        run: |
+          mkdir -p "$ROOT" && cd "$ROOT"
+          git init -q src && cd src
+          git remote add origin "$AROS_REPO"
+          git fetch -q --depth 1 origin "${{ needs.toolchain.outputs.sha }}"
+          git checkout -q FETCH_HEAD
+          git submodule update -q --init --recursive --depth 1
+
+      - name: Restore the toolchain
+        uses: actions/cache/restore@v4
+        with:
+          path: /home/runner/aros/toolchain
+          key: ${{ needs.toolchain.outputs.key }}
+          fail-on-cache-miss: true
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y $APT_PACKAGES qemu-system-arm
+
+      - name: Configure
+        run: |
+          options="$CONFIGURE"
+          if [ "${{ matrix.variant }}" = smp ]; then options="$options --enable-target-variant=smp"; fi
+          echo "OPTIONS=$options" >> "$GITHUB_ENV"
+          mkdir -p /mnt/aros/build "$ROOT/portssources" && cd /mnt/aros/build
+          "$ROOT/src/configure" $options --with-portssources="$ROOT/portssources" \
+            --with-aros-toolchain-install="$ROOT/toolchain" --with-aros-toolchain=yes
+
+      - name: Build the system
+        run: |
+          cd /mnt/aros/build
+          start=$(date +%s)
+          { make -j"$(nproc)" && make -j"$(nproc)" boot-distfiles; } 2>&1 | tee "$ROOT/build.log" | tail -n 300
+          test "${PIPESTATUS[0]}" -eq 0
+          tree=$(dirname "$(find /mnt/aros/build/bin -maxdepth 3 -name aros-aarch64-bsp.rom | head -n 1)")
+          test -f "$tree/aros-aarch64-raspi.img"
+          echo "TREE=$tree" >> "$GITHUB_ENV"
+          {
+            echo "### System (${{ matrix.variant }})"
+            echo "- configure: \`$OPTIONS\`"
+            echo "- build: $(( ($(date +%s) - start) / 60 )) min"
+            echo "- system tree: $(find "$tree" -type f | wc -l) files, $(du -sh "$tree" | cut -f1)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Start it on QEMU raspi3b
+        run: |
+          mkdir -p "$ROOT/empty"
+          python3 scripts/make-raspi-sd.py "$TREE" "$ROOT/sdcard.img"
+          rc=0
+          python3 scripts/guest-test.py --raspi "$TREE" --sd "$ROOT/sdcard.img" --tests "$ROOT/empty" \
+            --desktop-only --boot-timeout 1500 --out "$ROOT/start-test" \
+            --title "Start on QEMU raspi3b (${{ matrix.variant }})" --summary "$GITHUB_STEP_SUMMARY" || rc=$?
+          for f in "$ROOT"/start-test/*.ppm; do pnmtopng "$f" > "${f%.ppm}.png" && rm "$f"; done
+          rm -f "$ROOT/sdcard.img"
+          exit $rc
+
+      - name: Pack the system, the SDK, the sources and the manifest
+        env:
+          SHA: ${{ needs.toolchain.outputs.sha }}
+        run: |
+          day=$(TZ=UTC git -C "$ROOT/src" log -1 --date=format-local:%Y%m%d --format=%cd)
+          when=$(git -C "$ROOT/src" log -1 --format=%cI)
+          suffix=$([ "${{ matrix.variant }}" = smp ] && echo "-smp" || true)
+          name="aros-$TARGET$suffix-$day-${SHA:0:8}"
+          out="$ROOT/out" && mkdir -p "$out"
+          scripts/pack-tree.sh "$TREE" "$out/$name-system.tar.xz" "$name" "$when"
+          scripts/pack-tree.sh "$TREE/Developer" "$out/$name-sdk.tar.xz" "$name-sdk" "$when"
+          if [ "${{ matrix.variant }}" = plain ]; then
+            scripts/pack-sources.sh "$ROOT/src" "$out/aros-$day-${SHA:0:8}-sources.tar.xz" "aros-$day-${SHA:0:8}"
+          fi
+          (cd "$TREE" && find . -type f -print0 | sort -z | xargs -0 sha256sum) > "$out/$name-files.sha256"
+          python3 scripts/make-manifest.py --src "$ROOT/src" --target "$TARGET" \
+            --variant "$([ "${{ matrix.variant }}" = smp ] && echo smp || true)" \
+            "--configure=$OPTIONS" --compiler "$(ls "$ROOT"/toolchain/bin/clang 2>/dev/null || ls "$ROOT"/toolchain/*/bin/clang | head -n 1)" \
+            --extra "qemu_start=$(python3 -c "import json;print(json.load(open('$ROOT/start-test/report.json'))['boot_seconds'])") s" \
+            --artifacts "$out" > "$out/$name-manifest.json"
+          ls -la "$out"
+
+      - name: Keep the result for publishing
+        uses: actions/upload-artifact@v4
+        with:
+          name: raspi-${{ matrix.variant }}
+          retention-days: 7
+          path: |
+            /home/runner/aros/out
+            /home/runner/aros/start-test
+
+      - name: Keep the logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: raspi-${{ matrix.variant }}-logs
+          retention-days: 7
+          path: |
+            /home/runner/aros/build.log
+            /home/runner/aros/start-test
+
+  # One release for the commit, holding every variant that built and
+  # started. A variant that failed is left out and named in the notes.
+  publish:
+    needs: [toolchain, system]
+    if: always() && needs.toolchain.result == 'success' && (github.event_name == 'schedule' || inputs.publish)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch the variants that passed
+        uses: actions/download-artifact@v4
+        with:
+          pattern: raspi-*
+          path: /home/runner/aros/variants
+
+      - name: Publish the snapshot
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.toolchain.outputs.sha }}
+        run: |
+          out="$ROOT/release" && mkdir -p "$out"
+          passed=; failed=
+          for v in plain smp; do
+            d="$ROOT/variants/raspi-$v"
+            if [ -d "$d/out" ] && ls "$d"/out/*-system.tar.xz >/dev/null 2>&1; then
+              cp "$d"/out/* "$out/"; passed="$passed $v"
+            else
+              failed="$failed $v"
+            fi
+          done
+          if [ -z "$passed" ]; then
+            echo "No variant built and started: nothing published." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          day=$(ls "$out" | sed -n 's/.*-\([0-9]\{8\}\)-[0-9a-f]\{8\}-.*/\1/p' | head -n 1)
+          tag="raspi-snapshot-$day-${SHA:0:8}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag exists already, nothing published." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          (cd "$out" && sha256sum * > SHA256SUMS)
+          {
+            echo "Mainline AROS (ABIv1) for the Raspberry Pi (raspi-aarch64, built with LLVM), from [aros-development-team/AROS@${SHA:0:8}](https://github.com/aros-development-team/AROS/commit/$SHA)."
+            echo
+            echo "Variants:$(for v in $passed; do printf ' %s' "$v"; done)$([ -n "$failed" ] && printf '. Not published, because they did not build or start:%s' "$failed")."
+            echo
+            echo "Each variant has the whole system (\`-system.tar.xz\`, to be copied onto a FAT32 SD card), its SDK (\`-sdk.tar.xz\`, the Developer drawer), the checksum of every file (\`-files.sha256\`) and a manifest with the source revisions, the configure options and the SHA-256 of each file (\`-manifest.json\`). The sources of the commit with their submodules are in \`-sources.tar.xz\`; \`SHA256SUMS\` covers everything."
+            echo
+            echo "Each variant was started on QEMU's raspi3b machine until its desktop settled. Nothing more has been tested yet, and nobody has tried it on a real Raspberry Pi. [Build and test run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)."
+          } > "$ROOT/notes.md"
+          gh release create "$tag" --title "AROS raspi-aarch64 snapshot $day-${SHA:0:8}" --latest=false \
+            --notes-file "$ROOT/notes.md" "$out"/*
+          echo "Published [$tag]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$tag) with$passed" >> "$GITHUB_STEP_SUMMARY"

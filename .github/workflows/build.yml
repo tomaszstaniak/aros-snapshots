@@ -226,7 +226,13 @@ jobs:
           out="$ROOT/release" && mkdir -p "$out"
           cp "$ISO" "$out/aros-$TARGET-$name.iso"
           cp "$ROOT/manifest.sha256" "$out/aros-$TARGET-$name-files.sha256"
-          (cd "$out" && sha256sum "aros-$TARGET-$name.iso" > SHA256SUMS)
+          when=$(git -C "$ROOT/src" log -1 --format=%cI)
+          scripts/pack-tree.sh "$ROOT/build/bin/$TARGET/AROS/Developer" "$out/aros-$TARGET-$name-sdk.tar.xz" "aros-$TARGET-$name-sdk" "$when"
+          scripts/pack-sources.sh "$ROOT/src" "$out/aros-$name-sources.tar.xz" "aros-$name"
+          python3 scripts/make-manifest.py --src "$ROOT/src" --target "$TARGET" \
+            "--configure=--target=$TARGET --enable-build-type=nightly" --compiler "$ROOT/toolchain/x86_64-aros-gcc" \
+            --extra "apkg=$APKG_REPO@$APKG_REF" --artifacts "$out" > "$out/aros-$TARGET-$name-manifest.json"
+          (cd "$out" && sha256sum * > SHA256SUMS)
           python3 scripts/release-notes.py --sha "$SHA" \
             --date "$(git -C "$ROOT/src" log -1 --format=%cI)" --target "$TARGET" \
             --run "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
