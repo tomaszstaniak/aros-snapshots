@@ -1,14 +1,32 @@
 # AROS Snapshots
 
-AROS Snapshots builds and tests [AROS mainline](https://github.com/aros-development-team/AROS) (ABIv1) so distributions can choose when to adopt changes. Each snapshot ties a system image to a specific upstream commit. Application developers can build against the matching SDK.
+The same AROS build can fix a network problem and break a graphics driver. Distribution maintainers need a way to check both before shipping the update. Users need a way to install it without reinstalling AROS.
+
+**AROS Snapshots** gives distributions a tested starting point. **apkg** handles the upgrade from one snapshot to the next. Together they let [AROS mainline](https://github.com/aros-development-team/AROS) (ABIv1) move quickly while each distribution sets its own release schedule.
 
 [Download snapshots](https://github.com/tomaszstaniak/aros-snapshots/releases) · [View test runs](https://github.com/tomaszstaniak/aros-snapshots/actions) · [Explore the distribution guide](docs/for-distributions.md)
 
+## Why share a snapshot?
+
+When a user reports that an application stopped working, the first question is often which version of AROS they ran. A snapshot gives everyone the same system image, the source revision behind it and a matching SDK. The application developer can reproduce the problem, and the distribution maintainer can compare the last working build with the first one that failed.
+
+We build the same revision as the official nightly for each target and publish the builds that pass our checks. Fixes go back to mainline, so every distribution can pick them up in a later snapshot without maintaining its own fork.
+
+## Reference snapshots
+
+Each quarter, we select a tested snapshot and give it a name such as `2026.12`. Developers can target its SDK and distributions can use the same release as their base. Maintainers can also choose any published nightly.
+
+We keep the image, sources and SDK available for at least 12 months. A later snapshot may require applications or drivers to be rebuilt.
+
+## How apkg updates an installed system
+
+A fresh image works for a new installation. An existing machine already has the distribution's software, the user's settings and their files. apkg tracks which files belong to the base system, packaged as `aros-base`, so it can update those files while preserving the rest. If an update is interrupted, apkg can resume it.
+
+We test this on **PC** in QEMU by booting the newer ISO and updating an older installation on disk. The PC ISO includes `C:apkg`. Our tests use temporary signing keys. Public update channels are still in development, and Raspberry Pi testing currently covers startup only.
+
 ## From mainline to a distribution
 
-We build the same commit as the official nightly for each target, test it in QEMU and publish the builds that pass the checks for that target. System fixes go upstream. Distributions can pick up a fix by moving to a newer snapshot without maintaining a fork or backporting changes.
-
-Here's how a distribution such as PiAROS could use snapshots and apkg. The distribution controls both the initial image and subsequent updates.
+Suppose a new snapshot breaks a PiAROS driver. PiAROS can keep users on the current release while it tests a rebuilt driver. Once both work together, the plan is to offer the same system and driver to new and existing users through two routes.
 
 ```mermaid
 flowchart TD
@@ -23,13 +41,7 @@ flowchart TD
     H --> I["Existing users update through apkg"]
 ```
 
-For example, if a new snapshot breaks a PiAROS driver, users stay on the current release. PiAROS can test a rebuilt driver with the new system and ship both together when ready. Mainline development continues throughout.
-
-## What apkg does today
-
-The PC ISO includes `C:apkg`. In QEMU we package the base system as `aros-base`, boot the newer ISO and use apkg to update an older installation. The tests check that the updated disk boots, user files survive and an interrupted update can finish after a reset.
-
-The test channels use temporary signing keys. Distribution channels and user choice between a stable channel and `mainline-nightly` are planned. Raspberry Pi currently has boot tests only.
+In this model, PiAROS decides when to publish an update to its stable channel. Users who want to follow mainline directly will also be able to choose `mainline-nightly`. See the [distribution guide](docs/for-distributions.md) for what works today and what's planned.
 
 ## What we test
 
@@ -49,11 +61,3 @@ If you're choosing a PC snapshot for a distribution, check the [nightly results]
 ## Downloads
 
 [Releases](https://github.com/tomaszstaniak/aros-snapshots/releases) use `snapshot-<date>-<commit>` for PC ISOs and `raspi-snapshot-<date>-<commit>` for Raspberry Pi SD images. The targets publish independently. Look for the matching SDK, source archive with submodules, build manifest and checksums. Older releases may contain fewer files.
-
-## Reference snapshots
-
-Each quarter, we select a tested mainline snapshot and give it a year-month label such as `2026.12`. This gives distribution maintainers and application developers a common baseline.
-
-Distributions can also choose any published nightly.
-
-We keep each reference image, its sources and its SDK available for download for at least 12 months. Later snapshots may introduce incompatible ABI changes.
