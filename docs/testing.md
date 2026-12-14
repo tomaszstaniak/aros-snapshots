@@ -45,3 +45,5 @@ To run the guest test on your own machine against any AROS pc-x86_64 boot ISO (n
 ```sh
 python3 scripts/guest-test.py --iso aros-pc-x86_64.iso --tests tests/guest --out results
 ```
+
+A test passes only when every check named in the drawer's `expected` file has reported and none failed. A script that stops early fails on the checks it did not reach.

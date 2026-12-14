@@ -232,6 +232,7 @@ jobs:
           mkdir -p "$ROOT/guest-input"
           cp tests/guest/run "$ROOT/guest-input/"
           echo "apkg is not part of this build yet" > "$ROOT/guest-input/no-apkg"
+          grep -vx apkg-runs tests/guest/expected > "$ROOT/guest-input/expected"
           python3 scripts/make-raspi-sd.py "$TREE" "$ROOT/sdcard.img"
           # The card as it was before the start is what gets published.
           xz -T0 -6 -c "$ROOT/sdcard.img" > "$ROOT/sdcard.img.xz"

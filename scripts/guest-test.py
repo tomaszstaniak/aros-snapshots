@@ -373,6 +373,17 @@ def main():
     os.makedirs(files, exist_ok=True)
     subprocess.run(['mcopy', '-n', '-s', '-i', f'{disk}@@{PART_OFFSET}', '::*', files], capture_output=True)
     report['checks'] = read_checks(files)
+    # Every check the tests drawer names in its "expected" file must have
+    # reported, so a script that stops early cannot pass on what it wrote.
+    try:
+        with open(os.path.join(a.tests, 'expected')) as f:
+            expected = [l.strip() for l in f if l.strip() and not l.startswith('#')]
+    except FileNotFoundError:
+        expected = []
+    reported = {c['name'].split()[0] for c in report['checks']}
+    for name in expected:
+        if name not in reported:
+            report['checks'].append({'result': 'FAIL', 'name': f'{name} (did not report)'})
     if a.desktop_only or desktop_checks:
         report['checks'][:0] = [{'result': 'PASS' if report['booted'] else 'FAIL', 'name': 'desktop reached'}] + desktop_checks
     for name in ('results.img', 'input.iso', 'target.img'):

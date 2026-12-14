@@ -22,7 +22,7 @@ We keep the image, sources and SDK available for at least 12 months. A later sna
 
 A fresh image works for a new installation. An existing machine already has the distribution's software, the user's settings and their files. apkg tracks which files belong to the base system, packaged as `aros-base`, so it can update those files while preserving the rest. If an update is interrupted, apkg can resume it.
 
-We test this on **PC** in QEMU by booting the newer ISO and updating an older installation on disk. The PC ISO includes `C:apkg`. Our tests use temporary signing keys. Public update channels are still in development, and Raspberry Pi testing currently covers startup only.
+We test this on **PC** in QEMU by booting the newer ISO and updating an older installation on disk. The PC ISO includes `C:apkg`. Our tests use temporary signing keys. Public update channels are still in development. On Raspberry Pi the same system tests run in QEMU, except the apkg check, because the Pi build does not include apkg yet.
 
 ## From mainline to a distribution
 

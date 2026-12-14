@@ -1,0 +1,16 @@
+# Checks the run script must report; guest-test.py fails any that is missing.
+partition-created
+system-copied
+takeover-of-older-build
+verify-older-build
+second-system-package-installed
+second-system-package-files-placed
+overlapping-package-refused
+system-file-kept-after-refusal
+update-completes-after-reset
+verify-newer-build
+second-package-kept-by-base-update
+second-system-package-updated
+second-system-package-changed-file
+second-system-package-added-file
+base-intact-after-second-package-update

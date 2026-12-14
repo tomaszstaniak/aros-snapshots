@@ -1,0 +1,5 @@
+# Checks the run script must report; guest-test.py fails any that is missing.
+inputsim-moves-the-pointer
+inputsim-types-a-command
+inputsim-types-signs
+screenshot-writes-png

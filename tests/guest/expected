@@ -1,0 +1,7 @@
+# Checks the run script must report; guest-test.py fails any that is missing.
+ram-disk-write
+zune-library-present
+shell-commands-present
+datatypes-library-opens
+copy-drawer
+apkg-runs

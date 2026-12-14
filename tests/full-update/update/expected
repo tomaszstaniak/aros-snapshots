@@ -1,0 +1,6 @@
+# Checks the run script must report; guest-test.py fails any that is missing.
+installed-system-found
+takeover-of-installed-system
+installed-system-verifies-as-older
+update-completes-after-reset
+installed-system-verifies-as-newer

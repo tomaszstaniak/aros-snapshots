@@ -1,0 +1,10 @@
+# Checks the run script must report; guest-test.py fails any that is missing.
+partition-created
+target-formatted
+system-copied
+takeover
+verify-after-takeover
+verify-reports-damage
+repair
+verify-after-repair
+repair-restored-deleted-file
