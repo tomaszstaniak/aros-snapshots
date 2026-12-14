@@ -33,6 +33,10 @@ env:
     gcc-multilib g++ libclang-dev jlha-utils wget liblzma-dev mtools xorriso
     nasm
 
+  # apkg with system packages; the same pinned commit as the PC build.
+  APKG_REPO: https://github.com/pomaros/apkg-fusion
+  APKG_REF: 20406a665e67b478ea33f36e6d83dffe78ca4ccf
+
 jobs:
   toolchain:
     runs-on: ubuntu-24.04
@@ -224,15 +228,37 @@ jobs:
           path: /home/runner/aros/portssources
           key: ${{ steps.ports.outputs.key }}
 
+      # apkg with HTTPS as C:apkg, built with the LLVM toolchain of this
+      # build and its own SDK. Not a gate yet: without it the apkg check of
+      # the system tests is left out.
+      - name: Put apkg into the system
+        id: apkg
+        continue-on-error: true
+        run: |
+          git init -q "$ROOT/apkg" && cd "$ROOT/apkg"
+          git fetch -q --depth 1 "$APKG_REPO" "$APKG_REF" && git checkout -q FETCH_HEAD
+          cd "$GITHUB_WORKSPACE"
+          export RASPI_CLANG=$(ls "$ROOT"/toolchain/bin/clang 2>/dev/null || ls "$ROOT"/toolchain/*/bin/clang | head -n 1)
+          export RASPI_TOOLS=$(dirname "$(find /mnt/aros/build/bin -path '*/tools/*' -name collect-aros -type f | head -n 1)")
+          export RASPI_BUILTINS=$(find "$ROOT/toolchain" /mnt/aros/build/bin -name 'libclang_rt.builtins*aarch64*.a' | head -n 1)
+          echo "clang $RASPI_CLANG; tools $RASPI_TOOLS; builtins $RASPI_BUILTINS"
+          scripts/build-apkg.sh "$ROOT/apkg" "$GITHUB_WORKSPACE/scripts/raspi-cc.sh" "$TREE/Developer" "$TREE/C/apkg"
+          file "$TREE/C/apkg"
+          echo "- apkg: pomaros/apkg-fusion $APKG_REF, as C:apkg" >> "$GITHUB_STEP_SUMMARY"
+
       # The same system tests as on PC (tests/guest), typed into a Shell;
-      # the tests come on a USB stick, the results go to another. apkg is
-      # not in the Raspberry Pi build yet, so its check is left out.
+      # the tests come on a USB stick, the results go to another. The apkg
+      # check is left out when apkg could not be built.
       - name: Start it on QEMU raspi3b and run the system tests
         run: |
           mkdir -p "$ROOT/guest-input"
           cp tests/guest/run "$ROOT/guest-input/"
-          echo "apkg is not part of this build yet" > "$ROOT/guest-input/no-apkg"
-          grep -vx apkg-runs tests/guest/expected > "$ROOT/guest-input/expected"
+          if [ -f "$TREE/C/apkg" ]; then
+            cp tests/guest/expected "$ROOT/guest-input/"
+          else
+            echo "apkg is not part of this build" > "$ROOT/guest-input/no-apkg"
+            grep -vx apkg-runs tests/guest/expected > "$ROOT/guest-input/expected"
+          fi
           python3 scripts/make-raspi-sd.py "$TREE" "$ROOT/sdcard.img"
           # The card as it was before the start is what gets published.
           xz -T0 -6 -c "$ROOT/sdcard.img" > "$ROOT/sdcard.img.xz"
