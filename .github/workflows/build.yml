@@ -235,6 +235,7 @@ jobs:
       # named after the date and the commit of the AROS sources. A release
       # that already exists is left as it is.
       - name: Publish the snapshot
+        id: release
         if: github.event_name == 'schedule' || inputs.publish
         env:
           GH_TOKEN: ${{ github.token }}
@@ -265,6 +266,7 @@ jobs:
           gh release create "$tag" --title "AROS $TARGET snapshot $name" \
             --notes-file "$ROOT/notes.md" "$out"/*
           echo "Published [$tag]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$tag)" >> "$GITHUB_STEP_SUMMARY"
+          echo "published=1" >> "$GITHUB_OUTPUT"
 
       # InstallAROS puts the system from the ISO on an empty hard disk; the
       # disk is started without the CD, installed over once more and started
@@ -368,6 +370,22 @@ jobs:
           rm -rf "$ROOT/full-update/disk.img" "$ROOT/full-update/channels" "$ROOT/full-update/update-input" "$ROOT/full-update/after-input"
           find "$ROOT/full-update" -name '*.ppm' | while read -r f; do pnmtopng "$f" > "${f%.ppm}.png" && rm "$f"; done
           exit $rc
+
+      # A snapshot published by this run that also passed the apkg tests
+      # goes into the signed nightly channel as aros-base. Skipped while
+      # the channel server is not configured (CHANNEL_HOST unset).
+      - name: Put the build into the nightly channel
+        if: success() && steps.release.outputs.published == '1' && vars.CHANNEL_HOST != ''
+        env:
+          CHANNEL_KEYS: ${{ secrets.CHANNEL_NIGHTLY_KEYS }}
+          CHANNEL_SSH_KEY: ${{ secrets.CHANNEL_SSH_KEY }}
+          CHANNEL_KNOWN_HOSTS: ${{ vars.CHANNEL_KNOWN_HOSTS }}
+          CHANNEL_HOST: ${{ vars.CHANNEL_HOST }}
+          CHANNEL_USER: ${{ vars.CHANNEL_USER }}
+        run: |
+          version=$(TZ=UTC git -C "$ROOT/src" log -1 --date=format-local:%Y%m%d --format=%cd)
+          scripts/channel-publish.sh nightly "$TARGET" "$ROOT/build/bin/$TARGET/AROS" "$version" \
+            "$ROOT/apkg" "$ROOT/channel-publish" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Upload results
         if: always()

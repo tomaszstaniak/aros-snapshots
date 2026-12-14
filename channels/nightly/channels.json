@@ -1,0 +1,9 @@
+{
+ "line": "nightly",
+ "authority": "95fcaaa07892ca633104fe524548084b",
+ "channels": {
+  "pc-x86_64": "138af4c98a9c8726a5cd064f99238c52",
+  "raspi-aarch64": "c4e30adae714d4a75e5d129c800e5f52",
+  "raspi-aarch64-smp": "2b5abb9e229e6c97b2d52e078191b689"
+ }
+}
