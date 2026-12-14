@@ -402,6 +402,7 @@ jobs:
       # channel of its platform as aros-base. Skipped while the channel
       # server is not configured (CHANNEL_HOST unset).
       - name: Put the new variants into the nightly channel
+        shell: bash
         if: steps.release.outputs.added != '' && vars.CHANNEL_HOST != ''
         env:
           CHANNEL_KEYS: ${{ secrets.CHANNEL_NIGHTLY_KEYS }}

@@ -375,6 +375,7 @@ jobs:
       # goes into the signed nightly channel as aros-base. Skipped while
       # the channel server is not configured (CHANNEL_HOST unset).
       - name: Put the build into the nightly channel
+        shell: bash
         if: success() && steps.release.outputs.published == '1' && vars.CHANNEL_HOST != ''
         env:
           CHANNEL_KEYS: ${{ secrets.CHANNEL_NIGHTLY_KEYS }}
