@@ -9,7 +9,7 @@
 - apkg takes over a copy of the system, verifies it and repairs a deleted and an overwritten file.
 - apkg updates the previous snapshot to this one, with the machine reset in the middle of the update.
 - A second system package, the way a library or an SDK would come, is installed beside `aros-base` into `Libs`, `Developer` and `C`, stays intact through the update of the system, and is updated itself. A package that claims a file of the system is refused.
-- apkg takes over the system that InstallAROS installed.
+- The previous snapshot is installed with InstallAROS and gets the user's own files; this build's boot ISO takes the installed system over with apkg and updates it, with a reset in the middle; the updated disk starts, checks out as this build and still holds the user's files.
 - InputSim and Screenshot from `guest-tools` are built and run.
 
 The six PC guest checks cover writing a file to `RAM:`, finding `muimaster.library` and `C:Copy`, opening `datatypes.library`, copying `SYS:S` and checking for `Startup-Sequence`, and getting a status line from `apkg inspect`.
