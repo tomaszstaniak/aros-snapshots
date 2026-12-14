@@ -21,7 +21,7 @@
 # under <line>/<platform>/ and is made on the first publication. The order
 # keeps the published channel whole at every moment: the new archive and
 # snapshot go up first, then current is replaced (rsync writes a temporary
-# file and renames it), and only then are archives and snapshots removed
+# file and renames it; -c, because size and time alone may match), and only then are archives and snapshots removed
 # that neither the new nor the previous current names.
 set -eu
 line=$1; platform=$2; tree=$3; version=$4; apkg=$5; work=$6
@@ -68,8 +68,8 @@ rm -f "$ch/.publish.lock"
 # Up: archives and snapshots first, never replacing a file that is there.
 rsync -rtq --ignore-existing --chmod=D755,F644 "$ch/archives" "$ch/snapshots" "$remote/"
 cp "$work/keys/policy.json" "$work/policy.json"
-rsync -tq --chmod=F644 "$work/policy.json" "$remote/policy.json"
-rsync -tq --chmod=F644 "$ch/current" "$remote/current"
+rsync -cq --chmod=F644 "$work/policy.json" "$remote/policy.json"
+rsync -cq --chmod=F644 "$ch/current" "$remote/current"
 
 # Then the clean-up: an empty stand-in for everything to keep, and rsync
 # deletes the rest, transferring nothing (--existing --ignore-existing).
