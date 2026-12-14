@@ -22,7 +22,7 @@ We keep the image, sources and SDK available for at least 12 months. A later sna
 
 A fresh image works for a new installation. An existing machine already has the distribution's software, the user's settings and their files. apkg tracks which files belong to the base system, packaged as `aros-base`, so it can update those files while preserving the rest. If an update is interrupted, apkg can resume it.
 
-We test this on **PC** in QEMU by booting the newer ISO and updating an older installation on disk. The PC ISO includes `C:apkg`. Our tests use temporary signing keys. Public update channels are still in development. On Raspberry Pi the same system tests run in QEMU, except the apkg check, because the Pi build does not include apkg yet.
+We test this on **PC** in QEMU by booting the newer ISO and updating an older installation on disk. The PC ISO includes `C:apkg`. Our tests use temporary signing keys. Public update channels are still in development. The Raspberry Pi SD image includes `C:apkg` too, and the same system tests run on it in QEMU, but updating an installed Pi system is not tested yet.
 
 ## From mainline to a distribution
 
@@ -45,7 +45,7 @@ In this model, PiAROS decides when to publish an update to its stable channel. U
 
 ## What we test
 
-Every published image has booted in QEMU. On **PC**, the system starts from the ISO and runs a [short Shell script](tests/guest/run) that checks file operations, system libraries and apkg. On **Raspberry Pi**, the same script runs from a USB stick, without the apkg check, because apkg is not in the Pi build yet. The plain and SMP images each have to pass on their own.
+Every published image has booted in QEMU. On **PC**, the system starts from the ISO and runs a [short Shell script](tests/guest/run) that checks file operations, system libraries and apkg. On **Raspberry Pi**, the same script runs from a USB stick. The plain and SMP images each have to pass on their own.
 
 If you're choosing a PC snapshot for a distribution, check the [nightly results](https://github.com/tomaszstaniak/aros-snapshots/actions/workflows/build.yml) for that build. The ISO goes online before the installation and upgrade tests finish. Those tests cover what happens on disk, including whether apkg can repair a damaged installation or finish an update after a reset.
 
@@ -54,7 +54,7 @@ If you're choosing a PC snapshot for a distribution, check the [nightly results]
 | PC x86_64 | ISO boot, Shell and library checks, installation and reinstallation, installer screenshots, InputSim and Screenshot | Repeat the checks on a selected build or test an earlier ISO |
 | PC x86_64 · apkg | System registration and repair, interrupted updates, package upgrades and file ownership conflicts | Test an upgrade between two releases and check that user files survive a reboot |
 | PC x86_64 · software builds | — | Build contrib and ports or a single contrib target from a branch of your choice |
-| Raspberry Pi AArch64 | SD boot on QEMU raspi3b, Wanderer desktop, Shell and library checks (apkg not yet) | Run both variants on a selected mainline revision |
+| Raspberry Pi AArch64 | SD boot on QEMU raspi3b, Wanderer desktop, Shell, library and apkg checks | Run both variants on a selected mainline revision |
 
 [How to run the tests and read the results](docs/testing.md)
 

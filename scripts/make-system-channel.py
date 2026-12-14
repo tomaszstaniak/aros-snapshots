@@ -7,8 +7,8 @@ it into a channel directory.
 
 The package holds every file of the tree outside the excluded drawers
 (by default Developer, which is too large for one package, and efi). Files
-under Prefs/Env-Archive and GRUB's grub.cfg are marked as configuration, so
-an update keeps a changed copy.
+under Prefs/Env-Archive, GRUB's grub.cfg and the Raspberry Pi's config.txt
+are marked as configuration, so an update keeps a changed copy.
 
 How the disk starts belongs to the installer, not to the package: GRUB's
 core.img is left out, because InstallAROS writes its own one and the boot
@@ -26,7 +26,7 @@ import argparse, json, os, secrets, shutil, subprocess, sys, tempfile
 from pathlib import Path
 
 INSTALLER_FILES = {'boot/grub/i386-pc/core.img'}
-CONFIGURATION_FILES = {'boot/grub/grub.cfg'}
+CONFIGURATION_FILES = {'boot/grub/grub.cfg', 'config.txt'}
 
 
 def run(*cmd):

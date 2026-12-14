@@ -18,7 +18,7 @@ The installer screenshot review uses a vision model when a key is available. The
 
 ## Raspberry Pi (AArch64) checks
 
-The Raspberry Pi build has two variants from the same commit, plain and SMP. Each is started on QEMU's raspi3b machine. The desktop must settle and look like Wanderer's, then the system tests of [tests/guest](../tests/guest/run) are typed into a Shell, from a USB stick, with the results written to another. The apkg check is left out until apkg is part of the Pi build. The release has the SD card image that was started, ready to write to a card.
+The Raspberry Pi build has two variants from the same commit, plain and SMP. Each is started on QEMU's raspi3b machine. The desktop must settle and look like Wanderer's, then the system tests of [tests/guest](../tests/guest/run) are typed into a Shell, from a USB stick, with the results written to another. apkg is built into each variant with the LLVM toolchain of the same build. The release has the SD card image that was started, ready to write to a card.
 
 ## Release contents
 

@@ -229,11 +229,8 @@ jobs:
           key: ${{ steps.ports.outputs.key }}
 
       # apkg with HTTPS as C:apkg, built with the LLVM toolchain of this
-      # build and its own SDK. Not a gate yet: without it the apkg check of
-      # the system tests is left out.
+      # build and its own SDK.
       - name: Put apkg into the system
-        id: apkg
-        continue-on-error: true
         run: |
           git init -q "$ROOT/apkg" && cd "$ROOT/apkg"
           git fetch -q --depth 1 "$APKG_REPO" "$APKG_REF" && git checkout -q FETCH_HEAD
@@ -247,18 +244,11 @@ jobs:
           echo "- apkg: pomaros/apkg-fusion $APKG_REF, as C:apkg" >> "$GITHUB_STEP_SUMMARY"
 
       # The same system tests as on PC (tests/guest), typed into a Shell;
-      # the tests come on a USB stick, the results go to another. The apkg
-      # check is left out when apkg could not be built.
+      # the tests come on a USB stick, the results go to another.
       - name: Start it on QEMU raspi3b and run the system tests
         run: |
           mkdir -p "$ROOT/guest-input"
-          cp tests/guest/run "$ROOT/guest-input/"
-          if [ -f "$TREE/C/apkg" ]; then
-            cp tests/guest/expected "$ROOT/guest-input/"
-          else
-            echo "apkg is not part of this build" > "$ROOT/guest-input/no-apkg"
-            grep -vx apkg-runs tests/guest/expected > "$ROOT/guest-input/expected"
-          fi
+          cp tests/guest/run tests/guest/expected "$ROOT/guest-input/"
           python3 scripts/make-raspi-sd.py "$TREE" "$ROOT/sdcard.img"
           # The card as it was before the start is what gets published.
           xz -T0 -6 -c "$ROOT/sdcard.img" > "$ROOT/sdcard.img.xz"
@@ -332,6 +322,7 @@ jobs:
           path: /home/runner/aros/variants
 
       - name: Publish the snapshot
+        id: release
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ needs.toolchain.outputs.sha }}
@@ -401,7 +392,35 @@ jobs:
             echo
             echo "The sources of the commit with their submodules are in \`-sources.tar.xz\`, with their own \`-SHA256SUMS\`."
             echo
-            echo "Each variant was started on QEMU's raspi3b machine and passed the same system tests as the PC snapshot (Shell, RAM disk, Zune, datatypes, copying a drawer), typed into a Shell with the results written to a USB stick. apkg is not part of the Raspberry Pi build yet. Nobody has tried it on a real Raspberry Pi. [Build and test run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)."
+            echo "Each variant was started on QEMU's raspi3b machine and passed the same system tests as the PC snapshot (Shell, RAM disk, Zune, datatypes, copying a drawer, apkg), typed into a Shell with the results written to a USB stick. The system includes apkg as \`C:apkg\`, with no channel set up. Nobody has tried it on a real Raspberry Pi. [Build and test run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)."
           } > "$ROOT/notes.md"
           gh release edit "$tag" --notes-file "$ROOT/notes.md"
           echo "Published [$tag]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$tag), added:$added; the release holds:$present" >> "$GITHUB_STEP_SUMMARY"
+          echo "added=$added" >> "$GITHUB_OUTPUT"
+
+      # Each variant added to the release goes into the signed nightly
+      # channel of its platform as aros-base. Skipped while the channel
+      # server is not configured (CHANNEL_HOST unset).
+      - name: Put the new variants into the nightly channel
+        if: steps.release.outputs.added != '' && vars.CHANNEL_HOST != ''
+        env:
+          CHANNEL_KEYS: ${{ secrets.CHANNEL_NIGHTLY_KEYS }}
+          CHANNEL_SSH_KEY: ${{ secrets.CHANNEL_SSH_KEY }}
+          CHANNEL_KNOWN_HOSTS: ${{ vars.CHANNEL_KNOWN_HOSTS }}
+          CHANNEL_HOST: ${{ vars.CHANNEL_HOST }}
+          CHANNEL_USER: ${{ vars.CHANNEL_USER }}
+          ADDED: ${{ steps.release.outputs.added }}
+        run: |
+          git init -q "$ROOT/apkg" && cd "$ROOT/apkg"
+          git fetch -q --depth 1 "$APKG_REPO" "$APKG_REF" && git checkout -q FETCH_HEAD
+          cd "$GITHUB_WORKSPACE"
+          for v in $ADDED; do
+            platform=$TARGET$([ "$v" = smp ] && echo -smp || true)
+            archive=$(ls "$ROOT/variants/raspi-$v/out"/*-system.tar.xz)
+            version=$(basename "$archive" | sed -n 's/.*-\([0-9]\{8\}\)-[0-9a-f]\{8\}-system\.tar\.xz$/\1/p')
+            rm -rf "$ROOT/tree-$v" && mkdir -p "$ROOT/tree-$v"
+            tar -xJf "$archive" -C "$ROOT/tree-$v"
+            tree=$(find "$ROOT/tree-$v" -mindepth 1 -maxdepth 1 -type d)
+            scripts/channel-publish.sh nightly "$platform" "$tree" "$version" \
+              "$ROOT/apkg" "$ROOT/channel-publish-$v" | tee -a "$GITHUB_STEP_SUMMARY"
+          done

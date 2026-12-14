@@ -1,6 +1,6 @@
 # Building a distribution on a snapshot
 
-The [README](../README.md#from-mainline-to-a-distribution) shows the proposed release process. The installation and apkg tests below run on PC x86_64. Raspberry Pi testing currently covers startup in QEMU.
+The [README](../README.md#from-mainline-to-a-distribution) shows the proposed release process. The installation and apkg tests below run on PC x86_64. Raspberry Pi testing covers startup in QEMU and a check that apkg runs.
 
 ## Who does what
 
@@ -17,9 +17,9 @@ mainline AROS → snapshot (this repository) → your distribution → your user
 
 Choose a build from [Releases](https://github.com/tomaszstaniak/aros-snapshots/releases). Current workflows produce a PC boot ISO or a Raspberry Pi SD image, plus the SDK, source archive, manifest and checksums. Check the release notes for the upstream commit and available variants.
 
-The system on the ISO includes apkg, the package manager, as `C:apkg`. The apkg version is fixed for each snapshot and tested with it. apkg comes with no channel set up: where updates come from is your decision.
+The system on the PC ISO and on the Raspberry Pi SD image includes apkg, the package manager, as `C:apkg`. The apkg version is fixed for each snapshot and tested with it. apkg comes with no channel set up: where updates come from is your decision.
 
-The whole system is also an apkg package called `aros-base`. This is what lets apkg check the system, repair damaged system files and update it to a newer snapshot. Two parts of the ISO are not in it: `Developer`, the SDK, and the boot loader. How a disk starts is set up by the installer, so an update does not touch GRUB's `core.img`, and keeps a changed `grub.cfg`.
+The whole system is also an apkg package called `aros-base`. This is what lets apkg check the system, repair damaged system files and update it to a newer snapshot. Two parts of the ISO are not in it: `Developer`, the SDK, and the boot loader. How a disk starts is set up by the installer, so an update does not touch GRUB's `core.img`, and keeps a changed `grub.cfg`. On the Raspberry Pi a changed `config.txt` is kept too.
 
 ## Proposed distribution workflow
 
