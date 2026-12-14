@@ -2,7 +2,7 @@ name: Build AROS raspi-aarch64
 
 # Builds mainline AROS for the Raspberry Pi (raspi-aarch64, LLVM), both the
 # plain and the SMP variant from the same commit, starts each on QEMU's
-# raspi3b machine until the desktop has settled, and publishes the variants
+# raspi3b machine, runs the system tests in it, and publishes the variants
 # that did as one release: the SD card image that was started, the system,
 # its SDK, a manifest and checksums, and the sources. Runs apart from the pc-x86_64 workflow, so a failure on one
 # architecture does not hold back the other.
@@ -224,16 +224,21 @@ jobs:
           path: /home/runner/aros/portssources
           key: ${{ steps.ports.outputs.key }}
 
-      - name: Start it on QEMU raspi3b
+      # The same system tests as on PC (tests/guest), typed into a Shell;
+      # the tests come on a USB stick, the results go to another. apkg is
+      # not in the Raspberry Pi build yet, so its check is left out.
+      - name: Start it on QEMU raspi3b and run the system tests
         run: |
-          mkdir -p "$ROOT/empty"
+          mkdir -p "$ROOT/guest-input"
+          cp tests/guest/run "$ROOT/guest-input/"
+          echo "apkg is not part of this build yet" > "$ROOT/guest-input/no-apkg"
           python3 scripts/make-raspi-sd.py "$TREE" "$ROOT/sdcard.img"
           # The card as it was before the start is what gets published.
           xz -T0 -6 -c "$ROOT/sdcard.img" > "$ROOT/sdcard.img.xz"
           rc=0
-          python3 scripts/guest-test.py --raspi "$TREE" --sd "$ROOT/sdcard.img" --tests "$ROOT/empty" \
-            --desktop-only --boot-timeout 1500 --out "$ROOT/start-test" \
-            --title "Start on QEMU raspi3b (${{ matrix.variant }})" --summary "$GITHUB_STEP_SUMMARY" || rc=$?
+          python3 scripts/guest-test.py --raspi "$TREE" --sd "$ROOT/sdcard.img" --tests "$ROOT/guest-input" \
+            --boot-timeout 1500 --run-timeout 900 --out "$ROOT/start-test" \
+            --title "System tests on QEMU raspi3b (${{ matrix.variant }})" --summary "$GITHUB_STEP_SUMMARY" || rc=$?
           for f in "$ROOT"/start-test/*.ppm; do pnmtopng "$f" > "${f%.ppm}.png" && rm "$f"; done
           rm -f "$ROOT/sdcard.img"
           exit $rc
@@ -369,7 +374,7 @@ jobs:
             echo
             echo "The sources of the commit with their submodules are in \`-sources.tar.xz\`, with their own \`-SHA256SUMS\`."
             echo
-            echo "Each variant was started on QEMU's raspi3b machine until its desktop settled, and Wanderer opened a Shell window when asked. Nothing more has been tested yet, and nobody has tried it on a real Raspberry Pi. [Build and test run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)."
+            echo "Each variant was started on QEMU's raspi3b machine and passed the same system tests as the PC snapshot (Shell, RAM disk, Zune, datatypes, copying a drawer), typed into a Shell with the results written to a USB stick. apkg is not part of the Raspberry Pi build yet. Nobody has tried it on a real Raspberry Pi. [Build and test run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)."
           } > "$ROOT/notes.md"
           gh release edit "$tag" --notes-file "$ROOT/notes.md"
           echo "Published [$tag]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$tag), added:$added; the release holds:$present" >> "$GITHUB_STEP_SUMMARY"

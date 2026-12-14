@@ -336,14 +336,15 @@ def main():
             report['booted'] = True
             report['boot_seconds'] = seconds
             q.shot(os.path.join(a.out, 'desktop.ppm'))
-            if a.desktop_only:
-                # The desktop must look like one and must answer: Right
-                # Amiga-W asks Wanderer for a Shell window, which changes
-                # the picture.
+            if a.desktop_only or a.raspi:
+                # The desktop must look like one.
                 seen, why = looks_like_desktop(os.path.join(a.out, 'desktop.ppm'))
                 report['desktop_picture'] = why
                 desktop_checks.append({'result': 'PASS' if seen else 'FAIL',
                                        'name': f'the picture is a Wanderer desktop ({why})'})
+            if a.desktop_only:
+                # And must answer: Right Amiga-W asks Wanderer for a Shell
+                # window, which changes the picture.
                 q.keys('meta_r', 'w')
                 time.sleep(15)
                 after = q.shot(os.path.join(a.out, 'shell.ppm'))
@@ -372,7 +373,7 @@ def main():
     os.makedirs(files, exist_ok=True)
     subprocess.run(['mcopy', '-n', '-s', '-i', f'{disk}@@{PART_OFFSET}', '::*', files], capture_output=True)
     report['checks'] = read_checks(files)
-    if a.desktop_only:
+    if a.desktop_only or desktop_checks:
         report['checks'][:0] = [{'result': 'PASS' if report['booted'] else 'FAIL', 'name': 'desktop reached'}] + desktop_checks
     for name in ('results.img', 'input.iso', 'target.img'):
         try: os.remove(os.path.join(a.out, name))

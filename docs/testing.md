@@ -16,9 +16,9 @@ The six PC guest checks cover writing a file to `RAM:`, finding `muimaster.libra
 
 The installer screenshot review uses a vision model when a key is available. The results appear in the run summary.
 
-## Raspberry Pi (AArch64) boot checks
+## Raspberry Pi (AArch64) checks
 
-The Raspberry Pi build has two variants from the same commit, plain and SMP. Each is started on QEMU's raspi3b machine: the desktop must settle, look like Wanderer's and open a Shell window when asked. The tests above do not run on it yet. The release has the SD card image that was started, ready to write to a card.
+The Raspberry Pi build has two variants from the same commit, plain and SMP. Each is started on QEMU's raspi3b machine. The desktop must settle and look like Wanderer's, then the system tests of [tests/guest](../tests/guest/run) are typed into a Shell, from a USB stick, with the results written to another. The apkg check is left out until apkg is part of the Pi build. The release has the SD card image that was started, ready to write to a card.
 
 ## Release contents
 
@@ -30,7 +30,7 @@ contrib and the ports are not on the ISO. They can be built on request, to see w
 
 ## Workflows
 
-- `Build AROS raspi-aarch64`: the nightly Raspberry Pi build, both variants, with the start test.
+- `Build AROS raspi-aarch64`: the nightly Raspberry Pi build, both variants, with the system tests.
 - `Build AROS pc-x86_64`: the nightly build and all the tests above. Can be started by hand for any commit, and with contrib and the ports.
 - `Test an AROS boot ISO`: runs the tests against the ISO of an earlier run.
 - `Test the installation of a snapshot`: the InstallAROS test on a published snapshot, with the disk on IDE or SATA.
