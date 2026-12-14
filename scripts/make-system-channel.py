@@ -17,6 +17,10 @@ the disk stopping at "GRUB". The efi drawer only serves the boot CD. The keys dr
 later versions: it holds the author key, the channel key and their
 identities. policy.json in the keys drawer is what a system has to trust to
 accept the package.
+
+A kept keys drawer may name one channel per platform in identities.json
+("channels": {"pc-x86_64": id, ...}), all signed with the same channel key;
+--platform picks one, and policy.json trusts them all.
 """
 import argparse, json, os, secrets, shutil, subprocess, sys, tempfile
 from pathlib import Path
@@ -49,6 +53,7 @@ def main():
     ap.add_argument('--apkg-source', required=True, type=Path, help='apkg source tree with build/apkg')
     ap.add_argument('--keys', required=True, type=Path)
     ap.add_argument('--channel', required=True, type=Path)
+    ap.add_argument('--platform', help='the channel of this platform in identities.json')
     a = ap.parse_args()
     exclude = set(a.exclude or ['Developer', 'efi'])
     apkg = a.apkg_source / 'build/apkg'
@@ -60,12 +65,15 @@ def main():
         run(apkg, 'keygen', a.keys / 'channel.key')
         ids.write_text(json.dumps({'authority': secrets.token_hex(16), 'channel': secrets.token_hex(16)}))
     identity = json.loads(ids.read_text())
+    if a.platform:
+        identity['channel'] = identity['channels'][a.platform]
+    channel_key = public_key(apkg, a.keys / 'channel.key')
+    channel_ids = sorted(identity['channels'].values()) if 'channels' in identity else [identity['channel']]
     policy = {'body': {'authorities': [{'id': identity['authority'], 'permissions': ['system'],
                                         'keys': [{'algorithm': 'ed25519',
                                                   'public_key': public_key(apkg, a.keys / 'author.key')}]}],
-                       'channels': [{'id': identity['channel'],
-                                     'keys': [{'algorithm': 'ed25519',
-                                               'public_key': public_key(apkg, a.keys / 'channel.key')}]}]},
+                       'channels': [{'id': c, 'keys': [{'algorithm': 'ed25519', 'public_key': channel_key}]}
+                                    for c in channel_ids]},
               'format': 'apkg-json-1', 'requires': [], 'schema': '1', 'type': 'policy'}
     (a.keys / 'policy.json').write_text(json.dumps(policy, sort_keys=True, separators=(',', ':')))
 
