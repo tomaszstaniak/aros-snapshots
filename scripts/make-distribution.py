@@ -41,7 +41,7 @@ What it does, in order:
 4. Registers both in the tree (apkg takes over the files that are there),
    under a trust policy of your keys plus the `trust` files.
 5. Adds the repositories and installs the packages, all through apkg, into
-   the tree, which is never the running system.
+   the applications root SYS:Packages of the tree, never the running system.
 6. Writes the ISO with the snapshot's boot records (BIOS and UEFI).
 
 Needs Python 3.11 or later, xorriso, a C compiler and make for the host
@@ -103,20 +103,6 @@ def run(*cmd, quiet=False):
     if not quiet and done.stdout.strip():
         print(done.stdout.strip())
     return done.stdout
-
-
-def confirmed(*cmd):
-    """Runs an apkg command that asks for confirmation: once to read the
-    plan's digest, then again with --confirm and that digest."""
-    first = subprocess.run([str(c) for c in cmd], capture_output=True, text=True)
-    text = first.stdout + first.stderr
-    if first.returncode == 0:
-        return text
-    marker = 'repeat with --confirm '
-    if marker not in text:
-        sys.exit(f'{cmd[1]} failed (exit {first.returncode}):\n{text}')
-    digest = text.split(marker, 1)[1].split()[0]
-    return run(*cmd, '--confirm', digest, quiet=True)
 
 
 def fetch_iso(tag, cache):
@@ -245,14 +231,27 @@ def main():
             '--target', TARGET, '--takeover', '--yes', quiet=True)
         print(f"{pkg['name']} {pkg['version']}: {pkg['files']} files registered")
 
+    # Applications live in their own root, SYS:Packages, which PkgManager
+    # and apkg use by default; the system root above holds only the system.
+    apps = tree / 'Packages'
+    if c.get('sources') or c.get('packages', {}).get('install'):
+        apps.mkdir(exist_ok=True)
+        if not (apps / '.apkg').exists():
+            run(apkg, 'init', apps, TARGET, policy, '--yes', quiet=True)
     for s in c.get('sources', []):
         say(f"adding the repository {s['name']}")
-        confirmed(apkg, 'source-add', tree, s['name'], s['endpoint'], s['channel'])
+        run(apkg, 'source-add', apps, s['name'], s['endpoint'], s['channel'], '--yes', quiet=True)
         if s.get('enabled', True) is False:
-            run(apkg, 'source-disable', tree, s['name'], quiet=True)
+            run(apkg, 'source-disable', apps, s['name'], quiet=True)
     for name in c.get('packages', {}).get('install', []):
         say(f'installing {name}')
-        confirmed(apkg, 'source-install', tree, name)
+        run(apkg, 'source-install', apps, name, '--yes', quiet=True)
+    if apps.exists():
+        run(apkg, 'list', apps)
+    # What apkg keeps beside a root while it works (history of this build,
+    # fetched indexes) belongs to the build machine, not to the system.
+    for side in tree.glob('Packages.apkg-*'):
+        shutil.rmtree(side) if side.is_dir() else side.unlink()
 
     say('checking the registered system')
     run(apkg, 'verify', tree, 'aros-base', quiet=True)
