@@ -93,7 +93,7 @@ jobs:
           apps=$(python3 -c "import secrets;print(secrets.token_hex(16))")
           for v in 1.0 1.1; do
             d="$w/hello-$v" && mkdir -p "$d/Hello"
-            printf 'Echo "Hello from version %s"\n' "$v" > "$d/Hello/Hello"
+            printf 'Echo "Hello from version %s" >RAM:hello-ran.txt\n' "$v" > "$d/Hello/Hello"
             printf 'id = "hello"\nversion = "%s"\nrevision = 1\nsummary = "A test program"\ncategory = "Utilities"\nlicense = "MIT"\nkind = "data"\nsubdir = "Hello"\narch = "x86_64"\nabi = "v1"\ndepends_checked = true\n' "$v" > "$d/Hello.arospkg.toml"
             python3 "$T/apkg-build" "$d/Hello" --output "$w/hello-$v.pkg" --sign "$w/apps-author.key" --authority "$auth" --runtime native --engine "$A" >/dev/null
           done

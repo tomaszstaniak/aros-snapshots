@@ -10,8 +10,8 @@ C:apkg >RESULTS:verify.txt *>RESULTS:verify-errors.txt verify SYS: aros-base
 Echo "VERIFY started-system-is-1.1 verify.txt aros-base 1.1" >>RESULTS:results.txt
 C:apkg >RESULTS:verify-app.txt *>RESULTS:verify-app-errors.txt verify SYS:Packages hello
 Echo "VERIFY application-verifies verify-app.txt hello 1.1" >>RESULTS:results.txt
-Execute SYS:Packages/hello/Hello/Hello >RAM:hello-run.txt
-Copy RAM:hello-run.txt RESULTS:hello-run.txt
+Execute SYS:Packages/hello/Hello/Hello
+Copy RAM:hello-ran.txt RESULTS:hello-run.txt
 Echo "CONTAINS application-runs hello-run.txt Hello from version 1.1" >>RESULTS:results.txt
 If EXISTS SYS:Libs/my-own.library
   Echo "PASS own-library-kept" >>RESULTS:results.txt
