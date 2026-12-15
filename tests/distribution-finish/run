@@ -1,0 +1,11 @@
+; Started from the distribution's boot ISO right after InstallAROS, with the
+; installed disk as the second hard disk (volume AROS:): the script the
+; distribution ISO carries takes the registry of apkg over to the disk.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute SYS:S/apkg-finish-install AROS: >RESULTS:finish.txt
+C:apkg >RESULTS:list.txt *>RESULTS:list-errors.txt list AROS:
+Echo "STATUS registry-taken-over list.txt ok" >>RESULTS:results.txt
+Echo "CONTAINS aros-base-is-registered-on-disk list.txt aros-base" >>RESULTS:results.txt
+Echo "done" >RESULTS:done

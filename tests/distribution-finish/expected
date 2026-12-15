@@ -1,0 +1,3 @@
+# The checks tests/distribution-finish/run must report.
+registry-taken-over
+aros-base-is-registered-on-disk

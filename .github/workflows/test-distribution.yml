@@ -4,7 +4,9 @@ name: Test building a distribution from a snapshot
 # scripts/make-distribution.py (throwaway keys, one file of its own), installs
 # it with InstallAROS on an empty disk, starts the disk and checks that the
 # system is still registered with apkg, verifies, and keeps the
-# distribution's files (tests/distribution).
+# distribution's files (tests/distribution). InstallAROS leaves apkg's
+# registry behind; S:apkg-finish-install from the ISO takes it over first
+# (tests/distribution-finish).
 
 on:
   workflow_dispatch:
@@ -65,6 +67,11 @@ jobs:
           rc=0
           python3 scripts/install-test.py --iso "$ROOT/example/example.iso" --out "$ROOT/results/install" \
             --accel "$accel" --keep-disk "$ROOT/disk.img" --summary "$GITHUB_STEP_SUMMARY" || rc=$?
+          if [ $rc -eq 0 ]; then
+            python3 scripts/guest-test.py --iso "$ROOT/example/example.iso" --tests tests/distribution-finish \
+              --attach "$ROOT/disk.img" --out "$ROOT/results/finish" --accel "$accel" \
+              --title "apkg-finish-install from the boot ISO after InstallAROS" --summary "$GITHUB_STEP_SUMMARY" || rc=$?
+          fi
           if [ $rc -eq 0 ]; then
             python3 scripts/install-test.py --run-on-disk "$ROOT/disk.img" --tests-input "$ROOT/input" \
               --name distribution --title "The installed distribution started from its disk" \

@@ -17,6 +17,8 @@ The configuration (all paths relative to the configuration file):
     overlay = "overlay"            # optional: files copied over the system
     trust = ["more-policy.json"]   # optional: other publishers your systems trust
     apkg = "apkg-fusion"           # apkg source tree (built here with make)
+    apkg_aros = "apkg"             # optional: the AROS apkg to ship as C:apkg
+    pkgmanager_aros = "PkgManager" # optional: the AROS PkgManager, as Utilities/PkgManager
 
     [[sources]]                    # software repositories, in priority order
     name = "AROS Packages"
@@ -54,6 +56,34 @@ TARGET = 'x86_64-aros-v1-native'
 PLATFORM = 'pc-x86_64'
 # Files apkg itself consists of; they form the package `apkg`.
 APKG_FILES = ['C/apkg', 'Utilities/PkgManager', 'Utilities/PkgManager.info']
+# InstallAROS copies a fixed list of drawers (C, Libs, Prefs, ...): the
+# registry of apkg (.apkg) and the package drawers (Packages) stay behind.
+# This script, run from the boot ISO right after InstallAROS, takes them over.
+FINISH_SCRIPT = """; Finishes an installation made with InstallAROS from this boot ISO:
+; copies the registry of apkg and the installed packages to the new system
+; and checks it. Run it after InstallAROS, before restarting:
+;
+;   Execute S:apkg-finish-install DH0:
+.KEY target/A
+.BRA {
+.KET }
+FailAt 21
+If NOT EXISTS {target}C/apkg
+  Echo "{target} holds no installed system."
+  Quit 20
+EndIf
+If NOT EXISTS {target}.apkg
+  MakeDir {target}.apkg
+EndIf
+Copy SYS:.apkg {target}.apkg ALL CLONE QUIET
+If EXISTS SYS:Packages
+  If NOT EXISTS {target}Packages
+    MakeDir {target}Packages
+  EndIf
+  Copy SYS:Packages {target}Packages ALL CLONE QUIET
+EndIf
+C:apkg verify {target} aros-base
+"""
 # Files of the ISO medium, not of a system.
 MEDIUM_FILES = ['boot.catalog', 'efi.img']
 
@@ -177,9 +207,17 @@ def main():
     make_writable(tree)
     pristine = inventory(tree)
 
+    for key, dest in (('apkg_aros', 'C/apkg'), ('pkgmanager_aros', 'Utilities/PkgManager')):
+        if key in c:
+            say(f'putting {c[key]} in as {dest}')
+            shutil.copyfile(path(key), tree / dest)
+            os.chmod(tree / dest, 0o755)
+
     if 'overlay' in c:
         say('copying the overlay')
         shutil.copytree(path('overlay'), tree, dirs_exist_ok=True)
+
+    (tree / 'S/apkg-finish-install').write_text(FINISH_SCRIPT)
 
     say('building the host apkg')
     run('make', '-s', '-C', apkg_src, 'build/apkg', quiet=True)
