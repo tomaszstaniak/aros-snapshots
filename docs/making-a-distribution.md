@@ -126,5 +126,6 @@ the whole cycle with an application and an update from 1.0 to 1.1.
 - Updating the running system is not possible. Updates are made from the
   boot ISO of the newer version.
 - Each installation from one ISO has the same apkg root identity.
-- Applications are installed from signed channels in the PKG/1 format.
-  Installing from the existing catalogue's ZIP archives is in progress.
+- The shared repository AROS Packages, made from the existing catalogue, is
+  not published yet. apkg installs its applications from the authors' own
+  ZIP and LHA archives, so nothing has to be uploaded again.
