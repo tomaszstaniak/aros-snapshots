@@ -1,32 +1,81 @@
 ; Runs on a distribution installed by InstallAROS from an ISO that
-; scripts/make-distribution.py made: the system must still be registered
-; with apkg after the installation, verify, and keep the distribution's own
-; files. Then the user's own library and a changed setting go on it, which
-; a later update must keep.
+; scripts/make-distribution.py made (examples/distribution), started from
+; its disk, after tests/distribution-installer has put apkg's records back
+; into SYS:System/apkg. The first start must have finished the
+; installation of apkg by itself: the records moved into place, the
+; variable that started it gone. Then the system must be registered and verify, the
+; applications and software sources of the distribution be there, AROS
+; Packages trusted for applications only, the update source named, apkg
+; and PkgManager start, and the distribution's own files be in place.
 FailAt 21
 Echo "started" >RESULTS:started
 Stack 8388608
 Execute testinput:settings
 
+; The first start.
+If EXISTS SYS:System/apkg/finished
+  Echo "PASS first-start-finished-the-installation" >>RESULTS:results.txt
+Else
+  Echo "FAIL first-start-finished-the-installation" >>RESULTS:results.txt
+EndIf
+Copy SYS:System/apkg/finish.log RESULTS:finish.log
+Echo "CONTAINS first-start-did-it finish.log Finishing the installation of apkg on SYS:" >>RESULTS:results.txt
+Echo "CONTAINS finish-log-says-finished finish.log Finished: apkg manages SYS:" >>RESULTS:results.txt
+If EXISTS SYS:System/apkg/seed/system
+  Echo "FAIL seed-moved-not-copied" >>RESULTS:results.txt
+Else
+  Echo "PASS seed-moved-not-copied" >>RESULTS:results.txt
+EndIf
+If EXISTS SYS:Prefs/Env-Archive/SYS/Packages/apkg-setup
+  Echo "FAIL first-start-step-removed" >>RESULTS:results.txt
+Else
+  Echo "PASS first-start-step-removed" >>RESULTS:results.txt
+EndIf
+Copy SYS:System/apkg/Finish RESULTS:Finish.txt
+
+; The system.
 C:apkg >RESULTS:list.txt *>RESULTS:list-errors.txt list SYS:
-Echo "STATUS registry-survived-installation list.txt ok" >>RESULTS:results.txt
-Echo "CONTAINS aros-base-is-registered list.txt aros-base" >>RESULTS:results.txt
+Echo "CONTAINS aros-base-is-registered list.txt aros-base $distversion" >>RESULTS:results.txt
 C:apkg >RESULTS:verify.txt *>RESULTS:verify-errors.txt verify SYS: aros-base
 Echo "VERIFY installed-system-verifies verify.txt aros-base $distversion" >>RESULTS:results.txt
 C:apkg >RESULTS:verify-apkg.txt *>RESULTS:verify-apkg-errors.txt verify SYS: apkg
 Echo "VERIFY apkg-package-verifies verify-apkg.txt apkg $distversion" >>RESULTS:results.txt
+Copy SYS:.apkg/state RESULTS:system-state.txt
+Copy SYS:Packages/.apkg/state RESULTS:apps-state.txt
+
+; The applications and where they come from.
+C:apkg >RESULTS:apps.txt *>RESULTS:apps-errors.txt list SYS:Packages
+Echo "CONTAINS limpet-installed apps.txt limpet $limpet" >>RESULTS:results.txt
+Echo "CONTAINS eza-installed apps.txt eza $eza" >>RESULTS:results.txt
+Echo "CONTAINS fastfetch-installed apps.txt fastfetch $fastfetch" >>RESULTS:results.txt
+Echo "CONTAINS own-package-installed apps.txt welcome" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-limpet.txt *>RESULTS:verify-limpet-errors.txt verify SYS:Packages limpet
+Echo "VERIFY limpet-verifies verify-limpet.txt" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-welcome.txt *>RESULTS:verify-welcome-errors.txt verify SYS:Packages welcome
+Echo "VERIFY own-package-verifies verify-welcome.txt" >>RESULTS:results.txt
+C:apkg >RESULTS:sources.txt *>RESULTS:sources-errors.txt source-list SYS:Packages
+Echo "CONTAINS own-repository-listed sources.txt $repochannel" >>RESULTS:results.txt
+Echo "CONTAINS aros-packages-listed sources.txt raw.githubusercontent.com/tomaszstaniak/arospkg-index/channel/x86_64-aros-v1-native" >>RESULTS:results.txt
+Echo "LACKS no-temporary-address sources.txt on-forge" >>RESULTS:results.txt
+C:apkg >RESULTS:search.txt *>RESULTS:search-errors.txt source-search SYS:Packages fastfetch
+Echo "CONTAINS catalogue-searchable-offline search.txt fastfetch" >>RESULTS:results.txt
+Echo "CONTAINS aros-packages-trusted-for-applications apps-state.txt fe83988c3db200517210a82e2ff40055" >>RESULTS:results.txt
+Echo "LACKS aros-packages-system-authority-not-trusted apps-state.txt 7321350c9d455e36f08f2ee464247a04" >>RESULTS:results.txt
+C:apkg >RESULTS:system-source.txt *>RESULTS:system-source-errors.txt system-source SYS:
+Echo "CONTAINS system-update-source-set system-source.txt $distchannel" >>RESULTS:results.txt
+
+; apkg and PkgManager start.
+C:apkg >RESULTS:apkg-version.txt --version
+Echo "CONTAINS apkg-starts apkg-version.txt apkg-fusion" >>RESULTS:results.txt
+Version SYS:Utilities/PkgManager FULL >RESULTS:pkgmanager-version.txt
+Echo "CONTAINS pkgmanager-present pkgmanager-version.txt PkgManager" >>RESULTS:results.txt
+
+; The distribution's own files.
+Copy SYS:Prefs/Env-Archive/SYS/theme.var RESULTS:theme.txt
+Echo "CONTAINS distribution-theme-installed theme.txt $theme" >>RESULTS:results.txt
 If EXISTS SYS:S/Distribution
   Echo "PASS distribution-file-installed" >>RESULTS:results.txt
 Else
   Echo "FAIL distribution-file-installed" >>RESULTS:results.txt
-EndIf
-
-; The user's own library and a changed setting.
-Echo "own library" >SYS:Libs/my-own.library
-Echo "changed by the user" >SYS:Prefs/Env-Archive/my-setting
-If EXISTS SYS:Libs/my-own.library
-  Echo "PASS user-library-written" >>RESULTS:results.txt
-Else
-  Echo "FAIL user-library-written" >>RESULTS:results.txt
 EndIf
 Echo "done" >RESULTS:done

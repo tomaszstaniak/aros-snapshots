@@ -1,9 +1,22 @@
 # The checks after/run must report.
 started-system-is-1.1
-application-verifies
-application-runs
+package-manager-is-1.1
+apkg-is-the-second-build
+pkgmanager-is-the-second-build
+apkg-says-it-is-the-second-build
+pkgmanager-says-it-is-the-second-build
 own-library-kept
 own-setting-kept
 own-file-in-application-drawer-kept
-new-apkg-reads-the-sources
-new-apkg-can-update-further
+sources-kept
+aros-packages-kept
+users-source-choice-kept
+system-update-source-kept
+system-policy-kept
+applications-policy-kept
+aros-packages-system-authority-not-trusted
+application-registry-kept
+new-apkg-updates-the-application
+application-is-1.2
+application-runs
+own-file-kept-through-the-second-update

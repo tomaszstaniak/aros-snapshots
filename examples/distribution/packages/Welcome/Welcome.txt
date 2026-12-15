@@ -1,0 +1,6 @@
+Welcome to Example AROS.
+
+Programs: open Utilities/PkgManager, or type "apkg source-search SYS:Packages
+<text>" in a Shell. Your programs live in SYS:Packages.
+
+Updates of the system come from the Example AROS system channel.

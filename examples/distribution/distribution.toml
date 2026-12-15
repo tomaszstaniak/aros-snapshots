@@ -1,0 +1,44 @@
+# An example distribution: copy this drawer into your own repository,
+# change the names and addresses, and build it with aros-snapshots'
+# scripts/make-distribution.py (docs/making-a-distribution.md).
+
+name = "Example AROS"
+version = "1.0"
+# The system it is made from: a release of github.com/tomaszstaniak/aros-snapshots.
+snapshot = "snapshot-20261213-ac8f8469"
+
+# Made once with scripts/make-channel-keys.sh; never in git (.gitignore).
+keys = "keys"
+# Your system channel (aros-base and apkg), written here. Publish it at
+# system_source; installed systems update from there.
+channel = "channel"
+system_source = "https://example.org/example-aros/system/pc-x86_64"
+
+# Your files over the snapshot's: a theme and a file of your own.
+overlay = "overlay"
+
+# apkg-fusion (branch integration-0.9.0) for the host apkg, and the AROS
+# builds of apkg and PkgManager it ships (tools/build-pkgmanager-mainline.sh).
+apkg = "apkg-fusion"
+apkg_aros = "bin/apkg"
+pkgmanager_aros = "bin/PkgManager"
+
+# Your own software repository: your packages, signed with your keys.
+# Publish `directory` at `endpoint` before you build the ISO.
+[repository]
+name = "Example AROS"
+endpoint = "https://example.org/example-aros/packages/x86_64-aros-v1-native"
+directory = "repository"
+packages = ["packages/Welcome"]
+
+# The shared catalogue. Applications only: its system packages are not
+# trusted (system_packages = false). pin fixes the state of the catalogue
+# the applications below come from: a commit of its channel branch.
+[aros_packages]
+enabled = true
+system_packages = false
+pin = "fb9c9c602a93512b7c18251b795a8a9378c47fe5"
+
+# Installed into SYS:Packages, each at exactly this version.
+[packages]
+install = ["limpet=0.16.2-r1", "eza=0.23.5-r4", "fastfetch=2.70.0-r7", "welcome=1.0-r1"]

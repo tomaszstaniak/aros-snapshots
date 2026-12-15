@@ -55,6 +55,8 @@ def main():
     ap.add_argument('--keys', required=True, type=Path)
     ap.add_argument('--channel', required=True, type=Path)
     ap.add_argument('--platform', help='the channel of this platform in identities.json')
+    ap.add_argument('--depends', action='append', default=[],
+                    help='a package this one needs, as "name >= version"; an update brings it along')
     a = ap.parse_args()
     exclude = set(a.exclude or ['Developer', 'efi'])
     apkg = a.apkg_source / 'build/apkg'
@@ -95,7 +97,8 @@ def main():
         (work / 'Sys.arospkg.toml').write_text(
             f'id = "{a.name}"\nversion = "{a.version}"\nrevision = {a.revision}\n'
             f'summary = "AROS system files"\ncategory = "System"\nlicense = "APL"\nkind = "system"\n'
-            f'arch = "{a.arch}"\nabi = "{a.abi}"\ndepends_checked = true\nconfig = {json.dumps(config)}\n')
+            f'arch = "{a.arch}"\nabi = "{a.abi}"\ndepends = {json.dumps(a.depends)}\n'
+            f'depends_checked = true\nconfig = {json.dumps(config)}\n')
         pkg = work / f'{a.name}-{a.version}-r{a.revision}.pkg'
         run(sys.executable, a.apkg_source / 'tools/apkg-build', drawer, '--output', pkg,
             '--sign', a.keys / 'author.key', '--authority', identity['authority'],

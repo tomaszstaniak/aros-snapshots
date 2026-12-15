@@ -1,0 +1,7 @@
+# The checks tests/distribution-installer/run must report.
+installer-finished-the-installation
+installer-finish-log-says-finished
+finished-before-the-first-start
+first-start-step-removed-by-installer
+system-verifies-after-installer
+records-put-back-into-the-seed

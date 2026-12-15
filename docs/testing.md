@@ -36,6 +36,8 @@ contrib and the ports are not on the ISO. They can be built on request, to see w
 - `Test the installation of a snapshot`: the InstallAROS test on a published snapshot, with the disk on IDE or SATA.
 - `Test the update between two snapshots`: the apkg update test between any two published snapshots.
 - `Test installing a snapshot and updating it to a newer one`: the whole way of a user's system. InstallAROS installs the older snapshot, the user's own files go on it, apkg updates it to the newer snapshot from the newer boot ISO (with a reset in the middle), and the updated disk has to start, check out as the newer snapshot and still hold the user's files.
+- `Test building a distribution from a snapshot`: builds `examples/distribution` twice with `scripts/make-distribution.py` and compares the two images, builds its next version, installs it with InstallAROS and checks that InstallAROS, or else the first start, finishes the installation of apkg (see the [distribution guide](making-a-distribution.md)).
+- `Acceptance test of apkg with a distribution`: a distribution 1.0 and 1.1 with two different builds of apkg and PkgManager, from installation through an application update, a system and package manager update with a reset in the middle, to another application update with the new apkg.
 - `Build one contrib target`: the system plus one contrib target, from any contrib repository and branch.
 
 The apkg keys are made for each run and thrown away. Nothing apkg publishes here is meant to be installed.

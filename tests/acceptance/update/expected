@@ -1,6 +1,12 @@
-# The checks update/run must report (update-was-interrupted only when the reset came in time).
+# The checks update/run must report. update-was-interrupted proves the reset
+# came while the transaction with aros-base and apkg was placing files.
+update-was-interrupted
 installed-system-is-1.0
+installed-package-manager-is-1.0
 system-update-completes-after-reset
-package-manager-updated
+package-manager-came-with-the-system
+package-manager-update-has-nothing-left
 installed-system-is-1.1
 package-manager-is-1.1
+apkg-on-disk-is-the-second-build
+pkgmanager-on-disk-is-the-second-build

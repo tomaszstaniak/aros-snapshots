@@ -1,0 +1,10 @@
+# Private keys, and everything a build writes or brings in.
+keys/
+channel/
+repository/
+repository-packages/
+apkg-fusion/
+bin/
+*.iso
+*.iso.contents.json
+*-work/

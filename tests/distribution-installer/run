@@ -1,0 +1,45 @@
+; Runs on a distribution installed by InstallAROS from an ISO that
+; scripts/make-distribution.py made, started from its disk. InstallAROS's
+; post-install script (SYS:Tools/InstallAROS-Post-Install of the ISO) must
+; have finished the installation of apkg on the new disk before its first
+; start. Then the records are put back into SYS:System/apkg, as after an
+; installation whose post-install step did not run, so that the next start
+; shows that the system finishes it by itself (tests/distribution).
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+
+If EXISTS SYS:System/apkg/finished
+  Echo "PASS installer-finished-the-installation" >>RESULTS:results.txt
+Else
+  Echo "FAIL installer-finished-the-installation" >>RESULTS:results.txt
+EndIf
+Copy SYS:System/apkg/finish.log RESULTS:finish-by-installer.log
+Echo "CONTAINS installer-finish-log-says-finished finish-by-installer.log Finished: apkg manages" >>RESULTS:results.txt
+Echo "LACKS finished-before-the-first-start finish-by-installer.log apkg on SYS:" >>RESULTS:results.txt
+If EXISTS SYS:Prefs/Env-Archive/SYS/Packages/apkg-setup
+  Echo "FAIL first-start-step-removed-by-installer" >>RESULTS:results.txt
+Else
+  Echo "PASS first-start-step-removed-by-installer" >>RESULTS:results.txt
+EndIf
+C:apkg >RESULTS:verify.txt *>RESULTS:verify-errors.txt verify SYS: aros-base
+Echo "VERIFY system-verifies-after-installer verify.txt" >>RESULTS:results.txt
+
+; Back into the seed, as InstallAROS left it without the post-install step.
+Rename SYS:Packages.apkg-sources SYS:System/apkg/seed/apps-sources QUIET
+Rename SYS:Packages/.apkg SYS:System/apkg/seed/apps QUIET
+Rename SYS:Packages SYS:System/apkg/seed/Packages QUIET
+Rename SYS:.apkg-sources SYS:System/apkg/seed/system-sources QUIET
+Rename SYS:.apkg SYS:System/apkg/seed/system QUIET
+Delete SYS:System/apkg/finished SYS:System/apkg/finish.log QUIET
+Echo "SYS:System/apkg" >SYS:Prefs/Env-Archive/SYS/Packages/apkg-setup
+If EXISTS SYS:.apkg
+  Echo "FAIL records-put-back-into-the-seed" >>RESULTS:results.txt
+Else
+  If EXISTS SYS:System/apkg/seed/system
+    Echo "PASS records-put-back-into-the-seed" >>RESULTS:results.txt
+  Else
+    Echo "FAIL records-put-back-into-the-seed" >>RESULTS:results.txt
+  EndIf
+EndIf
+Echo "done" >RESULTS:done

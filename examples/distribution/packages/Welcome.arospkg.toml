@@ -1,0 +1,11 @@
+id = "welcome"
+version = "1.0"
+revision = 1
+summary = "Welcome to Example AROS: where to find help and how to update"
+category = "Utilities"
+license = "MIT"
+kind = "data"
+subdir = "Welcome"
+arch = "x86_64"
+abi = "v1"
+depends_checked = true

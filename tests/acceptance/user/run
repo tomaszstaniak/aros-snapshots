@@ -1,18 +1,42 @@
 ; Acceptance, step 3: the installed distribution 1.0 started from its disk.
+; apkg's records are in place (moved from SYS:System/apkg after InstallAROS).
 ; The system and the application installed while the distribution was made
-; are registered; the user adds a library and a setting; the application
-; repository now offers a newer build (testinput:apps-ab), and the user
-; updates the application with apkg, keeping a file of their own in its
-; drawer.
+; are registered, and C:apkg and PkgManager are the first build. AROS
+; Packages and the system's update source are set up. The user turns AROS
+; Packages off, adds a library and a setting, and updates the application
+; from its repository, which now offers a newer build (testinput:apps-ab),
+; keeping a file of their own in its drawer.
 FailAt 21
 Echo "started" >RESULTS:started
 Stack 8388608
 Execute testinput:settings
 
+If EXISTS SYS:System/apkg/finished
+  Echo "PASS installation-finished" >>RESULTS:results.txt
+Else
+  Echo "FAIL installation-finished" >>RESULTS:results.txt
+EndIf
+Copy SYS:System/apkg/finish.log RESULTS:finish.log
 C:apkg >RESULTS:verify-base.txt *>RESULTS:verify-base-errors.txt verify SYS: aros-base
 Echo "VERIFY system-1.0-verifies verify-base.txt aros-base 1.0" >>RESULTS:results.txt
 C:apkg >RESULTS:apps.txt *>RESULTS:apps-errors.txt list SYS:Packages
 Echo "CONTAINS application-installed-with-the-distribution apps.txt hello 1.0" >>RESULTS:results.txt
+
+; The first build of the package manager.
+Copy C:apkg RESULTS:apkg-before.bin
+Echo "SHA256 apkg-is-the-first-build apkg-before.bin $apkga" >>RESULTS:results.txt
+Copy SYS:Utilities/PkgManager RESULTS:pkgmanager-before.bin
+Echo "SHA256 pkgmanager-is-the-first-build pkgmanager-before.bin $pma" >>RESULTS:results.txt
+Version C:apkg FULL >RESULTS:apkg-version-before.txt
+Echo "CONTAINS apkg-says-it-is-the-first-build apkg-version-before.txt $labela" >>RESULTS:results.txt
+
+; The sources a distribution comes with.
+C:apkg >RESULTS:sources-before.txt *>RESULTS:sources-before-errors.txt source-list SYS:Packages
+Echo "CONTAINS aros-packages-listed sources-before.txt raw.githubusercontent.com/tomaszstaniak/arospkg-index/channel/x86_64-aros-v1-native" >>RESULTS:results.txt
+C:apkg >RESULTS:system-source.txt *>RESULTS:system-source-errors.txt system-source SYS:
+Echo "CONTAINS system-update-source-set system-source.txt $distchannel" >>RESULTS:results.txt
+C:apkg >RESULTS:disable.txt *>RESULTS:disable-errors.txt source-disable SYS:Packages "AROS Packages"
+Echo "STATUS user-turns-aros-packages-off disable.txt ok" >>RESULTS:results.txt
 
 Echo "own library" >SYS:Libs/my-own.library
 Echo "changed by the user" >SYS:Prefs/Env-Archive/my-setting

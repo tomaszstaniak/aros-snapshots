@@ -1,35 +1,65 @@
 ; Acceptance, step 5: the updated disk started on its own. It is the
-; distribution 1.1, the application is the newer build and still runs, the
-; user's library, setting and file are there, and the new C:apkg works
-; with what the old one recorded and can take over further updates.
+; distribution 1.1, C:apkg and PkgManager are the second build, and that
+; apkg updates the application once more: its repository now offers 1.2
+; (testinput:apps-ab). What the user and the distribution set up before the
+; update is still there: configuration, software sources with the user's
+; choice, the system's update source, the trust policies, the registries
+; and the user's own files.
 FailAt 21
 Echo "started" >RESULTS:started
 Stack 8388608
 Execute testinput:settings
 C:apkg >RESULTS:verify.txt *>RESULTS:verify-errors.txt verify SYS: aros-base
 Echo "VERIFY started-system-is-1.1 verify.txt aros-base 1.1" >>RESULTS:results.txt
-C:apkg >RESULTS:verify-app.txt *>RESULTS:verify-app-errors.txt verify SYS:Packages hello
-Echo "VERIFY application-verifies verify-app.txt hello 1.1" >>RESULTS:results.txt
-Execute SYS:Packages/hello/Hello/Hello
-Copy RAM:hello-ran.txt RESULTS:hello-run.txt
-Echo "CONTAINS application-runs hello-run.txt Hello from version 1.1" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-apkg.txt *>RESULTS:verify-apkg-errors.txt verify SYS: apkg
+Echo "VERIFY package-manager-is-1.1 verify-apkg.txt apkg 1.1" >>RESULTS:results.txt
+Copy C:apkg RESULTS:apkg-running.bin
+Echo "SHA256 apkg-is-the-second-build apkg-running.bin $apkgb" >>RESULTS:results.txt
+Copy SYS:Utilities/PkgManager RESULTS:pkgmanager-running.bin
+Echo "SHA256 pkgmanager-is-the-second-build pkgmanager-running.bin $pmb" >>RESULTS:results.txt
+Version C:apkg FULL >RESULTS:apkg-version.txt
+Echo "CONTAINS apkg-says-it-is-the-second-build apkg-version.txt $labelb" >>RESULTS:results.txt
+Version SYS:Utilities/PkgManager FULL >RESULTS:pkgmanager-version.txt
+Echo "CONTAINS pkgmanager-says-it-is-the-second-build pkgmanager-version.txt $labelb" >>RESULTS:results.txt
+
+; What was there before the update.
 If EXISTS SYS:Libs/my-own.library
   Echo "PASS own-library-kept" >>RESULTS:results.txt
 Else
   Echo "FAIL own-library-kept" >>RESULTS:results.txt
 EndIf
-If EXISTS SYS:Prefs/Env-Archive/my-setting
-  Echo "PASS own-setting-kept" >>RESULTS:results.txt
-Else
-  Echo "FAIL own-setting-kept" >>RESULTS:results.txt
-EndIf
+Copy SYS:Prefs/Env-Archive/my-setting RESULTS:my-setting.txt
+Echo "CONTAINS own-setting-kept my-setting.txt changed by the user" >>RESULTS:results.txt
 If EXISTS SYS:Packages/hello/Hello/mine.txt
   Echo "PASS own-file-in-application-drawer-kept" >>RESULTS:results.txt
 Else
   Echo "FAIL own-file-in-application-drawer-kept" >>RESULTS:results.txt
 EndIf
 C:apkg >RESULTS:sources.txt *>RESULTS:sources-errors.txt source-list SYS:Packages
-Echo "STATUS new-apkg-reads-the-sources sources.txt ok" >>RESULTS:results.txt
-C:apkg >RESULTS:search.txt *>RESULTS:search-errors.txt source-search SYS:Packages hello
-Echo "STATUS new-apkg-can-update-further search.txt ok" >>RESULTS:results.txt
+Echo "CONTAINS sources-kept sources.txt Test Apps" >>RESULTS:results.txt
+Echo "CONTAINS aros-packages-kept sources.txt raw.githubusercontent.com/tomaszstaniak/arospkg-index/channel/x86_64-aros-v1-native" >>RESULTS:results.txt
+Echo "CONTAINS users-source-choice-kept sources.txt disabled" >>RESULTS:results.txt
+C:apkg >RESULTS:system-source.txt *>RESULTS:system-source-errors.txt system-source SYS:
+Echo "CONTAINS system-update-source-kept system-source.txt $distchannel" >>RESULTS:results.txt
+Copy SYS:.apkg/state RESULTS:system-state.txt
+Echo "CONTAINS system-policy-kept system-state.txt $distauthority" >>RESULTS:results.txt
+Copy SYS:Packages/.apkg/state RESULTS:apps-state.txt
+Echo "CONTAINS applications-policy-kept apps-state.txt $appsauthority" >>RESULTS:results.txt
+Echo "LACKS aros-packages-system-authority-not-trusted apps-state.txt 7321350c9d455e36f08f2ee464247a04" >>RESULTS:results.txt
+C:apkg >RESULTS:apps-before.txt *>RESULTS:apps-before-errors.txt list SYS:Packages
+Echo "CONTAINS application-registry-kept apps-before.txt hello 1.1" >>RESULTS:results.txt
+
+; The new apkg updates the application from its repository.
+C:apkg >RESULTS:app-update.txt *>RESULTS:app-update-errors.txt source-install SYS:Packages hello --yes
+Echo "STATUS new-apkg-updates-the-application app-update.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-app.txt *>RESULTS:verify-app-errors.txt verify SYS:Packages hello
+Echo "VERIFY application-is-1.2 verify-app.txt hello 1.2" >>RESULTS:results.txt
+Execute SYS:Packages/hello/Hello/Hello
+Copy RAM:hello-ran.txt RESULTS:hello-run.txt
+Echo "CONTAINS application-runs hello-run.txt Hello from version 1.2" >>RESULTS:results.txt
+If EXISTS SYS:Packages/hello/Hello/mine.txt
+  Echo "PASS own-file-kept-through-the-second-update" >>RESULTS:results.txt
+Else
+  Echo "FAIL own-file-kept-through-the-second-update" >>RESULTS:results.txt
+EndIf
 Echo "done" >RESULTS:done

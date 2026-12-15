@@ -1,6 +1,13 @@
 # The checks user/run must report.
+installation-finished
 system-1.0-verifies
 application-installed-with-the-distribution
+apkg-is-the-first-build
+pkgmanager-is-the-first-build
+apkg-says-it-is-the-first-build
+aros-packages-listed
+system-update-source-set
+user-turns-aros-packages-off
 repository-added
 newer-application-offered
 application-updated

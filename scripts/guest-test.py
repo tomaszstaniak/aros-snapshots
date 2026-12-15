@@ -88,6 +88,8 @@ def read_checks(files):
     TOTALS name file changed missing: apkg verify in file counted these.
     CONTAINS name file text / LACKS name file text: file holds the text, or
     does not.
+    SHA256 name file digest: the file's SHA-256 is the digest (a program
+    copied from the guest's disk, compared with the build that was shipped).
     The last two are decided here, because the Search command of AROS has
     reported "status=0 " as found in a file holding only "status=14
     outcome=0".
@@ -125,6 +127,14 @@ def read_checks(files):
                 text = []
             ok = f'changed {parts[3]}' in text and f'missing {parts[4]}' in text
             checks.append({'result': 'PASS' if ok else 'FAIL', 'name': parts[1]})
+        elif len(parts) == 4 and parts[0] == 'SHA256':
+            try:
+                with open(os.path.join(files, parts[2]), 'rb') as f:
+                    digest = hashlib.sha256(f.read()).hexdigest()
+            except OSError:
+                digest = None
+            checks.append({'result': 'PASS' if digest == parts[3].lower() else 'FAIL',
+                           'name': f'{parts[1]} (sha256 {digest[:16] if digest else "no file"})'})
         elif len(parts) >= 4 and parts[0] in ('CONTAINS', 'LACKS'):
             text = line.split(None, 3)[3].encode()
             try:

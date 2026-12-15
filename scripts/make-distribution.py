@@ -5,29 +5,44 @@ software repositories and the packages you chose installed into the tree,
 and the same boot setup as the snapshot's ISO.
 
     make-distribution.py distribution.toml OUTPUT.iso [--work DIR]
+                         [--repository-only] [--local-repository]
 
-The configuration (all paths relative to the configuration file):
+docs/making-a-distribution.md describes the configuration, and
+examples/distribution/ uses every part of it. In short (paths are relative
+to the configuration file):
 
     name = "Example AROS"          # ISO volume name
-    version = "2026.12.1"          # your version of the system package aros-base
+    version = "1.0"                # your version of aros-base and apkg
     snapshot = "snapshot-20261213-ac8f8469"   # a release of aros-snapshots
     # iso = "aros-pc-x86_64-20261213-ac8f8469.iso"   # or a local ISO instead
     keys = "keys"                  # your keys, from scripts/make-channel-keys.sh
     channel = "channel"            # your system channel, written here; publish it
+    system_source = "https://..."  # where you publish `channel`
     overlay = "overlay"            # optional: files copied over the system
     trust = ["more-policy.json"]   # optional: other publishers your systems trust
     apkg = "apkg-fusion"           # apkg source tree (built here with make)
     apkg_aros = "apkg"             # optional: the AROS apkg to ship as C:apkg
     pkgmanager_aros = "PkgManager" # optional: the AROS PkgManager, as Utilities/PkgManager
 
-    [[sources]]                    # software repositories, in priority order
-    name = "AROS Packages"
+    [repository]                   # optional: your own software repository
+    name = "Example AROS"
+    endpoint = "https://..."       # where you publish `directory`
+    directory = "repository"       # written here, signed with your keys
+    packages = ["packages/Welcome"]   # drawers, each with DRAWER.arospkg.toml beside it
+
+    [aros_packages]                # the shared catalogue; every key is optional
+    enabled = true                 # listed on every installed system
+    system_packages = false        # also trust its reviewed system packages
+    pin = "<commit>"               # build from this state of the catalogue
+
+    [[sources]]                    # more software repositories, in order
+    name = "Other"
     endpoint = "https://..."
     channel = "0123456789abcdef0123456789abcdef"
     enabled = true
 
     [packages]
-    install = ["limpet"]           # installed from the sources into the system
+    install = ["limpet=0.16.2-r1", "eza"]   # name, or name=version[-rREVISION]
 
 What it does, in order:
 
@@ -35,19 +50,30 @@ What it does, in order:
    release's SHA256SUMS) and unpacks its files.
 2. Copies the overlay over them: branding, settings, your own files.
 3. Packs the result as two system packages signed with your keys and puts
-   them into your channel: `aros-base`, every system file except apkg, and
-   `apkg`, the package manager on its own, so it can be updated without a
-   new system.
-4. Registers both in the tree (apkg takes over the files that are there),
-   under a trust policy of your keys plus the `trust` files.
-5. Adds the repositories and installs the packages, all through apkg, into
-   the applications root SYS:Packages of the tree, never the running system.
-6. Writes the ISO with the snapshot's boot records (BIOS and UEFI).
+   them into your channel: `apkg`, the package manager on its own, and
+   `aros-base`, every other system file. aros-base depends on the apkg of
+   its own version, so a system update brings the package manager along in
+   the same transaction.
+4. Registers both in the tree (apkg takes over the files that are there)
+   under a trust policy of your keys, your repository, AROS Packages and
+   the `trust` files, and names `system_source` as the system's update
+   source.
+5. Builds your repository, adds the software repositories (yours, then
+   `sources`, then AROS Packages) and installs the packages, all through
+   apkg, into the applications root SYS:Packages of the tree.
+6. Puts a copy of apkg's records into SYS:System/apkg, which InstallAROS
+   copies, and SYS:System/apkg/Finish, which moves them into place on an
+   installed system. InstallAROS runs it through its post-install script
+   (SYS:Tools/InstallAROS-Post-Install); if that fails, the first start of
+   the installed system runs it (through ENVARC:SYS/Packages).
+7. Writes the ISO with the snapshot's boot records (BIOS and UEFI), and
+   OUTPUT.iso.contents.json: what the image holds, to compare two builds
+   with scripts/compare-distributions.py.
 
 Needs Python 3.11 or later, xorriso, a C compiler and make for the host
-apkg, and curl when the ISO is downloaded.
+apkg, and network access for the snapshot and the repositories.
 """
-import argparse, hashlib, json, os, shutil, stat, subprocess, sys, tomllib, urllib.request
+import argparse, hashlib, json, os, re, secrets, shutil, stat, subprocess, sys, tomllib, urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -56,33 +82,227 @@ TARGET = 'x86_64-aros-v1-native'
 PLATFORM = 'pc-x86_64'
 # Files apkg itself consists of; they form the package `apkg`.
 APKG_FILES = ['C/apkg', 'Utilities/PkgManager', 'Utilities/PkgManager.info']
-# InstallAROS copies a fixed list of drawers (C, Libs, Prefs, ...): the
-# registry of apkg (.apkg) and the package drawers (Packages) stay behind.
-# This script, run from the boot ISO right after InstallAROS, takes them over.
-FINISH_SCRIPT = """; Finishes an installation made with InstallAROS from this boot ISO:
-; copies the registry of apkg and the installed packages to the new system
-; and checks it. Run it after InstallAROS, before restarting:
+# AROS Packages, the shared catalogue: github.com/tomaszstaniak/arospkg-index,
+# branch `channel`. Its policy is read from the same place as its channel
+# and checked against these ids.
+AROS_PACKAGES = {
+    'name': 'AROS Packages',
+    'base': 'https://raw.githubusercontent.com/tomaszstaniak/arospkg-index',
+    'branch': 'channel',
+    'channel': '091dcba5ce29888f9f28970319dac1df',
+    'apps_authority': 'fe83988c3db200517210a82e2ff40055',
+    'system_authority': '7321350c9d455e36f08f2ee464247a04',
+}
+# Packages a distribution does not install. arospkg is the apkg 0.8
+# client: its apkg and PkgManager keep their own registry in SYS:Packages/db,
+# which makes apkg 0.9 refuse every change to that root, and its self-update
+# offers to replace C:apkg with the 0.8 one.
+NOT_INSTALLABLE = {'arospkg': 'it is the apkg 0.8 client, and this system has apkg 0.9 '
+                              'as C:apkg and Utilities/PkgManager'}
+# Addresses that do not stay: never written into an image.
+TEMPORARY_HOSTS = ('on-forge.com',)
+
+# Where the installation is finished: InstallAROS's post-install script
+# (POST_INSTALL below), and failing that the first start of the installed
+# system. S:Startup-Sequence executes
+# S/Package-Startup in every drawer named by a variable in ENV:SYS/Packages.
+# InstallAROS copies Prefs/Env-Archive and System, so the variable and the
+# drawer reach the installed disk; it does not copy SYS:.apkg or
+# SYS:Packages. On the boot ISO SYS:.apkg exists and nothing happens.
+SETUP_VARIABLE = 'apkg-setup'
+SETUP_DRAWER = 'System/apkg'
+PACKAGE_STARTUP = """; {name} {version}: the first start of a system installed with
+; InstallAROS finishes the installation of the package manager apkg:
+; SYS:{drawer}/Finish moves its records into place. Started by
+; S:Startup-Sequence through ENVARC:SYS/Packages/{variable}, which Finish
+; removes when it is done.
+If EXISTS SYS:.apkg
+  Quit
+EndIf
+If NOT EXISTS SYS:{drawer}/seed/system
+  Quit
+EndIf
+Execute SYS:{drawer}/Finish SYS:
+Stack 40960
+If NOT EXISTS SYS:{drawer}/finished
+  Run >NIL: C:RequestChoice "Package manager" "The installation of the package manager apkg could not be finished.*NWhat happened is in SYS:{drawer}/finish.log.*N*NTo try again, open a Shell and type*N  Execute SYS:{drawer}/Finish SYS:*N*NIt is tried again at every start until it succeeds." "OK"
+EndIf
+"""
+# Moves the seed into place on TARGET (SYS: at the first start, or the
+# installed disk from the boot ISO) and checks it; when a step fails,
+# everything goes back into the seed, so it can run again.
+FINISH = """; {name} {version}: finishes the installation of the package manager apkg
+; on a system installed with InstallAROS, which copies only fixed drawers.
+; The seed in this drawer holds apkg's records as the boot ISO has them.
+; They are moved (renamed, not copied) into place:
+;
+;   seed/system          to  TARGET.apkg                  the system's registry
+;   seed/system-sources  to  TARGET.apkg-sources          its update source
+;   seed/Packages        to  TARGETPackages               the applications
+;   seed/apps            to  TARGETPackages/.apkg         their registry
+;   seed/apps-sources    to  TARGETPackages.apkg-sources  the software sources
+;
+; Then the system is verified. When a step fails, everything goes back into
+; the seed and the reason is in finish.log; the script can be run again:
+;
+;   Execute SYS:{drawer}/Finish SYS:
+.KEY target/A
+.BRA {{
+.KET }}
+FailAt 21
+Stack 8388608
+If EXISTS {{target}}.apkg
+  Echo "{{target}}: the records of apkg are in place already."
+  Quit 0
+EndIf
+If NOT EXISTS {{target}}{drawer}/seed/system
+  Echo "{{target}}{drawer} holds no seed: not a system installed from the boot ISO."
+  Quit 10
+EndIf
+Echo >{{target}}{drawer}/finish.log "Finishing the installation of apkg on {{target}} ({name} {version})"
+If EXISTS {{target}}{drawer}/finished
+  Delete >NIL: {{target}}{drawer}/finished QUIET
+EndIf
+If EXISTS {{target}}.apkg-sources
+  Echo >>{{target}}{drawer}/finish.log "{{target}}.apkg-sources exists already; it is not replaced."
+  Skip failed
+EndIf
+If EXISTS {{target}}Packages
+  Echo >>{{target}}{drawer}/finish.log "{{target}}Packages exists already; it is not replaced."
+  Skip failed
+EndIf
+If EXISTS {{target}}Packages.apkg-sources
+  Echo >>{{target}}{drawer}/finish.log "{{target}}Packages.apkg-sources exists already; it is not replaced."
+  Skip failed
+EndIf
+
+Rename {{target}}{drawer}/seed/system {{target}}.apkg QUIET
+If WARN
+  Echo >>{{target}}{drawer}/finish.log "Moving the system's registry to {{target}}.apkg failed."
+  Skip undo
+EndIf
+If EXISTS {{target}}{drawer}/seed/system-sources
+  Rename {{target}}{drawer}/seed/system-sources {{target}}.apkg-sources QUIET
+  If WARN
+    Echo >>{{target}}{drawer}/finish.log "Moving the update source to {{target}}.apkg-sources failed."
+    Skip undo
+  EndIf
+EndIf
+If EXISTS {{target}}{drawer}/seed/apps
+  Rename {{target}}{drawer}/seed/Packages {{target}}Packages QUIET
+  If WARN
+    Echo >>{{target}}{drawer}/finish.log "Moving the applications to {{target}}Packages failed."
+    Skip undo
+  EndIf
+  Rename {{target}}{drawer}/seed/apps {{target}}Packages/.apkg QUIET
+  If WARN
+    Echo >>{{target}}{drawer}/finish.log "Moving the applications' registry to {{target}}Packages/.apkg failed."
+    Skip undo
+  EndIf
+  If EXISTS {{target}}{drawer}/seed/apps-sources
+    Rename {{target}}{drawer}/seed/apps-sources {{target}}Packages.apkg-sources QUIET
+    If WARN
+      Echo >>{{target}}{drawer}/finish.log "Moving the software sources to {{target}}Packages.apkg-sources failed."
+      Skip undo
+    EndIf
+  EndIf
+EndIf
+
+{identity}
+
+C:apkg >>{{target}}{drawer}/finish.log verify {{target}} aros-base
+If WARN
+  Echo >>{{target}}{drawer}/finish.log "The system does not verify against aros-base (above)."
+  Skip undo
+EndIf
+{verify_apkg}
+If EXISTS {{target}}Packages/.apkg
+  C:apkg >>{{target}}{drawer}/finish.log list {{target}}Packages
+  If WARN
+    Echo >>{{target}}{drawer}/finish.log "The applications' registry cannot be read (above)."
+    Skip undo
+  EndIf
+EndIf
+
+If EXISTS {{target}}Prefs/Env-Archive/SYS/Packages/{variable}
+  Delete >NIL: {{target}}Prefs/Env-Archive/SYS/Packages/{variable} QUIET
+EndIf
+If "{{target}}" EQ "SYS:"
+  If EXISTS ENV:SYS/Packages/{variable}
+    Delete >NIL: ENV:SYS/Packages/{variable} QUIET
+  EndIf
+EndIf
+Echo >{{target}}{drawer}/finished "finished"
+Echo >>{{target}}{drawer}/finish.log "Finished: apkg manages {{target}} and {{target}}Packages."
+Echo "The installation of apkg on {{target}} is finished."
+Quit 0
+
+Lab undo
+If EXISTS {{target}}Packages.apkg-sources
+  Rename {{target}}Packages.apkg-sources {{target}}{drawer}/seed/apps-sources QUIET
+EndIf
+If EXISTS {{target}}Packages/.apkg
+  Rename {{target}}Packages/.apkg {{target}}{drawer}/seed/apps QUIET
+EndIf
+If EXISTS {{target}}Packages
+  Rename {{target}}Packages {{target}}{drawer}/seed/Packages QUIET
+EndIf
+If EXISTS {{target}}.apkg-sources
+  Rename {{target}}.apkg-sources {{target}}{drawer}/seed/system-sources QUIET
+EndIf
+If EXISTS {{target}}.apkg
+  Rename {{target}}.apkg {{target}}{drawer}/seed/system QUIET
+EndIf
+Lab failed
+Echo >>{{target}}{drawer}/finish.log "Not finished; the seed is kept. To try again: Execute SYS:{drawer}/Finish {{target}}"
+Echo "The installation of apkg on {{target}} could not be finished; see {{target}}{drawer}/finish.log."
+Quit 10
+"""
+# Gives the copied roots identities of their own, with an apkg that can.
+IDENTITY_STEP = """C:apkg >>{{target}}{drawer}/finish.log root-renew {{target}} --yes
+If WARN
+  Echo >>{{target}}{drawer}/finish.log "Giving the system root an identity of its own failed."
+  Skip undo
+EndIf
+If EXISTS {{target}}Packages/.apkg
+  C:apkg >>{{target}}{drawer}/finish.log root-renew {{target}}Packages --yes
+  If WARN
+    Echo >>{{target}}{drawer}/finish.log "Giving the applications root an identity of its own failed."
+    Skip undo
+  EndIf
+EndIf"""
+NO_IDENTITY_STEP = """; ROOT IDENTITY: the apkg this ISO was made with has no command that
+; gives a copied root an identity of its own (root-renew), so a system
+; installed from it keeps the root_id of the ISO's roots.
+Echo >>{{target}}{drawer}/finish.log "Root identity: the ISO's, kept (this apkg has no root-renew)." """
+VERIFY_APKG = """C:apkg >>{{target}}{drawer}/finish.log verify {{target}} apkg
+If WARN
+  Echo >>{{target}}{drawer}/finish.log "The package manager does not verify against its package (above)."
+  Skip undo
+EndIf"""
+# InstallAROS runs PROGDIR:InstallAROS-Post-Install (SYS:Tools) once it has
+# copied the system, with $INSTALLEDSYS naming the new system's volume. The
+# installation is finished there, before the first start; if that fails,
+# the first start tries again.
+POST_INSTALL = """
+; {name} {version}: finishes the installation of the package manager apkg on
+; the new system, before its first start (SYS:{drawer}/Finish).
+Execute SYS:{drawer}/Finish $INSTALLEDSYS
+Stack 40960
+"""
+POST_INSTALL_FILE = 'Tools/InstallAROS-Post-Install'
+# The same from the boot ISO by hand, for another installer; not needed
+# after InstallAROS.
+FINISH_INSTALL = """; Finishes an installation made with InstallAROS from this boot ISO before
+; its first start. Not needed: the installed system finishes it itself when
+; it starts. Run from the boot ISO:
 ;
 ;   Execute S:apkg-finish-install DH0:
 .KEY target/A
 .BRA {
 .KET }
-FailAt 21
-If NOT EXISTS {target}C/apkg
-  Echo "{target} holds no installed system."
-  Quit 20
-EndIf
-If NOT EXISTS {target}.apkg
-  MakeDir {target}.apkg
-EndIf
-Copy SYS:.apkg {target}.apkg ALL CLONE QUIET
-If EXISTS SYS:Packages
-  If NOT EXISTS {target}Packages
-    MakeDir {target}Packages
-  EndIf
-  Copy SYS:Packages {target}Packages ALL CLONE QUIET
-EndIf
-C:apkg verify {target} aros-base
+Execute SYS:System/apkg/Finish {target}
+Stack 40960
 """
 # Files of the ISO medium, not of a system.
 MEDIUM_FILES = ['boot.catalog', 'efi.img', '.backdrop', 'disk.info', 'mach_kernel',
@@ -103,6 +323,11 @@ def run(*cmd, quiet=False):
     if not quiet and done.stdout.strip():
         print(done.stdout.strip())
     return done.stdout
+
+
+def fetch(url):
+    with urllib.request.urlopen(url, timeout=60) as r:
+        return r.read()
 
 
 def fetch_iso(tag, cache):
@@ -142,8 +367,16 @@ def make_writable(top):
                 os.chmod(p, os.stat(p).st_mode | stat.S_IWUSR | (stat.S_IXUSR if n in dirs else 0))
 
 
+def remove(path):
+    if path.is_dir() and not path.is_symlink():
+        make_writable(path)
+        shutil.rmtree(path)
+    elif path.exists() or path.is_symlink():
+        path.unlink()
+
+
 def inventory(top):
-    """Every file under top by relative name, with its size and SHA-256."""
+    """Every file under top by relative name, with its SHA-256."""
     found = {}
     for root, _, files in os.walk(top):
         for n in files:
@@ -153,16 +386,175 @@ def inventory(top):
     return found
 
 
-def merge_policy(base, extra_files):
-    policy = json.loads(base.read_text())
-    for f in extra_files:
-        more = json.loads(Path(f).read_text())['body']
+def merge_policy(policies):
+    """One policy from several: their authorities and channels, each id once
+    (the first one wins), in id order as apkg requires."""
+    merged = json.loads(json.dumps(policies[0]))
+    for policy in policies[1:]:
         for kind in ('authorities', 'channels'):
-            have = {e['id'] for e in policy['body'][kind]}
-            policy['body'][kind] += [e for e in more.get(kind, []) if e['id'] not in have]
-    for kind in ('authorities', 'channels'):     # the engine takes them in id order
-        policy['body'][kind].sort(key=lambda e: e['id'])
-    return json.dumps(policy, sort_keys=True, separators=(',', ':'))
+            have = {e['id'] for e in merged['body'][kind]}
+            merged['body'][kind] += [e for e in policy['body'].get(kind, []) if e['id'] not in have]
+    for kind in ('authorities', 'channels'):
+        merged['body'][kind].sort(key=lambda e: e['id'])
+    return json.dumps(merged, sort_keys=True, separators=(',', ':'))
+
+
+def public_key(apkg, key):
+    return json.loads(run(apkg, 'key-public', key, quiet=True))['public_key']
+
+
+def check_address(what, address):
+    if any(host in address for host in TEMPORARY_HOSTS):
+        sys.exit(f'{what}: {address} is a temporary address, and temporary addresses are never '
+                 'written into an image meant for users')
+
+
+def aros_packages_plan(c):
+    """Where AROS Packages is read from while building, the address the
+    installed systems keep, and the policy that trusts it."""
+    cfg = c.get('aros_packages', {})
+    if not cfg.get('enabled', True):
+        return None
+    pin = cfg.get('pin')
+    if pin is not None and not re.fullmatch(r'[0-9a-f]{40}', pin):
+        sys.exit("aros_packages.pin is a full commit id (40 hex digits) of the catalogue's channel branch")
+    base, ref = AROS_PACKAGES['base'], pin or AROS_PACKAGES['branch']
+    system = bool(cfg.get('system_packages', False))
+    policy = json.loads(fetch(f"{base}/{ref}/{'policy.json' if system else 'policy-apps.json'}"))
+    authorities = {a['id'] for a in policy['body']['authorities']}
+    if AROS_PACKAGES['apps_authority'] not in authorities or AROS_PACKAGES['channel'] not in {
+            ch['id'] for ch in policy['body']['channels']}:
+        sys.exit('AROS Packages: its policy does not name the authority and channel this script knows')
+    if system != (AROS_PACKAGES['system_authority'] in authorities):
+        sys.exit('AROS Packages: its policy does not match system_packages')
+    build_endpoint = f'{base}/{ref}/{TARGET}'
+    current = fetch(f'{build_endpoint}/current').decode().strip()
+    if cfg.get('snapshot') and current != cfg['snapshot']:
+        sys.exit(f"AROS Packages at {ref}: snapshot {current}, not {cfg['snapshot']}")
+    return {'name': AROS_PACKAGES['name'], 'channel': AROS_PACKAGES['channel'],
+            'endpoint': f"{base}/{AROS_PACKAGES['branch']}/{TARGET}", 'build_endpoint': build_endpoint,
+            'policy': policy, 'pin': pin, 'snapshot': current, 'system': system}
+
+
+def build_repository(c, base, apkg, apkg_src, keys, ids):
+    """Signs your own packages into your repository. Its authority (no
+    system permission) and channel are made once, in the keys drawer."""
+    r = c['repository']
+    for k in ('name', 'endpoint', 'directory'):
+        if k not in r:
+            sys.exit(f'repository: "{k}" is missing')
+    check_address('repository', r['endpoint'])
+    key = keys / 'repository.key'
+    if 'repository' not in ids:
+        if not key.exists():
+            run(apkg, 'keygen', key, quiet=True)
+            os.chmod(key, 0o600)
+        ids['repository'] = {'authority': secrets.token_hex(16), 'channel': secrets.token_hex(16)}
+        (keys / 'identities.json').write_text(json.dumps(ids))
+    authority, channel_id = ids['repository']['authority'], ids['repository']['channel']
+    directory = (base / r['directory']).resolve()
+    built = directory.parent / f'{directory.name}-packages'
+    built.mkdir(parents=True, exist_ok=True)
+    for drawer in r.get('packages', []):
+        d = (base / drawer).resolve()
+        manifest = d.parent / f'{d.name}.arospkg.toml'
+        if not manifest.is_file():
+            sys.exit(f'{drawer}: {manifest.name} is missing beside it')
+        m = tomllib.loads(manifest.read_text())
+        say(f"signing {m['id']} {m['version']} into your repository")
+        pkg = built / f"{m['id']}-{m['version']}-r{m.get('revision', 1)}.pkg"
+        pkg.unlink(missing_ok=True)
+        run(sys.executable, apkg_src / 'tools/apkg-build', d, '--output', pkg, '--sign', key,
+            '--authority', authority, '--runtime', 'native', '--engine', apkg, quiet=True)
+        run(sys.executable, apkg_src / 'tools/apkg-channel', pkg, '--directory', directory,
+            '--id', channel_id, '--sign', keys / 'channel.key', '--engine', apkg, quiet=True)
+    policy = {'body': {'authorities': [{'id': authority, 'keys': [{'algorithm': 'ed25519',
+                                                                   'public_key': public_key(apkg, key)}]}],
+                       'channels': [{'id': channel_id, 'keys': [{'algorithm': 'ed25519',
+                                                                 'public_key': public_key(apkg, keys / 'channel.key')}]}]},
+              'format': 'apkg-json-1', 'requires': [], 'schema': '1', 'type': 'policy'}
+    return {'name': r['name'], 'endpoint': r['endpoint'], 'channel': channel_id, 'directory': directory,
+            'policy': policy}
+
+
+def state_of(apkg_root):
+    return json.loads((apkg_root / '.apkg/state').read_text())
+
+
+def installed(apkg_root):
+    """{name: (version, revision)} of every package a root lists."""
+    return {i['descriptor']['body']['name']: (i['descriptor']['body']['version'],
+                                              str(i['descriptor']['body']['revision']))
+            for i in state_of(apkg_root)['body']['installed']}
+
+
+def link_tree(src, dst):
+    """A copy of src at dst made of hard links: the ISO keeps their data once."""
+    for root, _, files in os.walk(src):
+        rel = Path(root).relative_to(src)
+        (dst / rel).mkdir(parents=True, exist_ok=True)
+        for n in files:
+            os.link(Path(root) / n, dst / rel / n)
+
+
+def has_root_renew(apkg_src):
+    """Whether this apkg has `root-renew ROOT ... --yes`, which gives a copied
+    root an identity of its own."""
+    main = (apkg_src / 'src/apkg/main.c').read_text(errors='replace')
+    return bool(re.search(r'root-renew ROOT[^"]*--yes', main))
+
+
+def make_seed(tree, c, apkg_src, has_apkg_package):
+    """SYS:System/apkg: apkg's records as the ISO has them, the scripts that
+    move them into place, and the variable that starts them."""
+    drawer = tree / SETUP_DRAWER
+    if drawer.exists():
+        sys.exit(f'{SETUP_DRAWER} is where apkg finishes an installation from; the overlay must not bring it')
+    seed = drawer / 'seed'
+    link_tree(tree / '.apkg', seed / 'system')
+    if (tree / '.apkg-sources').exists():
+        link_tree(tree / '.apkg-sources', seed / 'system-sources')
+    if (tree / 'Packages/.apkg').exists():
+        (seed / 'Packages').mkdir(parents=True)
+        for item in (tree / 'Packages').iterdir():
+            if item.name == '.apkg':
+                link_tree(item, seed / 'apps')
+            elif item.is_dir():
+                link_tree(item, seed / 'Packages' / item.name)
+            else:
+                os.link(item, seed / 'Packages' / item.name)
+        if (tree / 'Packages.apkg-sources').exists():
+            link_tree(tree / 'Packages.apkg-sources', seed / 'apps-sources')
+    fill = dict(name=c['name'], version=c['version'], drawer=SETUP_DRAWER, variable=SETUP_VARIABLE)
+    renew = has_root_renew(apkg_src)
+    identity = (IDENTITY_STEP if renew else NO_IDENTITY_STEP).format(**fill)
+    verify_apkg = VERIFY_APKG.format(**fill) if has_apkg_package else ''
+    (drawer / 'S').mkdir(parents=True)
+    (drawer / 'Finish').write_text(FINISH.format(identity=identity, verify_apkg=verify_apkg, **fill))
+    (drawer / 'S/Package-Startup').write_text(PACKAGE_STARTUP.format(**fill))
+    env = tree / 'Prefs/Env-Archive/SYS/Packages'
+    env.mkdir(parents=True, exist_ok=True)
+    (env / SETUP_VARIABLE).write_text(f'SYS:{SETUP_DRAWER}\n')
+    return 'renewed at the first start' if renew else "kept from the ISO (this apkg has no root-renew)"
+
+
+def contents(tree):
+    """What the image holds, to compare two builds: every file by its
+    SHA-256, except apkg's root states, given as JSON without their root_id,
+    and the fetch times of kept indexes. Both differ between builds by
+    design."""
+    files, states = {}, {}
+    for name, digest in inventory(tree).items():
+        p = Path(name)
+        if p.name == 'state' and p.parent.name in ('.apkg', 'system', 'apps'):
+            s = json.loads((tree / name).read_text())
+            s['body'].pop('root_id', None)
+            states[name] = s
+        elif p.suffix == '.at' and p.parent.name.endswith('-sources'):
+            continue
+        else:
+            files[name] = digest
+    return {'files': files, 'states': states}
 
 
 def main():
@@ -170,6 +562,10 @@ def main():
     ap.add_argument('config', type=Path)
     ap.add_argument('output', type=Path)
     ap.add_argument('--work', type=Path, help='working drawer (default: beside the output)')
+    ap.add_argument('--repository-only', action='store_true',
+                    help='only sign your packages into your repository, to publish it before the ISO')
+    ap.add_argument('--local-repository', action='store_true',
+                    help='list your repository by its local drawer instead of its address (test builds)')
     a = ap.parse_args()
     base = a.config.resolve().parent
     c = tomllib.loads(a.config.read_text())
@@ -186,13 +582,35 @@ def main():
     channel_id = ids.get('channels', {}).get(PLATFORM)
     if not channel_id:
         sys.exit(f'{keys}/identities.json has no channel for {PLATFORM}')
+    for s in c.get('sources', []):
+        check_address(f"source {s.get('name')}", s.get('endpoint', ''))
+    if 'system_source' in c:
+        check_address('system_source', c['system_source'])
+    wanted = []
+    for spec in c.get('packages', {}).get('install', []):
+        name, _, version = spec.partition('=')
+        if name in NOT_INSTALLABLE:
+            sys.exit(f'{name} is not installed into a distribution: {NOT_INSTALLABLE[name]}')
+        wanted.append((name, version))
+
+    say('building the host apkg')
+    run('make', '-s', '-C', apkg_src, 'build/apkg', quiet=True)
+    apkg = apkg_src / 'build/apkg'
+
+    repo = build_repository(c, base, apkg, apkg_src, keys, ids) if 'repository' in c else None
+    if a.repository_only:
+        if not repo:
+            sys.exit('there is no [repository] to build')
+        print(json.dumps({'repository': str(repo['directory']), 'channel_id': repo['channel'],
+                          'publish_at': repo['endpoint']}))
+        return
+    catalogue = aros_packages_plan(c)
 
     iso = path('iso') if 'iso' in c else fetch_iso(c['snapshot'], work / 'cache')
     say(f'unpacking {iso.name}')
     tree = work / 'tree'
-    if tree.exists():
-        make_writable(tree)
-        shutil.rmtree(tree)
+    for old in [tree] + list(work.glob('tree.apkg-*')):
+        remove(old)
     tree.mkdir(parents=True)
     run('xorriso', '-osirrox', 'on:auto_chmod_on', '-indev', iso, '-extract', '/', tree, quiet=True)
     make_writable(tree)
@@ -208,56 +626,99 @@ def main():
         say('copying the overlay')
         shutil.copytree(path('overlay'), tree, dirs_exist_ok=True)
 
-    (tree / 'S/apkg-finish-install').write_text(FINISH_SCRIPT)
+    (tree / 'S/apkg-finish-install').write_text(FINISH_INSTALL)
+    post = tree / POST_INSTALL_FILE      # after any the snapshot or overlay has
+    before = post.read_text(errors='replace') if post.exists() else ''
+    post.write_text(before + POST_INSTALL.format(name=c['name'], version=c['version'], drawer=SETUP_DRAWER))
 
-    say('building the host apkg')
-    run('make', '-s', '-C', apkg_src, 'build/apkg', quiet=True)
-    apkg = apkg_src / 'build/apkg'
-
-    say('packing aros-base and apkg into your channel')
+    say('packing apkg and aros-base into your channel')
     present = [f for f in APKG_FILES if (tree / f).is_file()]
     common = [sys.executable, HERE / 'make-system-channel.py', '--tree', tree, '--version', c['version'],
               '--apkg-source', apkg_src, '--keys', keys, '--channel', channel, '--platform', PLATFORM]
-    excluded = [x for f in MEDIUM_FILES + present for x in ('--exclude-file', f)]
-    excluded += [x for d in MEDIUM_DRAWERS for x in ('--exclude', d)]
-    base_pkg = json.loads(run(*common, *excluded, quiet=True))
     files = work / 'apkg-files.txt'
     files.write_text('\n'.join(present) + '\n')
+    # apkg first: aros-base depends on it, so the channel must offer it.
     tool_pkg = json.loads(run(*common, '--name', 'apkg', '--files', files, quiet=True)) if present else None
+    excluded = [x for f in MEDIUM_FILES + present for x in ('--exclude-file', f)]
+    excluded += [x for d in MEDIUM_DRAWERS for x in ('--exclude', d)]
+    # A version that is not plain dotted numbers cannot be a minimum; aros-base
+    # then names apkg without one, and the update installs apkg on its own.
+    minimum = f" >= {c['version']}" if re.fullmatch(r'[0-9]{1,9}(\.[0-9]{1,9}){0,7}', c['version']) else ''
+    depends = ['--depends', f'apkg{minimum}'] if tool_pkg else []
+    base_pkg = json.loads(run(*common, *excluded, *depends, quiet=True))
 
+    policies = [json.loads((keys / 'policy.json').read_text())]
+    policies += [repo['policy']] if repo else []
+    policies += [catalogue['policy']] if catalogue else []
+    policies += [json.loads((base / t).read_text()) for t in c.get('trust', [])]
     policy = work / 'policy.json'
-    policy.write_text(merge_policy(keys / 'policy.json', [base / t for t in c.get('trust', [])]))
+    policy.write_text(merge_policy(policies))
     say('registering the system in the tree')
     for pkg in [base_pkg] + ([tool_pkg] if tool_pkg else []):
         run(apkg, 'channel-update', tree, channel, channel_id, pkg['name'], '--policy', policy,
             '--target', TARGET, '--takeover', '--yes', quiet=True)
-        print(f"{pkg['name']} {pkg['version']}: {pkg['files']} files registered")
+    for name, (version, revision) in sorted(installed(tree).items()):
+        print(f'{name} {version}-r{revision}: registered')
+    if 'system_source' in c:
+        say(f"naming {c['system_source']} as the system's update source")
+        run(apkg, 'system-source', tree, c['system_source'], channel_id, '--package', 'aros-base', quiet=True)
+    # What apkg keeps beside a volume root such as SYS: is in SYS:.apkg-sources;
+    # on this machine it is beside the tree.
+    if (work / 'tree.apkg-sources').exists():
+        shutil.move(work / 'tree.apkg-sources', tree / '.apkg-sources')
 
-    # Applications live in their own root, SYS:Packages, which PkgManager
-    # and apkg use by default; the system root above holds only the system.
+    # Applications live in their own root, SYS:Packages, which PkgManager and
+    # apkg use by default; the system root above holds only the system.
+    sources = []
+    if repo:
+        sources.append({'name': repo['name'], 'channel': repo['channel'],
+                        'endpoint': str(repo['directory']) if a.local_repository else repo['endpoint']})
+    sources += [dict(s) for s in c.get('sources', [])]
+    if catalogue and not any(s['name'] == catalogue['name'] for s in sources):
+        sources.append({'name': catalogue['name'], 'channel': catalogue['channel'],
+                        'endpoint': catalogue['build_endpoint'], 'final': catalogue['endpoint']})
     apps = tree / 'Packages'
-    if c.get('sources') or c.get('packages', {}).get('install'):
+    if sources or wanted:
         apps.mkdir(exist_ok=True)
-        if not (apps / '.apkg').exists():
-            run(apkg, 'init', apps, TARGET, policy, '--yes', quiet=True)
-    for s in c.get('sources', []):
-        say(f"adding the repository {s['name']}")
+        run(apkg, 'init', apps, TARGET, policy, '--yes', quiet=True)
+    for s in sources:
+        say(f"adding the repository {s['name']} ({s['endpoint']})")
         run(apkg, 'source-add', apps, s['name'], s['endpoint'], s['channel'], '--yes', quiet=True)
-        if s.get('enabled', True) is False:
-            run(apkg, 'source-disable', apps, s['name'], quiet=True)
-    for name in c.get('packages', {}).get('install', []):
+    for name, version in wanted:
         say(f'installing {name}')
         run(apkg, 'source-install', apps, name, '--yes', quiet=True)
+        have = installed(apps).get(name)
+        if not have:
+            sys.exit(f'{name}: not installed after source-install')
+        if version:
+            want_version, want_revision = re.fullmatch(r'(.+?)(?:-r([0-9]+))?', version).groups()
+            if have[0] != want_version or (want_revision and have[1] != want_revision):
+                sys.exit(f'{name}: the sources offer {have[0]}-r{have[1]}, not {version}; '
+                         'aros_packages.pin chooses the state of the catalogue that has it')
+        print(f'{name} {have[0]}-r{have[1]}')
+    # A source read from a pinned state is listed with its permanent address.
+    for s in sources:
+        if s.get('final') and s['final'] != s['endpoint']:
+            say(f"listing {s['name']} with its address {s['final']}")
+            run(apkg, 'source-remove', apps, s['name'], '--yes', quiet=True)
+            run(apkg, 'source-add', apps, s['name'], s['final'], s['channel'], '--yes', quiet=True)
+    for s in c.get('sources', []):
+        if s.get('enabled', True) is False:
+            run(apkg, 'source-disable', apps, s['name'], quiet=True)
     if apps.exists():
-        run(apkg, 'list', apps)
-    # What apkg keeps beside a root while it works (history of this build,
-    # fetched indexes) belongs to the build machine, not to the system.
+        run(apkg, 'source-list', apps)
+    # The settings and kept indexes of the sources stay (SYS:Packages.apkg-
+    # sources): PkgManager shows the catalogues before the first refresh.
+    # The history of this build and the fetched archives stay here.
     for side in tree.glob('Packages.apkg-*'):
-        shutil.rmtree(side) if side.is_dir() else side.unlink()
+        if side.name != 'Packages.apkg-sources':
+            remove(side)
 
     say('checking the registered system')
     run(apkg, 'verify', tree, 'aros-base', quiet=True)
-    run(apkg, 'list', tree)
+
+    say(f'putting the first-start step into SYS:{SETUP_DRAWER}')
+    identity = make_seed(tree, c, apkg_src, bool(tool_pkg))
 
     say(f'writing {out.name}')
     # Only what changed goes into the new image; the boot images and the
@@ -266,6 +727,7 @@ def main():
     changed = sorted(n for n, h in now.items() if pristine.get(n) != h)
     gone = sorted(n for n in pristine if n not in now)
     print(f'{len(changed)} files new or changed, {len(gone)} removed against the snapshot')
+    Path(f'{out}.contents.json').write_text(json.dumps(contents(tree), sort_keys=True, indent=0))
     # The boot setup of the snapshot's ISO (GRUB for BIOS and UEFI), written
     # anew around the tree: the snapshot's MBR area is taken from its image.
     (tree / 'boot.catalog').unlink(missing_ok=True)
@@ -278,8 +740,18 @@ def main():
         '-b', 'boot/grub/i386-pc/eltorito.img', '-no-emul-boot', '-boot-load-size', '4',
         '-boot-info-table', '--grub2-boot-info',
         '-eltorito-alt-boot', '-e', 'efi.img', '-no-emul-boot', tree, quiet=True)
-    print(json.dumps({'iso': out.name, 'bytes': out.stat().st_size, 'sha256': sha256(out),
-                      'aros-base': base_pkg['version'], 'channel': str(channel), 'channel_id': channel_id}))
+    result = {'iso': out.name, 'bytes': out.stat().st_size, 'sha256': sha256(out),
+              'aros-base': base_pkg['version'], 'channel': str(channel), 'channel_id': channel_id,
+              'root_id': state_of(tree)['body']['root_id'], 'root_identity': identity}
+    if (apps / '.apkg').exists():
+        result['apps_root_id'] = state_of(apps)['body']['root_id']
+        result['packages'] = {n: f'{v}-r{r}' for n, (v, r) in sorted(installed(apps).items())}
+    if catalogue:
+        result['aros_packages'] = {'pin': catalogue['pin'], 'snapshot': catalogue['snapshot'],
+                                   'system_packages': catalogue['system']}
+    if repo:
+        result['repository'] = {'directory': str(repo['directory']), 'channel_id': repo['channel']}
+    print(json.dumps(result))
 
 
 if __name__ == '__main__':

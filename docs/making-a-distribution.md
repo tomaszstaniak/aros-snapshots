@@ -1,131 +1,296 @@
 # Making a distribution ISO from a snapshot
 
 `scripts/make-distribution.py` turns a snapshot into your own boot ISO. Your
-system is registered with apkg under your keys, your software repositories
-are set up, and the applications you chose are installed. Users who install
-it get a system that apkg and PkgManager can update later.
+system is registered with apkg under your keys, your software repository and
+AROS Packages are set up, and the applications you chose are installed.
+Users who install it get a system that apkg and PkgManager can update later.
 
 This page is for distribution maintainers. It covers AROS x86_64 ABIv1 on PC.
 
 ## What you need
 
-- Linux or macOS with Python 3.11 or later, xorriso, a C compiler, make and curl.
+- Linux with Python 3.11 or later, xorriso, a C compiler, make, curl and git.
+  apkg's packing tools refuse files that carry extended attributes, which
+  macOS adds to new files, so build on Linux.
 - A checkout of apkg-fusion, branch `integration-0.9.0`. The script builds
   the host `apkg` from it.
-- The AROS builds of `apkg` and `PkgManager` you want to ship, if you ship
-  newer ones than the snapshot has.
-- This repository.
+- The AROS builds of `apkg` and `PkgManager` you ship, made with
+  `tools/build-pkgmanager-mainline.sh` of the same checkout.
+- This repository, for the scripts.
+
+## Start from the example
+
+`examples/distribution/` is a complete distribution. Copy the drawer into
+your own repository and change it there:
+
+| Path | What it is |
+|---|---|
+| `distribution.toml` | The definition: name, version, snapshot, keys, sources, packages. |
+| `overlay/` | Files copied over the system. The example sets a theme (`Prefs/Env-Archive/SYS/theme.var`) and adds `S/Distribution`. |
+| `packages/Welcome/` and `packages/Welcome.arospkg.toml` | A package of your own, signed into your own repository. |
+| `.gitignore` | Keeps your private keys and everything a build writes out of git. |
+
+The build brings in or writes, beside the definition: `apkg-fusion/` (your
+checkout, or change `apkg` to point at it), `bin/apkg` and `bin/PkgManager`,
+`keys/`, `channel/`, `repository/`, `repository-packages/`, the ISO and a
+working drawer.
 
 ## 1. Make your keys once
 
 ```sh
-scripts/make-channel-keys.sh path/to/apkg-fusion keys pc-x86_64 > keys.b64
+scripts/make-channel-keys.sh path/to/apkg-fusion my-aros/keys pc-x86_64 > keys.b64
 ```
 
-The `keys` drawer holds your private signing keys. Keep a copy offline. If
-you lose them, your users have to trust a new key by hand. `keys.b64` is the
-same drawer as one line of text, for a CI secret. Delete it once you have
-stored it.
+The `keys` drawer holds your private signing keys. The first build adds the
+key of your repository to it (`repository.key`, and its ids in
+`identities.json`). Keep a copy of the whole drawer offline after that
+build. If you lose it, your users have to trust a new key by hand.
+`keys.b64` is the drawer as one line of text, for a CI secret; delete it
+once you have stored it.
 
 ## 2. Describe your distribution
 
-Make a drawer with a file `distribution.toml`:
+The example's `distribution.toml`:
 
 ```toml
-name = "My AROS"
+name = "Example AROS"
 version = "1.0"
 snapshot = "snapshot-20261213-ac8f8469"
 keys = "keys"
 channel = "channel"
+system_source = "https://example.org/example-aros/system/pc-x86_64"
 overlay = "overlay"
-apkg = "path/to/apkg-fusion"
+apkg = "apkg-fusion"
 apkg_aros = "bin/apkg"
 pkgmanager_aros = "bin/PkgManager"
-trust = ["aros-packages-policy.json"]
 
-[[sources]]
-name = "AROS Packages"
-endpoint = "https://example.org/aros-packages"
-channel = "0123456789abcdef0123456789abcdef"
+[repository]
+name = "Example AROS"
+endpoint = "https://example.org/example-aros/packages/x86_64-aros-v1-native"
+directory = "repository"
+packages = ["packages/Welcome"]
+
+[aros_packages]
+enabled = true
+system_packages = false
+pin = "fb9c9c602a93512b7c18251b795a8a9378c47fe5"
 
 [packages]
-install = ["limpet"]
+install = ["limpet=0.16.2-r1", "eza=0.23.5-r4", "fastfetch=2.70.0-r7", "welcome=1.0-r1"]
 ```
 
-- `snapshot` is a release tag from this repository. The script downloads
-  its ISO and checks it against the release checksums. With `iso = "file.iso"`
-  you can use an ISO you already have.
-- `overlay` is a drawer whose files are copied over the system: your
-  branding, settings, `S:User-Startup`, your own files. Leave it out if you
-  have none.
-- `trust` lists the policies of other publishers your users' systems
-  accept, for example the one of the repository you add below.
-- `sources` are the software repositories PkgManager shows. They are added
-  in this order.
-- `packages.install` lists the applications installed into the ISO's
-  `SYS:Packages`.
+Paths are relative to the file.
 
-## 3. Build the ISO
+- `name` and `version` name your system. `version` is also the version of
+  your system packages, so raise it for every update. Use dotted numbers
+  (`1.0`, `1.1`, `2026.12`): then aros-base asks for the apkg of the same
+  version, and a system update brings the package manager along.
+- `snapshot` is a release tag from this repository. The script downloads
+  its ISO and checks it against the release checksums. With
+  `iso = "file.iso"` you can use an ISO you already have.
+- `keys` and `channel`: your keys, and the drawer your system channel is
+  written to. The channel holds your system packages, `aros-base` and
+  `apkg`.
+- `system_source` is the address where you publish `channel`. Installed
+  systems keep it as their update source (`apkg system-source SYS:` shows
+  it). Leave it out and your systems have none.
+- `overlay` is copied over the system: branding, settings, your own files.
+- `apkg`, `apkg_aros`, `pkgmanager_aros`: the apkg-fusion checkout and the
+  AROS programs shipped as `C:apkg` and `Utilities/PkgManager`.
+- `trust` (optional) lists the policies of other publishers your systems
+  accept, for a repository you add under `[[sources]]`.
+
+### Where software comes from
+
+Each installed system has three kinds of sources, and you choose each one:
+
+| Source | What it gives | Set by |
+|---|---|---|
+| Your repository | Your own packages and configuration packages | `[repository]` |
+| AROS Packages | The shared application catalogue (Limpet, eza, fastfetch and the rest) | `[aros_packages]`, on by default |
+| Your system channel | `aros-base` and `apkg`, the system updates | `channel` and `system_source` |
+
+More repositories can follow under `[[sources]]` with `name`, `endpoint`,
+`channel` and, optionally, `enabled = false`. In PkgManager the sources
+appear in this order: your repository, then `[[sources]]`, then AROS
+Packages. When two of them offer the same version, the earlier one wins.
+
+AROS Packages is listed on every system at its permanent address,
+`https://raw.githubusercontent.com/tomaszstaniak/arospkg-index/channel/x86_64-aros-v1-native`,
+and trusted through its own policy (`policy-apps.json` or `policy.json` on
+the same branch). Turn it off with `enabled = false`.
+
+`system_packages` decides whether your systems also trust the AROS Packages
+system authority, which signs reviewed system packages (for example Eleven)
+that place files into the system itself. The default is `false`: AROS
+Packages then supplies applications only, and only your keys can change the
+system. Set it to `true` if you want your users to be able to install those
+reviewed system packages. Application sources never supply a system package
+either way; such a package is installed with `apkg channel-update`, and only
+when the policy allows it.
+
+The script refuses temporary addresses. The nightly snapshot channel on
+`apkg-snapshots.on-forge.com` is one of them: it is for testing snapshots and
+is never written into an image meant for users.
+
+`arospkg`, the apkg 0.8 client from AROS Packages, cannot be installed into a
+distribution. Its own registry in `SYS:Packages/db` stops apkg 0.9 from
+changing that drawer, and its self-update would offer to replace `C:apkg`.
+
+## 3. Your own repository
+
+`[repository]` signs your packages into `directory`, a channel of its own,
+with an authority that has no right to change the system. Each entry of
+`packages` is a drawer with a manifest beside it, as `packages/Welcome` and
+`packages/Welcome.arospkg.toml`.
+
+Installed systems read your repository at `endpoint`, and the build reads
+it there too, so publish it first:
+
+```sh
+python3 scripts/make-distribution.py my-aros/distribution.toml my-aros-1.0.iso --repository-only
+```
+
+Then upload `repository` to `endpoint` (any web server over HTTPS). Never
+change a file there once it is published; upload new files first and
+`current` last.
+
+## 4. Build the ISO
 
 ```sh
 python3 scripts/make-distribution.py my-aros/distribution.toml my-aros-1.0.iso
 ```
 
-The script takes the snapshot's system and puts your overlay on top. It then
-packs the result as two signed system packages in `channel`:
+The script takes the snapshot's system and puts your overlay on top. It
+packs the result as the system packages `apkg` and `aros-base` into
+`channel`, registers both in the system and names `system_source`. It then
+adds the sources and installs `packages.install` into `SYS:Packages`, all
+with apkg. The ISO boots like the snapshot's, on BIOS and UEFI. The last
+line shows its size and SHA-256, the root ids and the installed versions.
 
-- `aros-base`: the system;
-- `apkg`: the package manager on its own, so it can be updated without a
-  new system.
+With `--local-repository` the image lists your repository by its local
+drawer instead of `endpoint`. That is for test builds only: such an ISO
+cannot reach your repository on another machine.
 
-Next it registers both in the system and installs the applications. The ISO
-it writes boots like the snapshot's, on BIOS and UEFI. The last line shows
-the ISO's size and SHA-256.
+## 5. Building it again
 
-## 4. Installing from your ISO
+Two builds from the same definition, keys and drawers hold the same system.
+For that, everything the build reads is fixed:
 
-InstallAROS copies a fixed list of drawers and leaves apkg's records behind.
-After InstallAROS, and before restarting, run from the ISO:
+- the snapshot, by its tag and the checksums of its release;
+- AROS Packages, by `pin`: a commit of its `channel` branch, which fixes the
+  catalogue and its policy. Find the newest with
+  `git ls-remote https://github.com/tomaszstaniak/arospkg-index channel`.
+  Without `pin` the build reads the catalogue as it is at that moment;
+- each package by its version: `name=version-rREVISION`. apkg installs the
+  newest version its sources offer, so the version comes from the pinned
+  state of the catalogue. The script stops when the installed version is
+  not the one you wrote;
+- your own packages, by their manifests.
 
-```text
-Execute S:apkg-finish-install DH0:
+Beside the ISO the script writes `my-aros-1.0.iso.contents.json`: every
+file of the image with its SHA-256 and apkg's records. Compare two builds:
+
+```sh
+python3 scripts/compare-distributions.py first.iso.contents.json second.iso.contents.json
 ```
 
-This copies apkg's records and `SYS:Packages` to the new system and checks
-it. Tell your users about this step, or run it from your own installer.
+What differs between two builds by design: each apkg root gets a new
+`root_id`, the kept catalogue indexes record when they were fetched, and the
+ISO records file times. A rebuild on another day also publishes into your
+channel under another day. The comparison leaves these out.
 
-## 5. Publishing updates
+The pin only holds while the commit exists, which it does on GitHub unless
+the catalogue's history is rewritten. The authors' archives are read from
+the addresses in the catalogue, and checked against their SHA-256.
 
-Your `channel` drawer is where your users' systems get updates from.
-Publish it on your web server over HTTPS. Never change a file there once it
-is published. Upload new files first and `current` last.
+## 6. Installing from your ISO
 
-For a new version, run the script again with the same `keys` and `channel`,
-a newer `snapshot` and a higher `version`. Then publish the drawer again.
-Your users can update in two ways:
+Users install with InstallAROS as usual and run nothing else. InstallAROS
+copies a fixed list of drawers, and `SYS:.apkg` and `SYS:Packages` are not
+among them. Your ISO therefore carries a copy of apkg's records in
+`SYS:System/apkg`, which InstallAROS copies, and `SYS:System/apkg/Finish`,
+which:
 
-- boot the new ISO with their installed disk attached and run
-  `C:apkg channel-update DH0: <your channel> <channel id> aros-base --policy <your policy> --yes`,
-  then the same for `apkg`;
-- update applications from within the system with PkgManager or
-  `C:apkg source-install SYS:Packages <name> --yes`.
+1. moves (renames) the records and the applications into place:
+   `.apkg`, `.apkg-sources`, `Packages` with its registry, and
+   `Packages.apkg-sources` on the new system;
+2. checks the system with `apkg verify` for `aros-base` and `apkg`, and
+   reads the applications' registry;
+3. removes the first-start step below and writes
+   `SYS:System/apkg/finished`.
 
-The channel id is in `keys/identities.json` under `pc-x86_64`. The policy is
-the `policy.json` the script writes into its working drawer.
+InstallAROS runs it as soon as it has copied the system: after its last
+copy it executes `SYS:Tools/InstallAROS-Post-Install` of the boot medium,
+with the new system's volume in `$INSTALLEDSYS`, and the script adds this
+step to that file. If it fails there, or the system was copied some other
+way, the first start of the installed system runs it instead:
+`S:Startup-Sequence` starts `SYS:System/apkg/S/Package-Startup` through
+the variable `ENVARC:SYS/Packages/apkg-setup`.
+
+What happened is in `SYS:System/apkg/finish.log`. If a step fails,
+everything goes back into the copy, a requester tells the user at the first
+start, and it is tried again at the next start. It can also be run by
+hand:
+
+```text
+Execute SYS:System/apkg/Finish SYS:
+```
+
+## 7. The next version
+
+For version 1.1, in your definition:
+
+1. raise `version` to `1.1`;
+2. choose a newer `snapshot`, a newer `pin` and the package versions it
+   offers, if you want them;
+3. change the overlay and your packages as you like, raising the version of
+   each changed package in its manifest;
+4. build with the same `keys`, `channel` and `repository`
+   (`--repository-only` first when your packages changed, then publish
+   `repository`);
+5. publish `channel` at `system_source`, new files first and `current` last.
+
+The channel then offers 1.0 and 1.1. aros-base 1.1 depends on apkg 1.1, so
+one transaction updates the system and the package manager. A running
+system cannot replace its own files yet, so users update from the boot ISO
+of 1.1 with their installed disk attached (here as `DH0:`):
+
+```text
+C:apkg channel-update DH0: <your channel> <channel id> aros-base --policy <your policy> --yes
+```
+
+`<your channel>` is `system_source` or the channel drawer on a medium, the
+channel id is in `keys/identities.json` under `pc-x86_64`, and the policy is
+the `policy.json` in the script's working drawer. If the machine stops in
+the middle, the same command finishes the update. Applications are updated
+from the running system with PkgManager or
+`C:apkg source-install SYS:Packages <name> --yes`.
 
 ## What is tested
 
-The `Test building a distribution from a snapshot` workflow builds an
-example distribution and installs it with InstallAROS. It then runs
-`S:apkg-finish-install`, starts the disk and checks that the system verifies
-and keeps the distribution's files. The acceptance workflow goes through
-the whole cycle with an application and an update from 1.0 to 1.1.
+The `Test building a distribution from a snapshot` workflow builds
+`examples/distribution` twice and compares the two images, builds its
+version 1.1, and installs 1.0 with InstallAROS. It checks that InstallAROS
+finished the installation of apkg, puts the records back, and checks that
+the next start finishes it by itself; then the system verified, the
+applications, sources, trust policy and update source, apkg and PkgManager.
+
+The `Acceptance test of apkg with a distribution` workflow goes through the
+whole cycle with two different builds of apkg and PkgManager: install 1.0,
+update an application, update the system and the package manager to 1.1
+with a reset in the middle, check the SHA-256 of both programs on the disk,
+and update the application once more with the new apkg. Settings, sources,
+the update source, trust policies, registries and the user's files have to
+survive.
 
 ## Limits of this release
 
-- Updating the running system is not possible. Updates are made from the
-  boot ISO of the newer version.
-- Each installation from one ISO has the same apkg root identity.
-- The shared repository AROS Packages, made from the existing catalogue, is
-  not published yet. apkg installs its applications from the authors' own
-  ZIP and LHA archives, so nothing has to be uploaded again.
+- A running system cannot be updated. System updates are made from the boot
+  ISO of the newer version.
+- Every installation from one ISO keeps the apkg root identity (`root_id`)
+  of the ISO. apkg-fusion at `259379e` has no command to give a copied root
+  a new one; `SYS:System/apkg/Finish` notes this in its log, and uses
+  `apkg root-renew` once the apkg it is built with has it.
+- apkg installs the newest version a source offers. Exact versions come from
+  pinning AROS Packages to a commit; the script checks them.

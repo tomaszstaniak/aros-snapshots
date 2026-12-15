@@ -1,24 +1,32 @@
 name: Test building a distribution from a snapshot
 
-# Builds an example distribution's boot ISO from a published snapshot with
-# scripts/make-distribution.py (throwaway keys, one file of its own), installs
-# it with InstallAROS on an empty disk, starts the disk and checks that the
-# system is still registered with apkg, verifies, and keeps the
-# distribution's files (tests/distribution). InstallAROS leaves apkg's
-# registry behind; S:apkg-finish-install from the ISO takes it over first
-# (tests/distribution-finish).
+# Builds the example distribution of examples/distribution the way its
+# maintainer would, with keys made for this run: apkg and PkgManager from
+# apkg-fusion, its own package signed into its own repository, applications
+# from AROS Packages at the pinned state of the catalogue, a theme and a
+# file of its own. It is built twice from the same inputs and the two
+# images are compared (scripts/compare-distributions.py); then version 1.1
+# is built into the same channel, as the next update.
+#
+# The 1.0 ISO is installed with InstallAROS on an empty disk, twice (the
+# second time over the first). InstallAROS's post-install script finishes
+# the installation of apkg on the new disk (tests/distribution-installer
+# checks it), then the records are put back as if it had not run, and the
+# next start of the disk finishes it by itself. tests/distribution checks
+# that and what the distribution brings: registered and verified system,
+# the applications, the software sources, the trust policy, the update
+# source, apkg and PkgManager.
 
 on:
   workflow_dispatch:
     inputs:
-      snapshot:
-        description: Tag of the snapshot
-        required: true
       apkg_ref:
-        description: Commit of pomaros/apkg-fusion for the host apkg
-        default: 20406a665e67b478ea33f36e6d83dffe78ca4ccf
+        description: Commit or branch of pomaros/apkg-fusion
+        default: 259379effe08fb63040c79275f66ba1953d2257f
 
 env:
+  AROS_REPO: https://github.com/aros-development-team/AROS
+  TARGET: pc-x86_64
   ROOT: /home/runner/aros
   APKG_REPO: https://github.com/pomaros/apkg-fusion
   GH_TOKEN: ${{ github.token }}
@@ -26,57 +34,133 @@ env:
 jobs:
   distribution:
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
+
+      - name: Fetch the example's snapshot
+        id: src
+        run: |
+          tag=$(python3 -c "import tomllib;print(tomllib.load(open('examples/distribution/distribution.toml','rb'))['snapshot'])")
+          mkdir -p "$ROOT/snapshot"
+          gh release download "$tag" --pattern '*.iso' --dir "$ROOT/snapshot"
+          short=$(echo "$tag" | cut -d- -f3)
+          sha=$(gh api "repos/aros-development-team/AROS/commits/$short" -q .sha)
+          git init -q "$ROOT/src" && cd "$ROOT/src"
+          git fetch -q --depth 1 "$AROS_REPO" "$sha" && git checkout -q FETCH_HEAD
+          key=$(git ls-tree -r HEAD tools/crosstools configure | sha256sum | cut -c1-16)
+          echo "key=toolchain-$TARGET-$key" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the toolchain
+        uses: actions/cache/restore@v4
+        with:
+          path: /home/runner/aros/toolchain
+          key: ${{ steps.src.outputs.key }}
+          fail-on-cache-miss: true
 
       - name: Install tools
         run: |
           sudo apt-get update -y
           sudo apt-get install -y qemu-system-x86 mtools xorriso netpbm
 
-      - name: Build the example distribution
+      - name: Set up the example as its maintainer would
+        shell: bash
         run: |
-          git init -q "$ROOT/apkg" && cd "$ROOT/apkg"
+          d="$ROOT/example"
+          cp -R examples/distribution "$d"
+          git init -q "$d/apkg-fusion" && cd "$d/apkg-fusion"
           git fetch -q --depth 1 "$APKG_REPO" "${{ inputs.apkg_ref }}" && git checkout -q FETCH_HEAD
-          d="$ROOT/example" && mkdir -p "$d/overlay/S"
-          printf 'Example AROS 1.0\n' > "$d/overlay/S/Distribution"
+          echo "apkg-fusion $(git rev-parse --short HEAD)" >> "$GITHUB_STEP_SUMMARY"
+          make -s build/apkg
+          xorriso -osirrox on:auto_chmod_on -indev "$ROOT"/snapshot/*.iso -extract /Developer "$ROOT/sdk" >/dev/null 2>&1
+          chmod -R u+w "$ROOT/sdk"
+          AROS_V1_TC="$ROOT/toolchain" AROS_V1_SDK="$ROOT/sdk" OUT="$d/bin" sh tools/build-pkgmanager-mainline.sh >/dev/null
           cd "$GITHUB_WORKSPACE"
-          scripts/make-channel-keys.sh "$ROOT/apkg" "$d/keys" pc-x86_64 >/dev/null
-          cat > "$d/distribution.toml" <<TOML
-          name = "Example AROS"
-          version = "1.0"
-          snapshot = "${{ inputs.snapshot }}"
-          keys = "keys"
-          channel = "channel"
-          overlay = "overlay"
-          apkg = "$ROOT/apkg"
-          TOML
-          python3 scripts/make-distribution.py "$d/distribution.toml" "$d/example.iso" | tee "$ROOT/make.log" | tail -n 30
+          scripts/make-channel-keys.sh "$d/apkg-fusion" "$d/keys" pc-x86_64 >/dev/null
+          # The repository is published before the ISO is made; here it is
+          # read from its drawer (--local-repository).
+          python3 scripts/make-distribution.py "$d/distribution.toml" "$d/example-1.0.iso" --repository-only
+          # What a second build starts from: the same drawer, before it.
+          cp -R "$d" "$ROOT/example-pristine"
+
+      - name: Build it twice and compare
+        shell: bash
+        run: |
+          d="$ROOT/example"
+          python3 scripts/make-distribution.py "$d/distribution.toml" "$d/example-1.0.iso" --local-repository \
+            | tee "$ROOT/make-1.0.log" | tail -n 25
           test "${PIPESTATUS[0]}" -eq 0
-          echo "### Example distribution" >> "$GITHUB_STEP_SUMMARY"
-          echo '```' >> "$GITHUB_STEP_SUMMARY"; tail -n 1 "$ROOT/make.log" >> "$GITHUB_STEP_SUMMARY"; echo '```' >> "$GITHUB_STEP_SUMMARY"
+          mkdir -p "$ROOT/first"
+          mv "$d/example-1.0.iso" "$d/example-1.0.iso.contents.json" "$ROOT/first/"
+          mv "$d" "$ROOT/example-first" && cp -R "$ROOT/example-pristine" "$d"
+          mkdir -p "$d/example-1.0-work" && cp -R "$ROOT/example-first/example-1.0-work/cache" "$d/example-1.0-work/"
+          python3 scripts/make-distribution.py "$d/distribution.toml" "$d/example-1.0.iso" --local-repository \
+            > "$ROOT/make-1.0-again.log"
+          {
+            echo "### Two builds of the example distribution 1.0"
+            echo '```'
+            python3 scripts/compare-distributions.py "$ROOT/first/example-1.0.iso.contents.json" "$d/example-1.0.iso.contents.json"
+            echo '```'
+            echo "first:  \`$(tail -n 1 "$ROOT/make-1.0.log")\`"
+            echo
+            echo "second: \`$(tail -n 1 "$ROOT/make-1.0-again.log")\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          python3 scripts/compare-distributions.py "$ROOT/first/example-1.0.iso.contents.json" "$d/example-1.0.iso.contents.json" > /dev/null
+
+      - name: Make the next update, 1.1
+        shell: bash
+        run: |
+          d="$ROOT/example"
+          sed -i 's/^version = "1.0"/version = "1.1"/' "$d/distribution.toml"
+          printf 'Example AROS 1.1\n' > "$d/overlay/S/Distribution"
+          mkdir -p "$d/example-1.1-work" && cp -R "$d/example-1.0-work/cache" "$d/example-1.1-work/"
+          python3 scripts/make-distribution.py "$d/distribution.toml" "$d/example-1.1.iso" --local-repository > "$ROOT/make-1.1.log"
+          tail -n 1 "$ROOT/make-1.1.log" | python3 -c "import json,sys; r=json.load(sys.stdin); assert r['aros-base'] == '1.1', r"
+          echo "1.1: \`$(tail -n 1 "$ROOT/make-1.1.log")\`" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Install it with InstallAROS and start the disk
+        shell: bash
         run: |
           accel=tcg
           if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; accel=kvm; fi
+          iso="$ROOT/first/example-1.0.iso"
           mkdir -p "$ROOT/input"
           cp tests/distribution/run tests/distribution/expected "$ROOT/input/"
-          echo "SetEnv distversion 1.0" > "$ROOT/input/settings"
+          python3 - "$ROOT/example-first" "$ROOT/make-1.0.log" > "$ROOT/input/settings" <<'PY'
+          import json, sys
+          d, log = sys.argv[1:]
+          ids = json.load(open(f'{d}/keys/identities.json'))
+          r = json.loads(open(log).read().splitlines()[-1])
+          print('SetEnv distversion 1.0')
+          print(f"SetEnv distchannel {ids['channels']['pc-x86_64']}")
+          print(f"SetEnv repochannel {ids['repository']['channel']}")
+          for name in ('limpet', 'eza', 'fastfetch'):
+              print(f"SetEnv {name} {r['packages'][name].rsplit('-r', 1)[0]}")
+          print(f"SetEnv theme {open(f'{d}/overlay/Prefs/Env-Archive/SYS/theme.var').read().strip()}")
+          PY
+          cat "$ROOT/input/settings"
           rc=0
-          python3 scripts/install-test.py --iso "$ROOT/example/example.iso" --out "$ROOT/results/install" \
+          python3 scripts/install-test.py --iso "$iso" --out "$ROOT/results/install" \
             --accel "$accel" --keep-disk "$ROOT/disk.img" --summary "$GITHUB_STEP_SUMMARY" || rc=$?
           if [ $rc -eq 0 ]; then
-            python3 scripts/guest-test.py --iso "$ROOT/example/example.iso" --tests tests/distribution-finish \
-              --attach "$ROOT/disk.img" --out "$ROOT/results/finish" --accel "$accel" \
-              --title "apkg-finish-install from the boot ISO after InstallAROS" --summary "$GITHUB_STEP_SUMMARY" || rc=$?
+            python3 scripts/install-test.py --run-on-disk "$ROOT/disk.img" --tests-input tests/distribution-installer \
+              --name installer --title "InstallAROS finished the installation of apkg; the records go back for the next start" \
+              --out "$ROOT/results/installer" --accel "$accel" --summary "$GITHUB_STEP_SUMMARY" || rc=$?
           fi
           if [ $rc -eq 0 ]; then
             python3 scripts/install-test.py --run-on-disk "$ROOT/disk.img" --tests-input "$ROOT/input" \
-              --name distribution --title "The installed distribution started from its disk" \
-              --out "$ROOT/results/disk" --accel "$accel" --summary "$GITHUB_STEP_SUMMARY" || rc=$?
+              --name distribution --title "The installed distribution after its first start finished the installation" \
+              --out "$ROOT/results/disk" --accel "$accel" --run-timeout 600 --summary "$GITHUB_STEP_SUMMARY" || rc=$?
           fi
+          # Whether the installed roots have identities of their own.
+          python3 - "$ROOT/make-1.0.log" "$ROOT/results/disk/distribution" >> "$GITHUB_STEP_SUMMARY" <<'PY' || true
+          import json, sys
+          r = json.loads(open(sys.argv[1]).read().splitlines()[-1])
+          disk = json.load(open(f'{sys.argv[2]}/system-state.txt'))['body']['root_id']
+          print(f"\nroot_id of SYS: on the ISO {r['root_id']}, on the installed disk {disk}: "
+                f"{'the same' if disk == r['root_id'] else 'renewed'} ({r['root_identity']})")
+          PY
           find "$ROOT/results" -name '*.ppm' | while read -r f; do pnmtopng "$f" > "${f%.ppm}.png" && rm "$f"; done
           exit $rc
 
@@ -84,8 +168,9 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: distribution-${{ inputs.snapshot }}
+          name: distribution-example
           retention-days: 7
           path: |
             /home/runner/aros/results
-            /home/runner/aros/make.log
+            /home/runner/aros/make-*.log
+            /home/runner/aros/first/example-1.0.iso.contents.json
