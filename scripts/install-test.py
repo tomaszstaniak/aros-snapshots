@@ -153,8 +153,19 @@ def run_guest(a, name, tests, hd, checks):
                    capture_output=True)
     checks.append({'result': 'PASS' if started else 'FAIL', 'name': f'{name}: desktop reached from the hard disk'})
     checks.append({'result': 'PASS' if finished else 'FAIL', 'name': f'{name}: test script finished'})
-    for c in gt.read_checks(out):
+    found = gt.read_checks(out)
+    for c in found:
         checks.append({'result': c['result'], 'name': f"{name}: {c['name']}"})
+    # Every check the drawer's expected file names must have reported.
+    try:
+        with open(os.path.join(tests, 'expected')) as f:
+            want = [l.strip() for l in f if l.strip() and not l.startswith('#')]
+    except FileNotFoundError:
+        want = []
+    reported = {c['name'].split()[0] for c in found}
+    for w in want:
+        if w not in reported:
+            checks.append({'result': 'FAIL', 'name': f'{name}: {w} (did not report)'})
     for path in (results, cd):
         os.remove(path)
     return started and finished

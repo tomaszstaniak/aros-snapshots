@@ -50,6 +50,7 @@ def main():
     ap.add_argument('--arch', default='x86_64')
     ap.add_argument('--abi', default='v1')
     ap.add_argument('--exclude', action='append', default=None, help='top drawer to leave out')
+    ap.add_argument('--exclude-file', action='append', default=[], help='file to leave out, relative to the tree')
     ap.add_argument('--apkg-source', required=True, type=Path, help='apkg source tree with build/apkg')
     ap.add_argument('--keys', required=True, type=Path)
     ap.add_argument('--channel', required=True, type=Path)
@@ -81,7 +82,8 @@ def main():
         names = [l.strip() for l in a.files.read_text().splitlines() if l.strip()]
     else:
         names = [str(p.relative_to(a.tree)) for p in a.tree.rglob('*') if p.is_file()]
-    names = sorted(n for n in names if n.split('/')[0] not in exclude and n not in INSTALLER_FILES)
+    names = sorted(n for n in names if n.split('/')[0] not in exclude and n not in INSTALLER_FILES
+                   and n not in a.exclude_file)
     config = [n for n in names if n.startswith('Prefs/Env-Archive/') or n in CONFIGURATION_FILES]
 
     with tempfile.TemporaryDirectory(dir=a.channel.parent if a.channel.parent.exists() else None) as work:

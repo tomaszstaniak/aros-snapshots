@@ -1,0 +1,7 @@
+# The checks tests/distribution/run must report.
+registry-survived-installation
+aros-base-is-registered
+installed-system-verifies
+apkg-package-verifies
+distribution-file-installed
+user-library-written

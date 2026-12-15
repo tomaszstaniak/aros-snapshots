@@ -1,0 +1,32 @@
+; Runs on a distribution installed by InstallAROS from an ISO that
+; scripts/make-distribution.py made: the system must still be registered
+; with apkg after the installation, verify, and keep the distribution's own
+; files. Then the user's own library and a changed setting go on it, which
+; a later update must keep.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute testinput:settings
+
+C:apkg >RESULTS:list.txt *>RESULTS:list-errors.txt list SYS:
+Echo "STATUS registry-survived-installation list.txt ok" >>RESULTS:results.txt
+Echo "CONTAINS aros-base-is-registered list.txt aros-base" >>RESULTS:results.txt
+C:apkg >RESULTS:verify.txt *>RESULTS:verify-errors.txt verify SYS: aros-base
+Echo "VERIFY installed-system-verifies verify.txt aros-base $distversion" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-apkg.txt *>RESULTS:verify-apkg-errors.txt verify SYS: apkg
+Echo "VERIFY apkg-package-verifies verify-apkg.txt apkg $distversion" >>RESULTS:results.txt
+If EXISTS SYS:S/Distribution
+  Echo "PASS distribution-file-installed" >>RESULTS:results.txt
+Else
+  Echo "FAIL distribution-file-installed" >>RESULTS:results.txt
+EndIf
+
+; The user's own library and a changed setting.
+Echo "own library" >SYS:Libs/my-own.library
+Echo "changed by the user" >SYS:Prefs/Env-Archive/my-setting
+If EXISTS SYS:Libs/my-own.library
+  Echo "PASS user-library-written" >>RESULTS:results.txt
+Else
+  Echo "FAIL user-library-written" >>RESULTS:results.txt
+EndIf
+Echo "done" >RESULTS:done

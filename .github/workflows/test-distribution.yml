@@ -1,0 +1,84 @@
+name: Test building a distribution from a snapshot
+
+# Builds an example distribution's boot ISO from a published snapshot with
+# scripts/make-distribution.py (throwaway keys, one file of its own), installs
+# it with InstallAROS on an empty disk, starts the disk and checks that the
+# system is still registered with apkg, verifies, and keeps the
+# distribution's files (tests/distribution).
+
+on:
+  workflow_dispatch:
+    inputs:
+      snapshot:
+        description: Tag of the snapshot
+        required: true
+      apkg_ref:
+        description: Commit of pomaros/apkg-fusion for the host apkg
+        default: 20406a665e67b478ea33f36e6d83dffe78ca4ccf
+
+env:
+  ROOT: /home/runner/aros
+  APKG_REPO: https://github.com/pomaros/apkg-fusion
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  distribution:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install tools
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y qemu-system-x86 mtools xorriso netpbm
+
+      - name: Build the example distribution
+        run: |
+          git init -q "$ROOT/apkg" && cd "$ROOT/apkg"
+          git fetch -q --depth 1 "$APKG_REPO" "${{ inputs.apkg_ref }}" && git checkout -q FETCH_HEAD
+          d="$ROOT/example" && mkdir -p "$d/overlay/S"
+          printf 'Example AROS 1.0\n' > "$d/overlay/S/Distribution"
+          cd "$GITHUB_WORKSPACE"
+          scripts/make-channel-keys.sh "$ROOT/apkg" "$d/keys" pc-x86_64 >/dev/null
+          cat > "$d/distribution.toml" <<TOML
+          name = "Example AROS"
+          version = "1.0"
+          snapshot = "${{ inputs.snapshot }}"
+          keys = "keys"
+          channel = "channel"
+          overlay = "overlay"
+          apkg = "$ROOT/apkg"
+          TOML
+          python3 scripts/make-distribution.py "$d/distribution.toml" "$d/example.iso" | tee "$ROOT/make.log" | tail -n 30
+          test "${PIPESTATUS[0]}" -eq 0
+          echo "### Example distribution" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"; tail -n 1 "$ROOT/make.log" >> "$GITHUB_STEP_SUMMARY"; echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Install it with InstallAROS and start the disk
+        run: |
+          accel=tcg
+          if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; accel=kvm; fi
+          mkdir -p "$ROOT/input"
+          cp tests/distribution/run tests/distribution/expected "$ROOT/input/"
+          echo "SetEnv distversion 1.0" > "$ROOT/input/settings"
+          rc=0
+          python3 scripts/install-test.py --iso "$ROOT/example/example.iso" --out "$ROOT/results/install" \
+            --accel "$accel" --keep-disk "$ROOT/disk.img" --summary "$GITHUB_STEP_SUMMARY" || rc=$?
+          if [ $rc -eq 0 ]; then
+            python3 scripts/install-test.py --run-on-disk "$ROOT/disk.img" --tests-input "$ROOT/input" \
+              --name distribution --title "The installed distribution started from its disk" \
+              --out "$ROOT/results/disk" --accel "$accel" --summary "$GITHUB_STEP_SUMMARY" || rc=$?
+          fi
+          find "$ROOT/results" -name '*.ppm' | while read -r f; do pnmtopng "$f" > "${f%.ppm}.png" && rm "$f"; done
+          exit $rc
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: distribution-${{ inputs.snapshot }}
+          retention-days: 7
+          path: |
+            /home/runner/aros/results
+            /home/runner/aros/make.log
