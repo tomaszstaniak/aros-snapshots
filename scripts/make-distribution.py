@@ -111,16 +111,23 @@ TEMPORARY_HOSTS = ('on-forge.com',)
 # SYS:Packages. On the boot ISO SYS:.apkg exists and nothing happens.
 SETUP_VARIABLE = 'apkg-setup'
 SETUP_DRAWER = 'System/apkg'
-PACKAGE_STARTUP = """; {name} {version}: the first start of a system installed with
-; InstallAROS finishes the installation of the package manager apkg:
-; SYS:{drawer}/Finish moves its records into place. Started by
-; S:Startup-Sequence through ENVARC:SYS/Packages/{variable}, which Finish
-; removes when it is done.
-If EXISTS SYS:.apkg
+PACKAGE_STARTUP = """; {name} {version}: when the installation of the package manager apkg
+; was not finished after InstallAROS, the first start of the installed
+; system finishes it: SYS:{drawer}/Finish moves apkg's records into place.
+; Started by S:Startup-Sequence through ENVARC:SYS/Packages/{variable},
+; which Finish removes when it is done. On the boot ISO the records are in
+; place beside the seed, and nothing happens.
+If EXISTS SYS:{drawer}/finished
   Quit
 EndIf
-If NOT EXISTS SYS:{drawer}/seed/system
-  Quit
+If EXISTS SYS:.apkg
+  If EXISTS SYS:{drawer}/seed/system
+    Quit
+  EndIf
+Else
+  If NOT EXISTS SYS:{drawer}/seed/system
+    Quit
+  EndIf
 EndIf
 Execute SYS:{drawer}/Finish SYS:
 Stack 40960
@@ -128,9 +135,10 @@ If NOT EXISTS SYS:{drawer}/finished
   Run >NIL: C:RequestChoice "Package manager" "The installation of the package manager apkg could not be finished.*NWhat happened is in SYS:{drawer}/finish.log.*N*NTo try again, open a Shell and type*N  Execute SYS:{drawer}/Finish SYS:*N*NIt is tried again at every start until it succeeds." "OK"
 EndIf
 """
-# Moves the seed into place on TARGET (SYS: at the first start, or the
-# installed disk from the boot ISO) and checks it; when a step fails,
-# everything goes back into the seed, so it can run again.
+# Moves the seed into place on TARGET (the new system's volume after
+# InstallAROS, or SYS: at its first start) and checks it. A step cut off
+# by a reset is taken up again; when a step fails, everything goes back
+# into the seed, so the script can run again.
 FINISH = """; {name} {version}: finishes the installation of the package manager apkg
 ; on a system installed with InstallAROS, which copies only fixed drawers.
 ; The seed in this drawer holds apkg's records as the boot ISO has them.
@@ -142,7 +150,8 @@ FINISH = """; {name} {version}: finishes the installation of the package manager
 ;   seed/apps            to  TARGETPackages/.apkg         their registry
 ;   seed/apps-sources    to  TARGETPackages.apkg-sources  the software sources
 ;
-; Then the system is verified. When a step fails, everything goes back into
+; Then the system is verified. A run cut off in the middle goes on with
+; what is still in the seed. When a step fails, everything goes back into
 ; the seed and the reason is in finish.log; the script can be run again:
 ;
 ;   Execute SYS:{drawer}/Finish SYS:
@@ -151,35 +160,47 @@ FINISH = """; {name} {version}: finishes the installation of the package manager
 .KET }}
 FailAt 21
 Stack 8388608
-If EXISTS {{target}}.apkg
-  Echo "{{target}}: the records of apkg are in place already."
+If EXISTS {{target}}{drawer}/finished
+  Echo "{{target}}: the installation of apkg is finished already."
   Quit 0
 EndIf
-If NOT EXISTS {{target}}{drawer}/seed/system
-  Echo "{{target}}{drawer} holds no seed: not a system installed from the boot ISO."
-  Quit 10
+If EXISTS {{target}}.apkg
+  If EXISTS {{target}}{drawer}/seed/system
+    Echo "{{target}} has apkg's records and a seed of them: a boot medium, or not installed from it."
+    Quit 10
+  EndIf
+Else
+  If NOT EXISTS {{target}}{drawer}/seed/system
+    Echo "{{target}}{drawer} holds no seed: not a system installed from the boot ISO."
+    Quit 10
+  EndIf
 EndIf
-Echo >{{target}}{drawer}/finish.log "Finishing the installation of apkg on {{target}} ({name} {version})"
-If EXISTS {{target}}{drawer}/finished
-  Delete >NIL: {{target}}{drawer}/finished QUIET
+Echo >>{{target}}{drawer}/finish.log "Finishing the installation of apkg on {{target}} ({name} {version})"
+If EXISTS {{target}}{drawer}/seed/system-sources
+  If EXISTS {{target}}.apkg-sources
+    Echo >>{{target}}{drawer}/finish.log "{{target}}.apkg-sources exists already; it is not replaced."
+    Skip failed
+  EndIf
 EndIf
-If EXISTS {{target}}.apkg-sources
-  Echo >>{{target}}{drawer}/finish.log "{{target}}.apkg-sources exists already; it is not replaced."
-  Skip failed
+If EXISTS {{target}}{drawer}/seed/Packages
+  If EXISTS {{target}}Packages
+    Echo >>{{target}}{drawer}/finish.log "{{target}}Packages exists already; it is not replaced."
+    Skip failed
+  EndIf
 EndIf
-If EXISTS {{target}}Packages
-  Echo >>{{target}}{drawer}/finish.log "{{target}}Packages exists already; it is not replaced."
-  Skip failed
-EndIf
-If EXISTS {{target}}Packages.apkg-sources
-  Echo >>{{target}}{drawer}/finish.log "{{target}}Packages.apkg-sources exists already; it is not replaced."
-  Skip failed
+If EXISTS {{target}}{drawer}/seed/apps-sources
+  If EXISTS {{target}}Packages.apkg-sources
+    Echo >>{{target}}{drawer}/finish.log "{{target}}Packages.apkg-sources exists already; it is not replaced."
+    Skip failed
+  EndIf
 EndIf
 
-Rename {{target}}{drawer}/seed/system {{target}}.apkg QUIET
-If WARN
-  Echo >>{{target}}{drawer}/finish.log "Moving the system's registry to {{target}}.apkg failed."
-  Skip undo
+If EXISTS {{target}}{drawer}/seed/system
+  Rename {{target}}{drawer}/seed/system {{target}}.apkg QUIET
+  If WARN
+    Echo >>{{target}}{drawer}/finish.log "Moving the system's registry to {{target}}.apkg failed."
+    Skip undo
+  EndIf
 EndIf
 If EXISTS {{target}}{drawer}/seed/system-sources
   Rename {{target}}{drawer}/seed/system-sources {{target}}.apkg-sources QUIET
@@ -188,23 +209,25 @@ If EXISTS {{target}}{drawer}/seed/system-sources
     Skip undo
   EndIf
 EndIf
-If EXISTS {{target}}{drawer}/seed/apps
+If EXISTS {{target}}{drawer}/seed/Packages
   Rename {{target}}{drawer}/seed/Packages {{target}}Packages QUIET
   If WARN
     Echo >>{{target}}{drawer}/finish.log "Moving the applications to {{target}}Packages failed."
     Skip undo
   EndIf
+EndIf
+If EXISTS {{target}}{drawer}/seed/apps
   Rename {{target}}{drawer}/seed/apps {{target}}Packages/.apkg QUIET
   If WARN
     Echo >>{{target}}{drawer}/finish.log "Moving the applications' registry to {{target}}Packages/.apkg failed."
     Skip undo
   EndIf
-  If EXISTS {{target}}{drawer}/seed/apps-sources
-    Rename {{target}}{drawer}/seed/apps-sources {{target}}Packages.apkg-sources QUIET
-    If WARN
-      Echo >>{{target}}{drawer}/finish.log "Moving the software sources to {{target}}Packages.apkg-sources failed."
-      Skip undo
-    EndIf
+EndIf
+If EXISTS {{target}}{drawer}/seed/apps-sources
+  Rename {{target}}{drawer}/seed/apps-sources {{target}}Packages.apkg-sources QUIET
+  If WARN
+    Echo >>{{target}}{drawer}/finish.log "Moving the software sources to {{target}}Packages.apkg-sources failed."
+    Skip undo
   EndIf
 EndIf
 
