@@ -117,22 +117,22 @@ PACKAGE_STARTUP = """; {name} {version}: when the installation of the package ma
 ; Started by S:Startup-Sequence through ENVARC:SYS/Packages/{variable},
 ; which Finish removes when it is done. On the boot ISO the records are in
 ; place beside the seed, and nothing happens.
-If EXISTS SYS:{drawer}/finished
-  Quit
-EndIf
-If EXISTS SYS:.apkg
-  If EXISTS SYS:{drawer}/seed/system
-    Quit
-  EndIf
-Else
-  If NOT EXISTS SYS:{drawer}/seed/system
-    Quit
-  EndIf
-EndIf
-Execute SYS:{drawer}/Finish SYS:
-Stack 40960
+; No Quit here: S:Startup-Sequence runs this script inline, and Quit would
+; end the whole startup (no Workbench). Finish runs as its own process.
 If NOT EXISTS SYS:{drawer}/finished
-  Run >NIL: C:RequestChoice "Package manager" "The installation of the package manager apkg could not be finished.*NWhat happened is in SYS:{drawer}/finish.log.*N*NTo try again, open a Shell and type*N  Execute SYS:{drawer}/Finish SYS:*N*NIt is tried again at every start until it succeeds." "OK"
+  If NOT EXISTS SYS:.apkg
+    If EXISTS SYS:{drawer}/seed/system
+      Run >NIL: Execute SYS:{drawer}/Finish-At-Start
+    EndIf
+  EndIf
+EndIf
+"""
+FINISH_AT_START = """; {name} {version}: started at the first start of the installed system by
+; S/Package-Startup, as a process of its own.
+Stack 40960
+Execute SYS:{drawer}/Finish SYS:
+If NOT EXISTS SYS:{drawer}/finished
+  C:RequestChoice "Package manager" "The installation of the package manager apkg could not be finished.*NWhat happened is in SYS:{drawer}/finish.log.*N*NTo try again, open a Shell and type*N  Execute SYS:{drawer}/Finish SYS:*N*NIt is tried again at every start until it succeeds." "OK"
 EndIf
 """
 # Moves the seed into place on TARGET (the new system's volume after
@@ -555,6 +555,7 @@ def make_seed(tree, c, apkg_src, has_apkg_package):
     (drawer / 'S').mkdir(parents=True)
     (drawer / 'Finish').write_text(FINISH.format(identity=identity, verify_apkg=verify_apkg, **fill))
     (drawer / 'S/Package-Startup').write_text(PACKAGE_STARTUP.format(**fill))
+    (drawer / 'Finish-At-Start').write_text(FINISH_AT_START.format(**fill))
     env = tree / 'Prefs/Env-Archive/SYS/Packages'
     env.mkdir(parents=True, exist_ok=True)
     (env / SETUP_VARIABLE).write_text(f'SYS:{SETUP_DRAWER}\n')
