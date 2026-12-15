@@ -85,7 +85,10 @@ EndIf
 C:apkg verify {target} aros-base
 """
 # Files of the ISO medium, not of a system.
-MEDIUM_FILES = ['boot.catalog', 'efi.img']
+MEDIUM_FILES = ['boot.catalog', 'efi.img', '.backdrop', 'disk.info', 'mach_kernel',
+                'boot/grub/i386-pc/eltorito.img',   # patched when the ISO is written
+                'Developer.info', 'Prefs/Env-Archive/SYS/Packages/Developer']  # only with the SDK
+MEDIUM_DRAWERS = ['Developer', 'efi', '.disk']
 
 
 def say(text):
@@ -228,6 +231,7 @@ def main():
     common = [sys.executable, HERE / 'make-system-channel.py', '--tree', tree, '--version', c['version'],
               '--apkg-source', apkg_src, '--keys', keys, '--channel', channel, '--platform', PLATFORM]
     excluded = [x for f in MEDIUM_FILES + present for x in ('--exclude-file', f)]
+    excluded += [x for d in MEDIUM_DRAWERS for x in ('--exclude', d)]
     base_pkg = json.loads(run(*common, *excluded, quiet=True))
     files = work / 'apkg-files.txt'
     files.write_text('\n'.join(present) + '\n')
