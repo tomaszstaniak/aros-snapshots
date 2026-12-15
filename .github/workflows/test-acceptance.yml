@@ -1,0 +1,171 @@
+name: Acceptance test of apkg with a distribution
+
+# The whole way from an author's application to a user's updated system,
+# on AROS x86_64 ABIv1 in QEMU:
+#   1. an application is packed with the author tools (two versions) and put
+#      into a test repository;
+#   2. a distribution 1.0 is made from the older snapshot with
+#      scripts/make-distribution.py: the apkg and PkgManager of the given
+#      apkg-fusion revision, the repository, the application installed into
+#      SYS:Packages; a distribution 1.1 from the newer snapshot, same keys;
+#   3. InstallAROS installs 1.0, S:apkg-finish-install takes apkg's registry
+#      over; started from its disk, the user adds a library, a setting and
+#      a file, and updates the application from the repository
+#      (tests/acceptance/user);
+#   4. the 1.1 boot ISO updates the installed system and the package
+#      manager from the distribution's channel, without network, with a
+#      reset in the middle (tests/acceptance/update);
+#   5. the disk starts as 1.1, the application runs, the user's files are
+#      there and the new apkg takes over (tests/acceptance/after).
+# The keys are made for this run only.
+
+on:
+  workflow_dispatch:
+    inputs:
+      older:
+        description: Tag of the older snapshot (distribution 1.0)
+        required: true
+      newer:
+        description: Tag of the newer snapshot (distribution 1.1)
+        required: true
+      apkg_ref:
+        description: Branch or commit of pomaros/apkg-fusion
+        default: integration-0.9.0
+
+env:
+  AROS_REPO: https://github.com/aros-development-team/AROS
+  TARGET: pc-x86_64
+  ROOT: /home/runner/aros
+  APKG_REPO: https://github.com/pomaros/apkg-fusion
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  acceptance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch the snapshots
+        id: src
+        run: |
+          mkdir -p "$ROOT/older" "$ROOT/newer"
+          gh release download "${{ inputs.older }}" --pattern '*.iso' --dir "$ROOT/older"
+          gh release download "${{ inputs.newer }}" --pattern '*.iso' --dir "$ROOT/newer"
+          short=$(echo "${{ inputs.older }}" | cut -d- -f3)
+          sha=$(gh api "repos/aros-development-team/AROS/commits/$short" -q .sha)
+          git init -q "$ROOT/src" && cd "$ROOT/src"
+          git fetch -q --depth 1 "$AROS_REPO" "$sha" && git checkout -q FETCH_HEAD
+          key=$(git ls-tree -r HEAD tools/crosstools configure | sha256sum | cut -c1-16)
+          echo "key=toolchain-$TARGET-$key" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the toolchain
+        uses: actions/cache/restore@v4
+        with:
+          path: /home/runner/aros/toolchain
+          key: ${{ steps.src.outputs.key }}
+          fail-on-cache-miss: true
+
+      - name: Install tools
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y qemu-system-x86 mtools xorriso netpbm
+
+      - name: Build apkg and PkgManager
+        run: |
+          git init -q "$ROOT/apkg" && cd "$ROOT/apkg"
+          git fetch -q --depth 1 "$APKG_REPO" "${{ inputs.apkg_ref }}" && git checkout -q FETCH_HEAD
+          echo "apkg-fusion $(git rev-parse --short HEAD)" >> "$GITHUB_STEP_SUMMARY"
+          make -s build/apkg
+          # The SDK of the older snapshot: the programs must run on both.
+          xorriso -osirrox on:auto_chmod_on -indev "$ROOT"/older/*.iso -extract /Developer "$ROOT/sdk" >/dev/null 2>&1
+          chmod -R u+w "$ROOT/sdk"
+          AROS_V1_TC="$ROOT/toolchain" AROS_V1_SDK="$ROOT/sdk" OUT="$ROOT/aros-bin" sh tools/build-pkgmanager-mainline.sh
+          ls -la "$ROOT/aros-bin"
+
+      - name: Pack the application and make the distributions
+        run: |
+          A="$ROOT/apkg/build/apkg"; T="$ROOT/apkg/tools"; w="$ROOT/work"; mkdir -p "$w"
+          "$A" keygen "$w/apps-author.key" >/dev/null; "$A" keygen "$w/apps-channel.key" >/dev/null
+          auth=$(python3 -c "import secrets;print(secrets.token_hex(16))")
+          apps=$(python3 -c "import secrets;print(secrets.token_hex(16))")
+          for v in 1.0 1.1; do
+            d="$w/hello-$v" && mkdir -p "$d/Hello"
+            printf 'Echo "Hello from version %s"\n' "$v" > "$d/Hello/Hello"
+            printf 'id = "hello"\nversion = "%s"\nrevision = 1\nsummary = "A test program"\ncategory = "Utilities"\nlicense = "MIT"\nkind = "data"\nsubdir = "Hello"\narch = "x86_64"\nabi = "v1"\ndepends_checked = true\n' "$v" > "$d/Hello.arospkg.toml"
+            python3 "$T/apkg-build" "$d/Hello" --output "$w/hello-$v.pkg" --sign "$w/apps-author.key" --authority "$auth" --runtime native --engine "$A" >/dev/null
+          done
+          python3 "$T/apkg-channel" "$w/hello-1.0.pkg" --directory "$w/apps-a" --id "$apps" --sign "$w/apps-channel.key" --engine "$A" >/dev/null
+          cp -R "$w/apps-a" "$w/apps-ab"
+          python3 "$T/apkg-channel" "$w/hello-1.1.pkg" --directory "$w/apps-ab" --id "$apps" --sign "$w/apps-channel.key" --engine "$A" >/dev/null
+          python3 - "$A" "$w" "$auth" "$apps" <<'PY'
+          import json, subprocess, sys
+          a, w, auth, apps = sys.argv[1:]
+          pk = lambda k: json.loads(subprocess.run([a, 'key-public', f'{w}/{k}'], capture_output=True, text=True).stdout)['public_key']
+          policy = {'body': {'authorities': [{'id': auth, 'keys': [{'algorithm': 'ed25519', 'public_key': pk('apps-author.key')}]}],
+                             'channels': [{'id': apps, 'keys': [{'algorithm': 'ed25519', 'public_key': pk('apps-channel.key')}]}]},
+                    'format': 'apkg-json-1', 'requires': [], 'schema': '1', 'type': 'policy'}
+          open(f'{w}/apps-policy.json', 'w').write(json.dumps(policy, sort_keys=True, separators=(',', ':')))
+          PY
+          echo "APPS_CHANNEL=$apps" >> "$GITHUB_ENV"
+          cd "$GITHUB_WORKSPACE"
+          scripts/make-channel-keys.sh "$ROOT/apkg" "$w/keys" pc-x86_64 >/dev/null
+          for v in 1.0 1.1; do
+            tag=$([ $v = 1.0 ] && echo "${{ inputs.older }}" || echo "${{ inputs.newer }}")
+            {
+              echo "name = \"Acceptance AROS\""
+              echo "version = \"$v\""
+              echo "snapshot = \"$tag\""
+              echo "keys = \"keys\""
+              echo "channel = \"channel\""
+              echo "apkg = \"$ROOT/apkg\""
+              echo "apkg_aros = \"$ROOT/aros-bin/apkg\""
+              echo "pkgmanager_aros = \"$ROOT/aros-bin/PkgManager\""
+              echo "trust = [\"apps-policy.json\"]"
+              echo "[[sources]]"
+              echo "name = \"Test Apps\""
+              echo "endpoint = \"$w/apps-a\""
+              echo "channel = \"$apps\""
+              echo "[packages]"
+              echo "install = [\"hello\"]"
+            } > "$w/dist-$v.toml"
+            python3 scripts/make-distribution.py "$w/dist-$v.toml" "$w/dist-$v.iso" --work "$w/dist-$v-work" | tail -n 3
+          done
+          cmp "$w/dist-1.0-work/policy.json" "$w/dist-1.1-work/policy.json"
+          echo "DIST_CHANNEL=$(python3 -c "import json;print(json.load(open('$w/keys/identities.json'))['channels']['pc-x86_64'])")" >> "$GITHUB_ENV"
+
+      - name: Install 1.0, use it, update it to 1.1, start it
+        run: |
+          w="$ROOT/work"; r="$ROOT/results"; mkdir -p "$r"
+          accel=tcg
+          if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; accel=kvm; fi
+          printf 'SetEnv appschannel %s\nSetEnv distchannel %s\n' "$APPS_CHANNEL" "$DIST_CHANNEL" > "$w/settings"
+          mkdir -p "$w/user-input" "$w/update-input" "$w/after-input"
+          cp tests/acceptance/user/* "$w/settings" "$w/user-input/"; cp -R "$w/apps-ab" "$w/user-input/apps-ab"
+          cp tests/acceptance/update/* "$w/settings" "$w/update-input/"; cp -R "$w/channel" "$w/update-input/channel"
+          cp "$w/dist-1.0-work/policy.json" "$w/update-input/policy.json"
+          cp tests/acceptance/after/* "$w/settings" "$w/after-input/"
+          s="--summary $GITHUB_STEP_SUMMARY"
+          set -x
+          python3 scripts/install-test.py --iso "$w/dist-1.0.iso" --out "$r/install" --accel "$accel" --keep-disk "$w/disk.img" $s
+          python3 scripts/guest-test.py --iso "$w/dist-1.0.iso" --tests tests/distribution-finish --attach "$w/disk.img" \
+            --out "$r/finish" --accel "$accel" --title "apkg-finish-install after InstallAROS" $s
+          python3 scripts/install-test.py --run-on-disk "$w/disk.img" --tests-input "$w/user-input" --name user \
+            --title "The user on distribution 1.0" --out "$r/user" --accel "$accel" --run-timeout 900 $s
+          python3 scripts/guest-test.py --iso "$w/dist-1.1.iso" --tests "$w/update-input" --attach "$w/disk.img" \
+            --out "$r/update" --accel "$accel" --run-timeout 3000 \
+            --title "Update to 1.1 from the 1.1 boot ISO, without network, with a reset in the middle" $s
+          python3 scripts/install-test.py --run-on-disk "$w/disk.img" --tests-input "$w/after-input" --name after \
+            --title "The updated system started from its disk" --out "$r/after" --accel "$accel" $s
+
+      - name: Upload results
+        if: always()
+        run: find /home/runner/aros/results -name '*.ppm' | while read -r f; do pnmtopng "$f" > "${f%.ppm}.png" && rm "$f"; done
+
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: acceptance-${{ inputs.older }}-${{ inputs.newer }}
+          retention-days: 7
+          path: /home/runner/aros/results

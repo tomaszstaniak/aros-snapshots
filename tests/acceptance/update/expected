@@ -1,0 +1,6 @@
+# The checks update/run must report (update-was-interrupted only when the reset came in time).
+installed-system-is-1.0
+system-update-completes-after-reset
+package-manager-updated
+installed-system-is-1.1
+package-manager-is-1.1

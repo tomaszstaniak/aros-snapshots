@@ -1,0 +1,9 @@
+# The checks after/run must report.
+started-system-is-1.1
+application-verifies
+application-runs
+own-library-kept
+own-setting-kept
+own-file-in-application-drawer-kept
+new-apkg-reads-the-sources
+new-apkg-can-update-further

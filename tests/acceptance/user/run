@@ -1,0 +1,35 @@
+; Acceptance, step 3: the installed distribution 1.0 started from its disk.
+; The system and the application installed while the distribution was made
+; are registered; the user adds a library and a setting; the application
+; repository now offers a newer build (testinput:apps-ab), and the user
+; updates the application with apkg, keeping a file of their own in its
+; drawer.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute testinput:settings
+
+C:apkg >RESULTS:verify-base.txt *>RESULTS:verify-base-errors.txt verify SYS: aros-base
+Echo "VERIFY system-1.0-verifies verify-base.txt aros-base 1.0" >>RESULTS:results.txt
+C:apkg >RESULTS:apps.txt *>RESULTS:apps-errors.txt list SYS:Packages
+Echo "CONTAINS application-installed-with-the-distribution apps.txt hello 1.0" >>RESULTS:results.txt
+
+Echo "own library" >SYS:Libs/my-own.library
+Echo "changed by the user" >SYS:Prefs/Env-Archive/my-setting
+Echo "my notes" >SYS:Packages/hello/Hello/mine.txt
+
+C:apkg >RESULTS:remove-source.txt *>RESULTS:remove-source-errors.txt source-remove SYS:Packages "Test Apps" --yes
+C:apkg >RESULTS:add-source.txt *>RESULTS:add-source-errors.txt source-add SYS:Packages "Test Apps" testinput:apps-ab $appschannel --yes
+Echo "STATUS repository-added add-source.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:search.txt *>RESULTS:search-errors.txt source-search SYS:Packages hello
+Echo "CONTAINS newer-application-offered search.txt upgrade" >>RESULTS:results.txt
+C:apkg >RESULTS:app-update.txt *>RESULTS:app-update-errors.txt source-install SYS:Packages hello --yes
+Echo "STATUS application-updated app-update.txt ok" >>RESULTS:results.txt
+Copy SYS:Packages/hello/Hello/Hello RESULTS:hello-after.txt
+Echo "CONTAINS application-is-the-newer-build hello-after.txt version 1.1" >>RESULTS:results.txt
+If EXISTS SYS:Packages/hello/Hello/mine.txt
+  Echo "PASS own-file-in-application-drawer-kept" >>RESULTS:results.txt
+Else
+  Echo "FAIL own-file-in-application-drawer-kept" >>RESULTS:results.txt
+EndIf
+Echo "done" >RESULTS:done

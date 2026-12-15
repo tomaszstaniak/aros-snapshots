@@ -1,0 +1,34 @@
+; Acceptance, step 5: the updated disk started on its own. It is the
+; distribution 1.1, the application is the newer build and still runs, the
+; user's library, setting and file are there, and the new C:apkg works
+; with what the old one recorded and can take over further updates.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute testinput:settings
+C:apkg >RESULTS:verify.txt *>RESULTS:verify-errors.txt verify SYS: aros-base
+Echo "VERIFY started-system-is-1.1 verify.txt aros-base 1.1" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-app.txt *>RESULTS:verify-app-errors.txt verify SYS:Packages hello
+Echo "VERIFY application-verifies verify-app.txt hello 1.1" >>RESULTS:results.txt
+Execute SYS:Packages/hello/Hello/Hello >RESULTS:hello-run.txt
+Echo "CONTAINS application-runs hello-run.txt Hello from version 1.1" >>RESULTS:results.txt
+If EXISTS SYS:Libs/my-own.library
+  Echo "PASS own-library-kept" >>RESULTS:results.txt
+Else
+  Echo "FAIL own-library-kept" >>RESULTS:results.txt
+EndIf
+If EXISTS SYS:Prefs/Env-Archive/my-setting
+  Echo "PASS own-setting-kept" >>RESULTS:results.txt
+Else
+  Echo "FAIL own-setting-kept" >>RESULTS:results.txt
+EndIf
+If EXISTS SYS:Packages/hello/Hello/mine.txt
+  Echo "PASS own-file-in-application-drawer-kept" >>RESULTS:results.txt
+Else
+  Echo "FAIL own-file-in-application-drawer-kept" >>RESULTS:results.txt
+EndIf
+C:apkg >RESULTS:sources.txt *>RESULTS:sources-errors.txt source-list SYS:Packages
+Echo "STATUS new-apkg-reads-the-sources sources.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:search.txt *>RESULTS:search-errors.txt source-search SYS:Packages hello
+Echo "STATUS new-apkg-can-update-further search.txt ok" >>RESULTS:results.txt
+Echo "done" >RESULTS:done

@@ -1,0 +1,8 @@
+# The checks user/run must report.
+system-1.0-verifies
+application-installed-with-the-distribution
+repository-added
+newer-application-offered
+application-updated
+application-is-the-newer-build
+own-file-in-application-drawer-kept

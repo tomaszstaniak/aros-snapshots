@@ -1,0 +1,4 @@
+; Started with Run by update/run: the system update that gets interrupted.
+Stack 8388608
+C:apkg >NIL: channel-update AROS: testinput:channel $distchannel aros-base --policy testinput:policy.json --yes
+Echo "finished" >RAM:update-finished
