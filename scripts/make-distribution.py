@@ -160,6 +160,8 @@ def merge_policy(base, extra_files):
         for kind in ('authorities', 'channels'):
             have = {e['id'] for e in policy['body'][kind]}
             policy['body'][kind] += [e for e in more.get(kind, []) if e['id'] not in have]
+    for kind in ('authorities', 'channels'):     # the engine takes them in id order
+        policy['body'][kind].sort(key=lambda e: e['id'])
     return json.dumps(policy, sort_keys=True, separators=(',', ':'))
 
 
