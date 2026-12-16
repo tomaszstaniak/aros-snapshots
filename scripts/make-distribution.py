@@ -51,9 +51,9 @@ What it does, in order:
 2. Copies the overlay over them: branding, settings, your own files.
 3. Packs the result as two system packages signed with your keys and puts
    them into your channel: `apkg`, the package manager on its own, and
-   `aros-base`, every other system file. aros-base depends on the apkg of
-   its own version, so a system update brings the package manager along in
-   the same transaction.
+   `aros-base`, every other system file. aros-base requires at least the
+   apkg of its own version (apkg >= VERSION), so a system update brings a
+   new enough package manager along in the same transaction.
 4. Registers both in the tree (apkg takes over the files that are there)
    under a trust policy of your keys, your repository, AROS Packages and
    the `trust` files, and names `system_source` as the system's update

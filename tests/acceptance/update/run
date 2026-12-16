@@ -1,8 +1,8 @@
 ; Acceptance, steps 4 and 6: the boot ISO of the next distribution
 ; ($to), no network used, with the installed disk ($from) as the second
 ; hard disk (AROS:). apkg of the ISO updates the system from the
-; distribution's channel on testinput:. aros-base $to depends on apkg $to,
-; so one transaction replaces the system and the package manager (C:apkg
+; distribution's channel on testinput:. aros-base $to requires apkg $to or
+; newer, so one transaction replaces the system and the package manager (C:apkg
 ; and Utilities/PkgManager). The machine is reset as soon as apkg has decided
 ; to place files, and after the restart the update is run again: apkg
 ; first finishes the interrupted one. An update of the package apkg on its

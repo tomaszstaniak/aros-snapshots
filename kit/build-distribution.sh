@@ -16,11 +16,16 @@
 #         DIR/repository): a new release is added to them, so systems
 #         installed from an older ISO find it. Without it, the channel and
 #         repository start empty (a first release).
-# --publish COMMAND  publishes a drawer: run as `COMMAND repository DIR`
-#         once the repository is built, before the ISO (apkg checks the
-#         repository at its published address while it builds the ISO),
-#         and as `COMMAND channel DIR` at the end. For example a script
-#         that copies DIR to your server with rsync.
+# --publish COMMAND  publishes a drawer at its address: run as
+#         `COMMAND repository DIR` once the repository is built, before the
+#         ISO (apkg checks the repository at its published address while it
+#         builds the ISO), and as `COMMAND channel DIR` at the end. Each
+#         drawer is published in two calls: DIR first holds everything but
+#         the index pointer `current`, then only `current`, so a system
+#         never sees a pointer to files not yet there. COMMAND adds files
+#         and never deletes (rsync without --delete). Before each call the
+#         drawer is checked for private keys. Without [repository] in
+#         distribution.toml only the channel is published.
 # --test-build  without publishing: the ISO lists your repository by the
 #         build machine's drawer. For trying things out only.
 #
@@ -46,6 +51,37 @@ for tool in python3 xorriso curl make cc; do
 done
 python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' || { echo "Python 3.11 or later is needed" >&2; exit 1; }
 [ -f "$drawer/distribution.toml" ] || { echo "$drawer has no distribution.toml" >&2; exit 1; }
+
+# Refuses when DIR holds any byte of a private key: the seed of each key,
+# as text or as bytes.
+no_keys() {
+  python3 - "$1" "$d/$keys" <<'PY'
+import os, sys
+where, keys = sys.argv[1:]
+secrets = []
+for n in os.listdir(keys):
+    for line in open(os.path.join(keys, n), 'rb').read().splitlines():
+        if line.startswith(b'Seed: '):
+            seed = line[6:].strip()
+            secrets += [seed, bytes.fromhex(seed.decode())]
+for root, _, files in os.walk(where):
+    for n in files:
+        if any(s in open(os.path.join(root, n), 'rb').read() for s in secrets):
+            sys.exit(f'{os.path.join(root, n)} holds a private key; nothing is published')
+PY
+}
+# Publishes PART from DIR: everything but `current`, then `current`.
+publish_part() {
+  local part=$1 dir=$2 rest last
+  no_keys "$dir"
+  rest="$work/publish-$part"; last="$work/publish-$part-current"
+  rm -rf "$rest" "$last"; cp -R "$dir" "$rest"; mkdir -p "$last"
+  find "$rest" -name current -type f | while read -r f; do
+    rel=${f#"$rest"/}; mkdir -p "$last/$(dirname "$rel")"; mv "$f" "$last/$rel"
+  done
+  $publish "$part" "$rest"
+  $publish "$part" "$last"
+}
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/distribution.XXXXXX")
 chmod 700 "$work"
@@ -94,7 +130,7 @@ iso="$work/$(python3 -c "import tomllib,sys,re;c=tomllib.load(open(sys.argv[1],'
 repodir=$(python3 -c "import tomllib,sys;print(tomllib.load(open(sys.argv[1],'rb')).get('repository',{}).get('directory',''))" "$d/distribution.toml")
 python3 "$kit/scripts/make-distribution.py" "$d/distribution.toml" "$iso" --repository-only
 if [ -n "$publish" ]; then
-  if [ -n "$repodir" ]; then $publish repository "$d/$repodir"; fi
+  if [ -n "$repodir" ]; then publish_part repository "$d/$repodir"; fi
   python3 "$kit/scripts/make-distribution.py" "$d/distribution.toml" "$iso" | tee "$work/make.log"
 else
   python3 "$kit/scripts/make-distribution.py" "$d/distribution.toml" "$iso" --local-repository | tee "$work/make.log"
@@ -122,24 +158,8 @@ result = json.loads(last)
 result['channel'] = 'channel'   # the build's temporary drawer means nothing here
 json.dump({'kit': kitinfo, 'result': result}, open(os.path.join(out, 'BUILD.json'), 'w'), indent=1, sort_keys=True)
 PY
-# No private key in what is published: the seed of each key, as text or
-# as bytes. (C:apkg itself names the key file format, so the format's
-# header is no sign of a key.)
-python3 - "$out" "$d/$keys" <<'PY'
-import os, sys
-out, keys = sys.argv[1:]
-secrets = []
-for n in os.listdir(keys):
-    for line in open(os.path.join(keys, n), 'rb').read().splitlines():
-        if line.startswith(b'Seed: '):
-            seed = line[6:].strip()
-            secrets += [seed, bytes.fromhex(seed.decode())]
-for root, _, files in os.walk(out):
-    for n in files:
-        data = open(os.path.join(root, n), 'rb').read()
-        if any(s in data for s in secrets):
-            sys.exit(f'{os.path.join(root, n)} holds a private key; nothing may be published')
-PY
+# No private key in what is published.
+no_keys "$out"
 python3 - "$out" <<'PY'
 import hashlib, os, sys
 out = sys.argv[1]
@@ -148,5 +168,5 @@ with open(os.path.join(out, 'SHA256SUMS'), 'w') as f:
     for n in names:
         f.write(f"{hashlib.sha256(open(os.path.join(out, n), 'rb').read()).hexdigest()}  {n}\n")
 PY
-if [ -n "$publish" ]; then $publish channel "$out/channel"; fi
+if [ -n "$publish" ]; then publish_part channel "$out/channel"; fi
 echo "done: $out"

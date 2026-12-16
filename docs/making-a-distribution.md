@@ -73,7 +73,7 @@ packages = ["packages/Welcome"]
 [aros_packages]
 enabled = true
 system_packages = false
-pin = "bc7d4828fbd9fd54c9d6793edcaaecfc4094ee01"
+pin = "6a39b9c7e86804b06d17b29bddba716505b8cb62"
 
 [packages]
 install = ["limpet=0.16.2-r1", "eza=0.23.5-r4", "fastfetch=2.70.0-r7", "welcome=1.0-r1"]
@@ -277,8 +277,9 @@ For version 1.1, in your definition:
    `repository`);
 5. publish `channel` at `system_source`, new files first and `current` last.
 
-The channel then offers 1.0 and 1.1. aros-base 1.1 depends on apkg 1.1, so
-one transaction updates the system and the package manager. A running
+The channel then offers 1.0 and 1.1. aros-base 1.1 requires at least apkg
+1.1 (`apkg >= 1.1`), so one transaction updates the system and the package
+manager; a newer apkg satisfies it as well. A running
 system cannot replace its own files yet, so users update from the boot ISO
 of 1.1 with their installed disk attached (here as `DH0:`):
 

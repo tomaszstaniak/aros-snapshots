@@ -29,7 +29,7 @@ env:
 jobs:
   kit:
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
 
@@ -87,8 +87,14 @@ jobs:
             --map "/example-aros/packages/x86_64-aros-v1-native=$ROOT/www/packages" \
             --map "/example-aros/system/pc-x86_64=$ROOT/www/system" > "$c/server.out" 2>&1 &
           sleep 2
-          printf '#!/bin/sh\ncase $1 in\n  repository) rm -rf %s/www/packages; cp -R "$2" %s/www/packages ;;\n  channel) rm -rf %s/www/system; cp -R "$2" %s/www/system ;;\nesac\n' \
-            "$ROOT" "$ROOT" "$ROOT" "$ROOT" > "$ROOT/publish.sh"
+          # Adds files only, as a maintainer's script must, and records each
+          # call: the second call of a drawer must hold only `current`.
+          cat > "$ROOT/publish.sh" <<SH
+          #!/bin/sh
+          case \$1 in repository) to=$ROOT/www/packages ;; channel) to=$ROOT/www/system ;; esac
+          echo "\$1: \$(cd "\$2" && find . -type f | sort | tr '\\n' ' ')" >> $ROOT/publish.log
+          mkdir -p "\$to" && cp -R "\$2/." "\$to/"
+          SH
           chmod +x "$ROOT/publish.sh"
 
       - name: Use it as a maintainer, on a clean machine
@@ -119,8 +125,38 @@ jobs:
           assert b['result']['aros-base'] == '1.1', b
           PY
           ls out-1.1/channel out-1.1/repository | head -20
+          # Every drawer went out in two calls, `current` alone and last.
+          python3 - "$ROOT/publish.log" <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import sys
+          calls = [l.rstrip('\n') for l in open(sys.argv[1])]
+          print('### Publication order'); print('```'); print('\n'.join(c[:150] for c in calls)); print('```')
+          for first, last in zip(calls[0::2], calls[1::2]):
+              part = first.split(':')[0]
+              assert last.startswith(part + ':') and last.split(':', 1)[1].split() == ['./current'], (first[:80], last)
+              assert './current' not in first.split(':', 1)[1].split(), first[:80]
+          PY
 
-      - name: Install the 1.1 ISO and start it
+      - name: A minimal distribution, without a repository of its own
+        shell: bash
+        run: |
+          m="$ROOT/maintainer"; cd "$m"; kit=$(echo "$m"/aros-distribution-kit-*)
+          cp -R "$kit/example" minimal
+          python3 - minimal/distribution.toml <<'PY'
+          import re, sys
+          p = sys.argv[1]; s = open(p).read()
+          s = re.sub(r'\n\[repository\]\n(?:[^\[].*\n|\n)*', '\n', s)
+          s = s.replace(', "welcome=1.0-r1"', '')
+          open(p, 'w').write(s)
+          PY
+          ! grep -q '^\[repository\]' minimal/distribution.toml
+          rm -rf minimal/packages
+          keys=$("$kit/make-keys.sh" "$ROOT/minimal-keys" | tail -n 1)
+          echo "::add-mask::$keys"
+          DISTRIBUTION_KEYS="$keys" "$kit/build-distribution.sh" minimal out-minimal --publish "$ROOT/publish.sh"
+          test ! -e out-minimal/repository
+          ls out-minimal
+
+      - name: Install the ISOs and start them
         shell: bash
         run: |
           accel=tcg
@@ -131,6 +167,12 @@ jobs:
           python3 scripts/install-test.py --run-on-disk "$ROOT/disk.img" --tests-input tests/kit --name kit \
             --title "The distribution built with the kit, installed and started" \
             --out "$ROOT/results/kit" --accel "$accel" --run-timeout 600 --summary "$GITHUB_STEP_SUMMARY"
+          iso=$(ls "$ROOT"/maintainer/out-minimal/*.iso)
+          python3 scripts/install-test.py --iso "$iso" --out "$ROOT/results/install-minimal" --accel "$accel" \
+            --keep-disk "$ROOT/disk-minimal.img" --summary "$GITHUB_STEP_SUMMARY"
+          python3 scripts/install-test.py --run-on-disk "$ROOT/disk-minimal.img" --tests-input tests/kit-minimal --name minimal \
+            --title "A distribution without a repository of its own, installed and started" \
+            --out "$ROOT/results/minimal" --accel "$accel" --run-timeout 600 --summary "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
         if: always()

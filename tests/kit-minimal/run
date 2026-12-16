@@ -1,0 +1,21 @@
+; A distribution built with the kit without a repository of its own
+; ([repository] left out): the system, apkg, and applications from AROS
+; Packages only. Installed with InstallAROS and started from its disk.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+If EXISTS SYS:System/apkg/finished
+  Echo "PASS minimal-installation-finished" >>RESULTS:results.txt
+Else
+  Echo "FAIL minimal-installation-finished" >>RESULTS:results.txt
+EndIf
+C:apkg >RESULTS:verify.txt verify SYS: aros-base --strict
+Echo "VERIFY minimal-system-verifies verify.txt aros-base 1.0" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-limpet.txt verify SYS:Packages limpet --strict
+Echo "VERIFY minimal-application-verifies verify-limpet.txt" >>RESULTS:results.txt
+C:apkg >RESULTS:sources.txt source-list SYS:Packages
+Echo "CONTAINS minimal-aros-packages-listed sources.txt raw.githubusercontent.com/tomaszstaniak/arospkg-index" >>RESULTS:results.txt
+Echo "LACKS minimal-no-own-repository sources.txt example.org/example-aros/packages" >>RESULTS:results.txt
+C:apkg >RESULTS:system-source.txt system-source SYS:
+Echo "CONTAINS minimal-system-update-source system-source.txt example.org/example-aros/system" >>RESULTS:results.txt
+Echo "done" >RESULTS:done

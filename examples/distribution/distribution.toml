@@ -37,7 +37,7 @@ packages = ["packages/Welcome"]
 [aros_packages]
 enabled = true
 system_packages = false
-pin = "bc7d4828fbd9fd54c9d6793edcaaecfc4094ee01"
+pin = "6a39b9c7e86804b06d17b29bddba716505b8cb62"
 
 # Installed into SYS:Packages, each at exactly this version.
 [packages]

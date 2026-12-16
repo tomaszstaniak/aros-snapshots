@@ -6,7 +6,9 @@ AROS, ABIv1) without building AROS, apkg or PkgManager yourself. You bring a
 kit takes a system snapshot from aros-snapshots and builds three things:
 
 - a boot ISO that installs your system with InstallAROS,
-- your software repository (`repository/`), signed with your keys,
+- your software repository (`repository/`), signed with your keys, if
+  you want one: without `[repository]` in `distribution.toml` your users
+  get their applications from AROS Packages only,
 - your system channel (`channel/`), from which installed systems take
   their updates.
 
@@ -46,23 +48,29 @@ compiler, make and zlib (on Debian or Ubuntu:
    channel key, every installed system has to be told to trust a new one.
    The line the script prints is the same keys in one string, for CI
    secrets.
-3. Write a small script that publishes a drawer at its address. It is
-   called as `publish.sh repository DIR` and `publish.sh channel DIR`, for
-   example:
+3. Write a small script that copies a drawer to its address. It is
+   called as `publish.sh repository DIR` and `publish.sh channel DIR`,
+   twice for each: first with everything but the file `current`, then
+   with `current` alone, so an installed system never sees the new index
+   before the files it names. It only adds files; it never deletes any,
+   because systems may still be reading the previous index. For example:
 
        #!/bin/sh
        case $1 in
-         repository) rsync -a --delete "$2/" me@my-server:/srv/www/packages/x86_64-aros-v1-native/ ;;
-         channel)    rsync -a --delete "$2/" me@my-server:/srv/www/system/pc-x86_64/ ;;
+         repository) rsync -a "$2/" me@my-server:/srv/www/packages/x86_64-aros-v1-native/ ;;
+         channel)    rsync -a "$2/" me@my-server:/srv/www/system/pc-x86_64/ ;;
        esac
+
+   Before each call the drawer is checked for your private keys; if any
+   of their bytes were there, nothing would be published.
 
 4. Build:
 
        ./build-distribution.sh my-distribution out --publish ./publish.sh
 
-   The repository is built and published first, because apkg checks it at
-   its published address while it builds the ISO; the channel is published
-   at the end. `out/` then holds the ISO, `repository/`, `channel/`,
+   The repository (if you have one) is built and published first, because
+   apkg checks it at its published address while it builds the ISO; the
+   channel is published at the end. `out/` then holds the ISO, `repository/`, `channel/`,
    `build.log`, `BUILD.json` and `SHA256SUMS`. Offer the ISO for download.
 
    To try things out before you have a server, use `--test-build` instead
