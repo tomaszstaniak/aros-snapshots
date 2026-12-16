@@ -262,7 +262,7 @@ def main():
     ap.add_argument('--memory', type=int, default=2048)
     ap.add_argument('--nic', help='a network card on QEMU user networking, e.g. rtl8139')
     ap.add_argument('--input-image', help='a disk image in place of the tests CD (it stays; the tests are on it)')
-    ap.add_argument('--command', default='execute testinput:run', help='what is typed into the Shell')
+    ap.add_argument('--command', default='execute testinput:run', help='what is typed into the Shell (lower case: capitals may not get through)')
     a = ap.parse_args()
     if not a.iso and not (a.raspi and a.sd):
         ap.error('--iso, or --raspi with --sd, is needed')

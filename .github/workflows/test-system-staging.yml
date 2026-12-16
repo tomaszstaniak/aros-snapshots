@@ -127,13 +127,13 @@ jobs:
           python3 scripts/install-test.py --run-on-disk "$ROOT/disk.img" --tests-input "$(input stage)" --name stage $disk --nic rtl8139 \
             --title "The running 1.0 stages 1.1 over HTTPS" --out "$r/stage" --accel "$accel" --run-timeout 900 $s
           python3 scripts/guest-test.py --iso "$d/example-1.1.iso" --attach "$ROOT/disk.img" --input-image "$ROOT/staging.img" \
-            --command "execute Staging:tests/boot/run" --tests tests/system-staging/boot --out "$r/boot" --accel "$accel" --run-timeout 1800 \
+            --command "execute staging:tests/boot/run" --tests tests/system-staging/boot --out "$r/boot" --accel "$accel" --run-timeout 1800 \
             --title "system-boot from the 1.1 ISO: resets during placement and recovery, Pending missing, idle, another root" $s
           serve 1.2
           python3 scripts/install-test.py --run-on-disk "$ROOT/disk.img" --tests-input "$(input check)" --name check $disk --nic rtl8139 \
             --title "1.1 started; renewal takes the work drawer along; 1.2 staged" --out "$r/check" --accel "$accel" --run-timeout 900 $s
           python3 scripts/guest-test.py --iso "$d/example-1.2.iso" --attach "$ROOT/disk.img" --input-image "$ROOT/staging.img" \
-            --command "execute Staging:tests/boot2/run" --tests tests/system-staging/boot2 --out "$r/boot2" --accel "$accel" --run-timeout 1800 \
+            --command "execute staging:tests/boot2/run" --tests tests/system-staging/boot2 --out "$r/boot2" --accel "$accel" --run-timeout 1800 \
             --title "system-boot from the 1.2 ISO: a damaged archive refused, then applied" $s
           python3 scripts/install-test.py --run-on-disk "$ROOT/disk.img" --tests-input "$(input after)" --name after $disk \
             --title "1.2 started from its disk" --out "$r/after" --accel "$accel" --run-timeout 600 $s
