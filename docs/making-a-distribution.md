@@ -315,7 +315,10 @@ builds of apkg and PkgManager, the apkg source for the host tool, these
 scripts, the example, a script that builds a release
 (`build-distribution.sh`) and a GitHub Actions workflow for your own
 repository, in which your keys stay a CI secret. Its `README.md` walks
-through the first build and the next release.
+through the first build and the next release. Download:
+[aros-distribution-kit-0.9.0-rc1.tar.gz](https://github.com/tomaszstaniak/aros-snapshots/releases/download/kit-0.9.0-rc1/aros-distribution-kit-0.9.0-rc1.tar.gz)
+([checksum](https://github.com/tomaszstaniak/aros-snapshots/releases/download/kit-0.9.0-rc1/aros-distribution-kit-0.9.0-rc1.tar.gz.sha256),
+[release notes](https://github.com/tomaszstaniak/aros-snapshots/releases/tag/kit-0.9.0-rc1)).
 
 ## Limits of this release
 
