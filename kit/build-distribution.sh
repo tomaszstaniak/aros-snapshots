@@ -128,7 +128,9 @@ version=$(python3 -c "import tomllib,sys;print(tomllib.load(open(sys.argv[1],'rb
 iso="$work/$(python3 -c "import tomllib,sys,re;c=tomllib.load(open(sys.argv[1],'rb'));print(re.sub(r'[^A-Za-z0-9._-]+','-',c['name']).strip('-').lower())" "$d/distribution.toml")-$version.iso"
 [ -n "$publish" ] || [ -n "$test_build" ] || { echo "give --publish COMMAND (or --test-build to try without publishing)" >&2; exit 2; }
 repodir=$(python3 -c "import tomllib,sys;print(tomllib.load(open(sys.argv[1],'rb')).get('repository',{}).get('directory',''))" "$d/distribution.toml")
-python3 "$kit/scripts/make-distribution.py" "$d/distribution.toml" "$iso" --repository-only
+if [ -n "$repodir" ]; then
+  python3 "$kit/scripts/make-distribution.py" "$d/distribution.toml" "$iso" --repository-only
+fi
 if [ -n "$publish" ]; then
   if [ -n "$repodir" ]; then publish_part repository "$d/$repodir"; fi
   python3 "$kit/scripts/make-distribution.py" "$d/distribution.toml" "$iso" | tee "$work/make.log"
