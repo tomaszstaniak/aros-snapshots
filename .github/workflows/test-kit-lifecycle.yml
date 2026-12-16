@@ -99,7 +99,7 @@ jobs:
           m="$ROOT/maintainer"; mkdir -p "$m"; cd "$m"
           if [ -n "${{ inputs.kit_run }}" ]; then
             gh run download "${{ inputs.kit_run }}" -R "$GITHUB_REPOSITORY" -p "aros-distribution-kit-*" -D dl
-            find dl -name "aros-distribution-kit-*.tar.gz*" -exec cp {} . ;
+            find dl -name "aros-distribution-kit-*.tar.gz*" -exec cp {} . \;
             echo "- kit: the artifact of run ${{ inputs.kit_run }} (a candidate)" >> "$GITHUB_STEP_SUMMARY"
           else
             curl -fsSL -o kit.tar.gz "${{ inputs.kit_url }}"; curl -fsSL -o kit.tar.gz.sha256 "${{ inputs.kit_url }}.sha256"
