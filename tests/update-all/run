@@ -24,7 +24,7 @@ testinput:apkg >>RESULTS:setup.txt source-install RAM:apps alpha --yes
 testinput:apkg >>RESULTS:setup.txt source-install RAM:apps beta --yes
 testinput:apkg >>RESULTS:setup.txt source-install RAM:apps gamma --yes
 testinput:apkg >RESULTS:list-0.txt list RAM:apps
-Echo "CONTAINS installed-first alpha list-0.txt alpha 1.0" >>RESULTS:results.txt
+Echo "CONTAINS installed-first list-0.txt alpha 1.0" >>RESULTS:results.txt
 
 ; 1. Several applications, two repositories, a shared library.
 Run >NIL: testinput:PkgManager --no-auto --root RAM:apps --yes
@@ -111,7 +111,7 @@ Echo "go" >RESULTS:host9
 Wait 25
 testinput:pmcmd --job UPDATE >RESULTS:s6-refresh.txt
 testinput:pmcmd UPGRADEALL >RESULTS:s6-start.txt
-testinput:pmcmd --until running download >RESULTS:s6-downloading.txt
+testinput:pmcmd --until running fetch >RESULTS:s6-downloading.txt
 Echo "go" >RESULTS:host10
 testinput:pmcmd --until done >RESULTS:s6.txt
 testinput:apkg >RESULTS:list-6.txt list RAM:apps
