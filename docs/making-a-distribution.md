@@ -73,7 +73,7 @@ packages = ["packages/Welcome"]
 [aros_packages]
 enabled = true
 system_packages = false
-pin = "fb9c9c602a93512b7c18251b795a8a9378c47fe5"
+pin = "bc7d4828fbd9fd54c9d6793edcaaecfc4094ee01"
 
 [packages]
 install = ["limpet=0.16.2-r1", "eza=0.23.5-r4", "fastfetch=2.70.0-r7", "welcome=1.0-r1"]
@@ -178,9 +178,11 @@ Two builds from the same definition, keys and drawers hold the same system.
 For that, everything the build reads is fixed:
 
 - the snapshot, by its tag and the checksums of its release;
-- AROS Packages, by `pin`: a commit of its `channel` branch, which fixes the
-  catalogue and its policy. Find the newest with
-  `git ls-remote https://github.com/tomaszstaniak/arospkg-index channel`.
+- AROS Packages, by `pin`: a published state of its `channel` branch, which
+  fixes the catalogue and its policy. Every publication is tagged
+  `channel-YYYYMMDD-HHMMSS`; the pin is the commit id of such a tag. List
+  them with
+  `git ls-remote --tags https://github.com/tomaszstaniak/arospkg-index 'channel-*'`.
   Without `pin` the build reads the catalogue as it is at that moment;
 - each package by its version: `name=version-rREVISION`. apkg installs the
   newest version its sources offer, so the version comes from the pinned
@@ -200,9 +202,11 @@ What differs between two builds by design: each apkg root gets a new
 ISO records file times. A rebuild on another day also publishes into your
 channel under another day. The comparison leaves these out.
 
-The pin only holds while the commit exists, which it does on GitHub unless
-the catalogue's history is rewritten. The authors' archives are read from
-the addresses in the catalogue, and checked against their SHA-256.
+The branch itself holds only the newest state; the tag keeps the pinned
+commit. The authors' archives are read from the addresses in the
+catalogue and checked against their SHA-256; an archive its author has
+taken off their server can no longer be installed, even from a pinned
+state.
 
 ## 6. Installing from your ISO
 
@@ -214,10 +218,14 @@ which:
 
 1. moves (renames) the records and the applications into place:
    `.apkg`, `.apkg-sources`, `Packages` with its registry, and
-   `Packages.apkg-sources` on the new system;
-2. checks the system with `apkg verify` for `aros-base` and `apkg`, and
-   reads the applications' registry;
-3. removes the first-start step below and writes
+   `Packages.apkg-sources` on the new system. From the boot medium the
+   applications are copied with their protection bits instead, which
+   InstallAROS leaves out;
+2. gives both roots identities of their own (`apkg root-renew`);
+3. checks the system with `apkg verify` for `aros-base` and `apkg`, and
+   every preinstalled application; an application that does not verify
+   is repaired (`apkg repair`, offline) and checked again;
+4. removes the first-start step below and writes
    `SYS:System/apkg/finished`.
 
 InstallAROS runs it as soon as it has copied the system: after its last
@@ -228,10 +236,12 @@ way, the first start of the installed system runs it instead:
 `S:Startup-Sequence` starts `SYS:System/apkg/S/Package-Startup` through
 the variable `ENVARC:SYS/Packages/apkg-setup`.
 
-What happened is in `SYS:System/apkg/finish.log`. If a step fails,
-everything goes back into the copy, a requester tells the user at the first
-start, and it is tried again at the next start. It can also be run by
-hand:
+What happened is in `SYS:System/apkg/finish.log`. Each step moves only
+what is still in the copy, and `SYS:System/apkg/progress` records that a
+run began, so a run cut off by a reset or a power cut goes on at the next
+start where it stopped. If a step fails, what came from the copy goes back
+into it, a requester tells the user at the first start, and it is tried
+again at the next start. It can also be run by hand:
 
 ```text
 Execute SYS:System/apkg/Finish SYS:

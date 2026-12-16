@@ -33,11 +33,11 @@ packages = ["packages/Welcome"]
 
 # The shared catalogue. Applications only: its system packages are not
 # trusted (system_packages = false). pin fixes the state of the catalogue
-# the applications below come from: a commit of its channel branch.
+# the applications below come from: the commit of a channel-* tag.
 [aros_packages]
 enabled = true
 system_packages = false
-pin = "fb9c9c602a93512b7c18251b795a8a9378c47fe5"
+pin = "bc7d4828fbd9fd54c9d6793edcaaecfc4094ee01"
 
 # Installed into SYS:Packages, each at exactly this version.
 [packages]

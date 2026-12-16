@@ -1,0 +1,55 @@
+; Runs on a distribution installed by InstallAROS from an ISO made with
+; scripts/make-distribution.py --without-post-install, at the first start
+; of its disk. Nothing finished the installation of apkg before this
+; start, and InstallAROS copied the applications without their protection
+; bits. S/Package-Startup must have started Finish, which moves the records
+; into place, repairs what does not verify, and verifies the system, apkg
+; and every application. The test waits for Finish to end.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+
+Lab wait
+If EXISTS SYS:System/apkg/finished
+  Skip waited
+EndIf
+If EXISTS SYS:System/apkg/finish.log
+  Search >NIL: SYS:System/apkg/finish.log "Not finished; the seed is kept" QUIET
+  If NOT WARN
+    Skip waited
+  EndIf
+EndIf
+Wait 5
+Skip wait BACK
+Lab waited
+
+If EXISTS SYS:System/apkg/finished
+  Echo "PASS first-start-finished-the-installation" >>RESULTS:results.txt
+Else
+  Echo "FAIL first-start-finished-the-installation" >>RESULTS:results.txt
+EndIf
+Copy SYS:System/apkg/finish.log RESULTS:finish.log
+Echo "CONTAINS nothing-finished-it-before finish.log Finishing the installation of apkg on SYS:" >>RESULTS:results.txt
+Echo "CONTAINS finish-log-says-finished finish.log Finished: apkg manages SYS:" >>RESULTS:results.txt
+If EXISTS SYS:Prefs/Env-Archive/SYS/Packages/apkg-setup
+  Echo "FAIL first-start-step-removed" >>RESULTS:results.txt
+Else
+  Echo "PASS first-start-step-removed" >>RESULTS:results.txt
+EndIf
+
+C:apkg >RESULTS:verify.txt *>RESULTS:verify-errors.txt verify SYS: aros-base
+Echo "VERIFY system-verifies verify.txt" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-apkg.txt *>RESULTS:verify-apkg-errors.txt verify SYS: apkg
+Echo "VERIFY apkg-verifies verify-apkg.txt" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-limpet.txt *>RESULTS:verify-limpet-errors.txt verify SYS:Packages limpet
+Echo "VERIFY limpet-verifies verify-limpet.txt" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-eza.txt *>RESULTS:verify-eza-errors.txt verify SYS:Packages eza
+Echo "VERIFY eza-verifies verify-eza.txt" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-fastfetch.txt *>RESULTS:verify-fastfetch-errors.txt verify SYS:Packages fastfetch
+Echo "VERIFY fastfetch-verifies verify-fastfetch.txt" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-welcome.txt *>RESULTS:verify-welcome-errors.txt verify SYS:Packages welcome
+Echo "VERIFY welcome-verifies verify-welcome.txt" >>RESULTS:results.txt
+List >RESULTS:list-limpet.txt SYS:Packages/limpet ALL
+Copy SYS:.apkg/state RESULTS:system-state.txt
+Copy SYS:Packages/.apkg/state RESULTS:apps-state.txt
+Echo "done" >RESULTS:done

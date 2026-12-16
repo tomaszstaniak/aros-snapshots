@@ -1,9 +1,10 @@
 ; Runs on a distribution installed by InstallAROS from an ISO that
 ; scripts/make-distribution.py made (examples/distribution), started from
 ; its disk, after tests/distribution-installer has put apkg's records back
-; into SYS:System/apkg. The first start must have finished the
-; installation of apkg by itself: the records moved into place, the
-; variable that started it gone. Then the system must be registered and verify, the
+; into SYS:System/apkg and cut two runs of Finish off. This start must have
+; taken the cut-off run up and finished the installation of apkg by
+; itself: the records moved into place, the variable that started it and
+; the progress records gone. Then the system must be registered and verify, the
 ; applications and software sources of the distribution be there, AROS
 ; Packages trusted for applications only, the update source named, apkg
 ; and PkgManager start, and the distribution's own files be in place.
@@ -21,6 +22,12 @@ EndIf
 Copy SYS:System/apkg/finish.log RESULTS:finish.log
 Echo "CONTAINS first-start-did-it finish.log Finishing the installation of apkg on SYS:" >>RESULTS:results.txt
 Echo "CONTAINS finish-log-says-finished finish.log Finished: apkg manages SYS:" >>RESULTS:results.txt
+Echo "CONTAINS first-start-took-up-the-cut-off-run finish.log Taking up the run that was cut off, on SYS:" >>RESULTS:results.txt
+If EXISTS SYS:System/apkg/progress
+  Echo "FAIL progress-records-removed" >>RESULTS:results.txt
+Else
+  Echo "PASS progress-records-removed" >>RESULTS:results.txt
+EndIf
 If EXISTS SYS:System/apkg/seed/system
   Echo "FAIL seed-moved-not-copied" >>RESULTS:results.txt
 Else
@@ -56,6 +63,10 @@ C:apkg >RESULTS:verify-limpet.txt *>RESULTS:verify-limpet-errors.txt verify SYS:
 Echo "VERIFY limpet-verifies verify-limpet.txt" >>RESULTS:results.txt
 C:apkg >RESULTS:verify-welcome.txt *>RESULTS:verify-welcome-errors.txt verify SYS:Packages welcome
 Echo "VERIFY own-package-verifies verify-welcome.txt" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-eza.txt *>RESULTS:verify-eza-errors.txt verify SYS:Packages eza
+Echo "VERIFY eza-verifies verify-eza.txt" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-fastfetch.txt *>RESULTS:verify-fastfetch-errors.txt verify SYS:Packages fastfetch
+Echo "VERIFY fastfetch-verifies verify-fastfetch.txt" >>RESULTS:results.txt
 C:apkg >RESULTS:sources.txt *>RESULTS:sources-errors.txt source-list SYS:Packages
 Echo "CONTAINS own-repository-listed sources.txt $repochannel" >>RESULTS:results.txt
 Echo "CONTAINS aros-packages-listed sources.txt raw.githubusercontent.com/tomaszstaniak/arospkg-index/channel/x86_64-aros-v1-native" >>RESULTS:results.txt

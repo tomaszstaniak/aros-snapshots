@@ -1,0 +1,17 @@
+; Runs on a second installation made with InstallAROS from the same ISO as
+; the one tests/distribution-installer checks. Its roots must have
+; identities of their own: the workflow compares the root_id of these
+; states with the ISO's and the first installation's.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+If EXISTS SYS:System/apkg/finished
+  Echo "PASS installer-finished-the-installation" >>RESULTS:results.txt
+Else
+  Echo "FAIL installer-finished-the-installation" >>RESULTS:results.txt
+EndIf
+C:apkg >RESULTS:verify.txt *>RESULTS:verify-errors.txt verify SYS: aros-base
+Echo "VERIFY system-verifies verify.txt" >>RESULTS:results.txt
+Copy SYS:.apkg/state RESULTS:system-state.txt
+Copy SYS:Packages/.apkg/state RESULTS:apps-state.txt
+Echo "done" >RESULTS:done

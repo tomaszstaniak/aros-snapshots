@@ -3,12 +3,15 @@ name: Acceptance test of apkg with a distribution
 # The whole way from an author's application to a user's updated system,
 # on AROS x86_64 ABIv1 in QEMU:
 #   1. an application is packed with the author tools (three versions) and
-#      put into a test repository; apkg and PkgManager are built twice from
-#      the same sources, each build with its own version text
-#      (scripts/label-cc.sh), so the two differ in their bytes;
+#      put into a test repository; apkg and PkgManager are built twice, the
+#      first build from the released engine (released_apkg_ref), the second
+#      from the candidate (apkg_ref), each with its own version text
+#      (scripts/label-cc.sh); with both refs the same, the two builds differ
+#      only in that text;
 #   2. a distribution 1.0 is made from the older snapshot with
-#      scripts/make-distribution.py and the first build; a distribution 1.1
-#      from the newer snapshot, same keys, with the second build. Both come
+#      scripts/make-distribution.py, the first build and the released
+#      engine's host tools; a distribution 1.1 from the newer snapshot, same
+#      keys, with the second build and the candidate's tools. Both come
 #      with AROS Packages and the distribution's update source;
 #   3. InstallAROS installs 1.0 and its post-install script moves apkg's
 #      records into place. Started from its disk, the user checks the first
@@ -34,7 +37,10 @@ on:
         description: Tag of the newer snapshot (distribution 1.1)
         required: true
       apkg_ref:
-        description: Commit or branch of pomaros/apkg-fusion
+        description: Commit or branch of pomaros/apkg-fusion, the candidate (distribution 1.1)
+        default: 2452df400f234efec834b8b05a2bfa250eabbc1d
+      released_apkg_ref:
+        description: Commit of pomaros/apkg-fusion the installed system starts with (distribution 1.0)
         default: 259379effe08fb63040c79275f66ba1953d2257f
 
 env:
@@ -81,15 +87,20 @@ jobs:
       - name: Build apkg and PkgManager twice
         shell: bash
         run: |
-          git init -q "$ROOT/apkg" && cd "$ROOT/apkg"
-          git fetch -q --depth 1 "$APKG_REPO" "${{ inputs.apkg_ref }}" && git checkout -q FETCH_HEAD
-          echo "apkg-fusion $(git rev-parse --short HEAD)" >> "$GITHUB_STEP_SUMMARY"
-          make -s build/apkg
+          for b in A B; do
+            ref=$([ $b = A ] && echo "${{ inputs.released_apkg_ref }}" || echo "${{ inputs.apkg_ref }}")
+            dir=$([ $b = A ] && echo "$ROOT/apkg-released" || echo "$ROOT/apkg")
+            git init -q "$dir" && cd "$dir"
+            git fetch -q --depth 1 "$APKG_REPO" "$ref" && git checkout -q FETCH_HEAD
+            echo "build $b: apkg-fusion $(git rev-parse --short HEAD)" >> "$GITHUB_STEP_SUMMARY"
+            make -s build/apkg
+          done
           # The SDK of the older snapshot: the programs must run on both.
           xorriso -osirrox on:auto_chmod_on -indev "$ROOT"/older/*.iso -extract /Developer "$ROOT/sdk" >/dev/null 2>&1
           chmod -R u+w "$ROOT/sdk"
           for b in A B; do
             label=$([ $b = A ] && echo "$LABEL_A" || echo "$LABEL_B")
+            cd "$([ $b = A ] && echo "$ROOT/apkg-released" || echo "$ROOT/apkg")"
             LABEL_CC="$ROOT/toolchain/x86_64-aros-gcc" LABEL="$label" AROS_CC="$GITHUB_WORKSPACE/scripts/label-cc.sh" \
               AROS_V1_TC="$ROOT/toolchain" AROS_V1_SDK="$ROOT/sdk" OUT="$ROOT/aros-bin-$b" \
               sh tools/build-pkgmanager-mainline.sh >/dev/null
@@ -144,6 +155,7 @@ jobs:
           for v in 1.0 1.1; do
             tag=$([ $v = 1.0 ] && echo "${{ inputs.older }}" || echo "${{ inputs.newer }}")
             bin=$([ $v = 1.0 ] && echo "$ROOT/aros-bin-A" || echo "$ROOT/aros-bin-B")
+            src=$([ $v = 1.0 ] && echo "$ROOT/apkg-released" || echo "$ROOT/apkg")
             {
               echo "name = \"Acceptance AROS\""
               echo "version = \"$v\""
@@ -151,7 +163,7 @@ jobs:
               echo "keys = \"keys\""
               echo "channel = \"channel\""
               echo "system_source = \"https://example.org/acceptance-aros/system/pc-x86_64\""
-              echo "apkg = \"$ROOT/apkg\""
+              echo "apkg = \"$src\""
               echo "apkg_aros = \"$bin/apkg\""
               echo "pkgmanager_aros = \"$bin/PkgManager\""
               echo "trust = [\"apps-policy.json\"]"

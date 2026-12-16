@@ -2,6 +2,8 @@
 first-start-finished-the-installation
 first-start-did-it
 finish-log-says-finished
+first-start-took-up-the-cut-off-run
+progress-records-removed
 seed-moved-not-copied
 first-start-step-removed
 aros-base-is-registered
@@ -13,6 +15,8 @@ fastfetch-installed
 own-package-installed
 limpet-verifies
 own-package-verifies
+eza-verifies
+fastfetch-verifies
 own-repository-listed
 aros-packages-listed
 no-temporary-address

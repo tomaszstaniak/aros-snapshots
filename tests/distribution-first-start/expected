@@ -1,0 +1,11 @@
+# The checks tests/distribution-first-start/run must report.
+first-start-finished-the-installation
+nothing-finished-it-before
+finish-log-says-finished
+first-start-step-removed
+system-verifies
+apkg-verifies
+limpet-verifies
+eza-verifies
+fastfetch-verifies
+welcome-verifies

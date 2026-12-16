@@ -11,18 +11,26 @@ name: Test building a distribution from a snapshot
 # The 1.0 ISO is installed with InstallAROS on an empty disk, twice (the
 # second time over the first). InstallAROS's post-install script finishes
 # the installation of apkg on the new disk (tests/distribution-installer
-# checks it), then the records are put back as if it had not run, and the
-# next start of the disk finishes it by itself. tests/distribution checks
-# that and what the distribution brings: registered and verified system,
-# the applications, the software sources, the trust policy, the update
-# source, apkg and PkgManager.
+# checks it and that every application verifies). Then the records are put
+# back and two runs of Finish are cut off after a step, as by a reset; the
+# next start of the disk takes the run up and finishes it.
+# tests/distribution checks that and what the distribution brings:
+# registered and verified system, the applications, the software sources,
+# the trust policy, the update source, apkg and PkgManager.
+#
+# The same ISO is installed a second time on another disk, and an ISO made
+# with --without-post-install on a third: there nothing finishes apkg
+# before the first start, and the applications lose their protection bits
+# in InstallAROS's copy (tests/distribution-first-start). Every
+# installation must have root identities of its own, for the system and
+# for the applications root (scripts/check-root-ids.py).
 
 on:
   workflow_dispatch:
     inputs:
       apkg_ref:
         description: Commit or branch of pomaros/apkg-fusion
-        default: 259379effe08fb63040c79275f66ba1953d2257f
+        default: 2452df400f234efec834b8b05a2bfa250eabbc1d
 
 env:
   AROS_REPO: https://github.com/aros-development-team/AROS
@@ -107,6 +115,13 @@ jobs:
             echo "second: \`$(tail -n 1 "$ROOT/make-1.0-again.log")\`"
           } >> "$GITHUB_STEP_SUMMARY"
           python3 scripts/compare-distributions.py "$ROOT/first/example-1.0.iso.contents.json" "$d/example-1.0.iso.contents.json" > /dev/null
+          # The same from its own copy of the drawer, with InstallAROS's
+          # post-install script as the snapshot has it.
+          n="$ROOT/example-nopost"
+          cp -R "$ROOT/example-pristine" "$n"
+          mkdir -p "$n/example-1.0-work" "$ROOT/nopost" && cp -R "$ROOT/example-first/example-1.0-work/cache" "$n/example-1.0-work/"
+          python3 scripts/make-distribution.py "$n/distribution.toml" "$ROOT/nopost/example-1.0.iso" --local-repository \
+            --without-post-install --work "$n/example-1.0-work" > "$ROOT/make-1.0-nopost.log"
 
       - name: Make the next update, 1.1
         shell: bash
@@ -153,14 +168,38 @@ jobs:
               --name distribution --title "The installed distribution after its first start finished the installation" \
               --out "$ROOT/results/disk" --accel "$accel" --run-timeout 600 --summary "$GITHUB_STEP_SUMMARY" || rc=$?
           fi
-          # Whether the installed roots have identities of their own.
-          python3 - "$ROOT/make-1.0.log" "$ROOT/results/disk/distribution" >> "$GITHUB_STEP_SUMMARY" <<'PY' || true
-          import json, sys
-          r = json.loads(open(sys.argv[1]).read().splitlines()[-1])
-          disk = json.load(open(f'{sys.argv[2]}/system-state.txt'))['body']['root_id']
-          print(f"\nroot_id of SYS: on the ISO {r['root_id']}, on the installed disk {disk}: "
-                f"{'the same' if disk == r['root_id'] else 'renewed'} ({r['root_identity']})")
-          PY
+          # A second installation from the same ISO, on another disk.
+          if [ $rc -eq 0 ]; then
+            python3 scripts/install-test.py --iso "$iso" --out "$ROOT/results/install-2" \
+              --accel "$accel" --keep-disk "$ROOT/disk-2.img" --summary "$GITHUB_STEP_SUMMARY" || rc=$?
+          fi
+          if [ $rc -eq 0 ]; then
+            python3 scripts/install-test.py --run-on-disk "$ROOT/disk-2.img" --tests-input tests/distribution-identity \
+              --name identity --title "A second installation from the same ISO" \
+              --out "$ROOT/results/identity" --accel "$accel" --summary "$GITHUB_STEP_SUMMARY" || rc=$?
+          fi
+          rm -f "$ROOT/disk-2.img"
+          # An installation whose post-install step never ran.
+          if [ $rc -eq 0 ]; then
+            python3 scripts/install-test.py --iso "$ROOT/nopost/example-1.0.iso" --out "$ROOT/results/install-nopost" \
+              --accel "$accel" --keep-disk "$ROOT/disk-3.img" --summary "$GITHUB_STEP_SUMMARY" || rc=$?
+          fi
+          if [ $rc -eq 0 ]; then
+            python3 scripts/install-test.py --run-on-disk "$ROOT/disk-3.img" --tests-input tests/distribution-first-start \
+              --name first-start --title "Without the post-install step: the first start finishes apkg and repairs the applications" \
+              --out "$ROOT/results/first-start" --accel "$accel" --run-timeout 900 --summary "$GITHUB_STEP_SUMMARY" || rc=$?
+          fi
+          rm -f "$ROOT/disk-3.img"
+          # Every installation has root identities of its own.
+          if [ $rc -eq 0 ]; then
+            python3 scripts/check-root-ids.py \
+              --iso "ISO" "$ROOT/make-1.0.log" --iso "ISO without post-install" "$ROOT/make-1.0-nopost.log" \
+              --disk "installation 1" "$ROOT/results/installer/installer" ISO \
+              --disk "installation 1 after the cut-off runs" "$ROOT/results/disk/distribution" ISO \
+              --disk "installation 2" "$ROOT/results/identity/identity" ISO \
+              --disk "installation 3, no post-install" "$ROOT/results/first-start/first-start" "ISO without post-install" \
+              >> "$GITHUB_STEP_SUMMARY" || rc=$?
+          fi
           find "$ROOT/results" -name '*.ppm' | while read -r f; do pnmtopng "$f" > "${f%.ppm}.png" && rm "$f"; done
           exit $rc
 
@@ -174,3 +213,4 @@ jobs:
             /home/runner/aros/results
             /home/runner/aros/make-*.log
             /home/runner/aros/first/example-1.0.iso.contents.json
+            /home/runner/aros/nopost/example-1.0.iso.contents.json

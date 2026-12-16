@@ -114,15 +114,20 @@ SETUP_DRAWER = 'System/apkg'
 PACKAGE_STARTUP = """; {name} {version}: when the installation of the package manager apkg
 ; was not finished after InstallAROS, the first start of the installed
 ; system finishes it: SYS:{drawer}/Finish moves apkg's records into place.
-; Started by S:Startup-Sequence through ENVARC:SYS/Packages/{variable},
+; A run that was cut off (SYS:{drawer}/progress) is taken up at the next
+; start. Started by S:Startup-Sequence through ENVARC:SYS/Packages/{variable},
 ; which Finish removes when it is done. On the boot ISO the records are in
 ; place beside the seed, and nothing happens.
 ; No Quit here: S:Startup-Sequence runs this script inline, and Quit would
 ; end the whole startup (no Workbench). Finish runs as its own process.
 If NOT EXISTS SYS:{drawer}/finished
-  If NOT EXISTS SYS:.apkg
-    If EXISTS SYS:{drawer}/seed/system
-      Run >NIL: Execute SYS:{drawer}/Finish-At-Start
+  If EXISTS SYS:{drawer}/progress/started
+    Run >NIL: Execute SYS:{drawer}/Finish-At-Start
+  Else
+    If NOT EXISTS SYS:.apkg
+      If EXISTS SYS:{drawer}/seed/system
+        Run >NIL: Execute SYS:{drawer}/Finish-At-Start
+      EndIf
     EndIf
   EndIf
 EndIf
@@ -132,13 +137,17 @@ FINISH_AT_START = """; {name} {version}: started at the first start of the insta
 Stack 40960
 Execute SYS:{drawer}/Finish SYS:
 If NOT EXISTS SYS:{drawer}/finished
-  C:RequestChoice "Package manager" "The installation of the package manager apkg could not be finished.*NWhat happened is in SYS:{drawer}/finish.log.*N*NTo try again, open a Shell and type*N  Execute SYS:{drawer}/Finish SYS:*N*NIt is tried again at every start until it succeeds." "OK"
+  If NOT EXISTS ENV:{stop}
+    C:RequestChoice "Package manager" "The installation of the package manager apkg could not be finished.*NWhat happened is in SYS:{drawer}/finish.log.*N*NTo try again, open a Shell and type*N  Execute SYS:{drawer}/Finish SYS:*N*NIt is tried again at every start until it succeeds." "OK"
+  EndIf
 EndIf
 """
 # Moves the seed into place on TARGET (the new system's volume after
-# InstallAROS, or SYS: at its first start) and checks it. A step cut off
-# by a reset is taken up again; when a step fails, everything goes back
-# into the seed, so the script can run again.
+# InstallAROS, or SYS: at its first start) and checks it. Every step looks
+# at what is on the disk, so a run cut off by a reset is taken up by the
+# next one; SYS:{drawer}/progress records that a run started and what the
+# seed held then. When a step fails, what this installation put in place
+# goes back into the seed, so the script can run again.
 FINISH = """; {name} {version}: finishes the installation of the package manager apkg
 ; on a system installed with InstallAROS, which copies only fixed drawers.
 ; The seed in this drawer holds apkg's records as the boot ISO has them.
@@ -150,9 +159,14 @@ FINISH = """; {name} {version}: finishes the installation of the package manager
 ;   seed/apps            to  TARGETPackages/.apkg         their registry
 ;   seed/apps-sources    to  TARGETPackages.apkg-sources  the software sources
 ;
-; Then the system is verified. A run cut off in the middle goes on with
-; what is still in the seed. When a step fails, everything goes back into
-; the seed and the reason is in finish.log; the script can be run again:
+; Then the system, apkg and every application are verified; an application
+; whose files lost their protection bits in a copy is repaired first.
+;
+; progress/started says a run began; progress/had-* say what the seed held
+; then. Each step moves only what is still in the seed, so a run cut off by
+; a reset goes on where it stopped, at the next start or by hand. When a
+; step fails, only what was in the seed goes back into it, the reason is in
+; finish.log, and the script can be run again:
 ;
 ;   Execute SYS:{drawer}/Finish SYS:
 ;
@@ -163,172 +177,295 @@ FINISH = """; {name} {version}: finishes the installation of the package manager
 .KET }}
 FailAt 21
 Stack 8388608
-If EXISTS {{target}}{drawer}/finished
+If EXISTS @D@/finished
+  If EXISTS @D@/leftover
+    Delete >NIL: @D@/leftover ALL QUIET
+  EndIf
+  If EXISTS @P@
+    Delete >NIL: @P@ ALL QUIET
+  EndIf
   Echo "{{target}}: the installation of apkg is finished already."
   Skip end
 EndIf
-If EXISTS {{target}}.apkg
-  If EXISTS {{target}}{drawer}/seed/system
-    Echo "{{target}} has apkg's records and a seed of them: a boot medium, or not installed from it."
+If EXISTS @P@/started
+  Echo >>@LOG@ "Taking up the run that was cut off, on {{target}} ({name} {version})"
+Else
+  If EXISTS @T@.apkg
+    If EXISTS @S@/system
+      Echo "{{target}} has apkg's records and a seed of them: a boot medium, or not installed from it."
+    Else
+      Echo "{{target}} has apkg's records and no seed of them: nothing to finish."
+    EndIf
     Skip end
   EndIf
-Else
-  If NOT EXISTS {{target}}{drawer}/seed/system
+  If NOT EXISTS @S@/system
     Echo "{{target}}{drawer} holds no seed: not a system installed from the boot ISO."
     Skip end
   EndIf
-EndIf
-Echo >>{{target}}{drawer}/finish.log "Finishing the installation of apkg on {{target}} ({name} {version})"
-If EXISTS {{target}}{drawer}/seed/system-sources
-  If EXISTS {{target}}.apkg-sources
-    Echo >>{{target}}{drawer}/finish.log "{{target}}.apkg-sources exists already; it is not replaced."
-    Skip failed
+  Echo >>@LOG@ "Finishing the installation of apkg on {{target}} ({name} {version})"
+  If EXISTS @S@/system-sources
+    If EXISTS @T@.apkg-sources
+      Echo >>@LOG@ "{{target}}.apkg-sources exists already; it is not replaced."
+      Skip failed
+    EndIf
   EndIf
-EndIf
-If EXISTS {{target}}{drawer}/seed/Packages
-  If EXISTS {{target}}Packages
-    Echo >>{{target}}{drawer}/finish.log "{{target}}Packages exists already; it is not replaced."
-    Skip failed
+  If EXISTS @S@/Packages
+    If EXISTS @T@Packages
+      Echo >>@LOG@ "{{target}}Packages exists already; it is not replaced."
+      Skip failed
+    EndIf
   EndIf
-EndIf
-If EXISTS {{target}}{drawer}/seed/apps-sources
-  If EXISTS {{target}}Packages.apkg-sources
-    Echo >>{{target}}{drawer}/finish.log "{{target}}Packages.apkg-sources exists already; it is not replaced."
+  If EXISTS @S@/apps-sources
+    If EXISTS @T@Packages.apkg-sources
+      Echo >>@LOG@ "{{target}}Packages.apkg-sources exists already; it is not replaced."
+      Skip failed
+    EndIf
+  EndIf
+  MakeDir >NIL: @P@
+  If EXISTS @S@/system-sources
+    Echo >@P@/had-system-sources "yes"
+  EndIf
+  If EXISTS @S@/Packages
+    Echo >@P@/had-packages "yes"
+  EndIf
+  If EXISTS @S@/apps
+    Echo >@P@/had-apps "yes"
+  EndIf
+  If EXISTS @S@/apps-sources
+    Echo >@P@/had-apps-sources "yes"
+  EndIf
+  ; Written last: a run is taken up only with everything above in place.
+  Echo >@P@/started "started"
+  If NOT EXISTS @P@/started
+    Echo >>@LOG@ "{{target}}{drawer}/progress cannot be written."
     Skip failed
   EndIf
 EndIf
 
-If EXISTS {{target}}{drawer}/seed/system
-  Rename {{target}}{drawer}/seed/system {{target}}.apkg QUIET
+If EXISTS @S@/system
+  Rename @S@/system @T@.apkg QUIET
   If WARN
-    Echo >>{{target}}{drawer}/finish.log "Moving the system's registry to {{target}}.apkg failed."
+    Echo >>@LOG@ "Moving the system's registry to {{target}}.apkg failed."
     Skip undo
   EndIf
 EndIf
-If EXISTS {{target}}{drawer}/seed/system-sources
-  Rename {{target}}{drawer}/seed/system-sources {{target}}.apkg-sources QUIET
+If NOT EXISTS @T@.apkg
+  Echo >>@LOG@ "{{target}}.apkg is missing, and the seed does not hold it."
+  Skip undo
+EndIf
+@STOP:system@
+If EXISTS @S@/system-sources
+  Rename @S@/system-sources @T@.apkg-sources QUIET
   If WARN
-    Echo >>{{target}}{drawer}/finish.log "Moving the update source to {{target}}.apkg-sources failed."
+    Echo >>@LOG@ "Moving the update source to {{target}}.apkg-sources failed."
     Skip undo
   EndIf
 EndIf
+@STOP:system-sources@
 ; InstallAROS copies files without their protection bits, which apkg
 ; records for applications (the modes in their packages). From the boot
 ; medium the applications are therefore copied with CLONE from the
-; medium's seed; only at the first start, without the medium, the copy
-; InstallAROS made is moved.
-If EXISTS {{target}}{drawer}/seed/Packages
-  If NOT "{{target}}" EQ "SYS:"
-    If EXISTS SYS:{drawer}/seed/Packages
-      MakeDir >NIL: {{target}}Packages
-      Copy SYS:{drawer}/seed/Packages {{target}}Packages ALL CLONE QUIET
-      If WARN
-        Echo >>{{target}}{drawer}/finish.log "Copying the applications from the boot medium to {{target}}Packages failed."
-        Skip undo
+; medium's seed, into a drawer that gets its name only when the copy is
+; whole; without the medium, the copy InstallAROS made is moved, and the
+; applications are repaired below.
+If EXISTS @P@/had-packages
+  If EXISTS @T@Packages.apkg-new
+    Delete >NIL: @T@Packages.apkg-new ALL QUIET
+  EndIf
+  If EXISTS @T@Packages.apkg-old
+    Delete >NIL: @T@Packages.apkg-old ALL QUIET
+  EndIf
+  If NOT EXISTS @T@Packages
+    If EXISTS @S@/Packages
+      If NOT "{{target}}" EQ "SYS:"
+        If EXISTS SYS:{drawer}/seed/Packages
+          MakeDir >NIL: @T@Packages.apkg-new
+          Copy SYS:{drawer}/seed/Packages @T@Packages.apkg-new ALL CLONE QUIET
+          If WARN
+            Echo >>@LOG@ "Copying the applications from the boot medium to {{target}}Packages failed."
+            Skip undo
+          EndIf
+          Rename @T@Packages.apkg-new @T@Packages QUIET
+          If WARN
+            Echo >>@LOG@ "Naming the copy of the applications {{target}}Packages failed."
+            Skip undo
+          EndIf
+        EndIf
       EndIf
-      Delete >NIL: {{target}}{drawer}/seed/Packages ALL QUIET
     EndIf
   EndIf
-EndIf
-If EXISTS {{target}}{drawer}/seed/Packages
-  Rename {{target}}{drawer}/seed/Packages {{target}}Packages QUIET
-  If WARN
-    Echo >>{{target}}{drawer}/finish.log "Moving the applications to {{target}}Packages failed."
-    Skip undo
+  If NOT EXISTS @T@Packages
+    If EXISTS @S@/Packages
+      Rename @S@/Packages @T@Packages QUIET
+      If WARN
+        Echo >>@LOG@ "Moving the applications to {{target}}Packages failed."
+        Skip undo
+      EndIf
+      Echo >>@LOG@ "The applications were copied by InstallAROS, which leaves out protection bits; they are repaired where they do not verify."
+    EndIf
   EndIf
-  Echo >>{{target}}{drawer}/finish.log "The applications were copied by InstallAROS, which leaves out protection bits; apkg verify may list their files as changed."
-EndIf
-If EXISTS {{target}}{drawer}/seed/apps
-  Rename {{target}}{drawer}/seed/apps {{target}}Packages/.apkg QUIET
-  If WARN
-    Echo >>{{target}}{drawer}/finish.log "Moving the applications' registry to {{target}}Packages/.apkg failed."
-    Skip undo
-  EndIf
-EndIf
-If EXISTS {{target}}{drawer}/seed/apps-sources
-  Rename {{target}}{drawer}/seed/apps-sources {{target}}Packages.apkg-sources QUIET
-  If WARN
-    Echo >>{{target}}{drawer}/finish.log "Moving the software sources to {{target}}Packages.apkg-sources failed."
+  If NOT EXISTS @T@Packages
+    Echo >>@LOG@ "{{target}}Packages is missing, and the seed does not hold it."
     Skip undo
   EndIf
 EndIf
+@STOP:packages@
+If EXISTS @S@/apps
+  Rename @S@/apps @T@Packages/.apkg QUIET
+  If WARN
+    Echo >>@LOG@ "Moving the applications' registry to {{target}}Packages/.apkg failed."
+    Skip undo
+  EndIf
+EndIf
+@STOP:apps@
+If EXISTS @S@/apps-sources
+  Rename @S@/apps-sources @T@Packages.apkg-sources QUIET
+  If WARN
+    Echo >>@LOG@ "Moving the software sources to {{target}}Packages.apkg-sources failed."
+    Skip undo
+  EndIf
+EndIf
+@STOP:apps-sources@
 
 {identity}
+@STOP:identity@
 
-C:apkg >>{{target}}{drawer}/finish.log verify {{target}} aros-base
+C:apkg >>@LOG@ verify {{target}} aros-base{strict}
 If WARN
-  Echo >>{{target}}{drawer}/finish.log "The system does not verify against aros-base (above)."
+  Echo >>@LOG@ "The system does not verify against aros-base (above)."
   Skip undo
 EndIf
 {verify_apkg}
-If EXISTS {{target}}Packages/.apkg
-  C:apkg >>{{target}}{drawer}/finish.log list {{target}}Packages
-  If WARN
-    Echo >>{{target}}{drawer}/finish.log "The applications' registry cannot be read (above)."
-    Skip undo
-  EndIf
-EndIf
+{verify_apps}
 
-If EXISTS {{target}}Prefs/Env-Archive/SYS/Packages/{variable}
-  Delete >NIL: {{target}}Prefs/Env-Archive/SYS/Packages/{variable} QUIET
+If EXISTS @T@Prefs/Env-Archive/SYS/Packages/{variable}
+  Delete >NIL: @T@Prefs/Env-Archive/SYS/Packages/{variable} QUIET
 EndIf
 If "{{target}}" EQ "SYS:"
   If EXISTS ENV:SYS/Packages/{variable}
     Delete >NIL: ENV:SYS/Packages/{variable} QUIET
   EndIf
 EndIf
-Echo >{{target}}{drawer}/finished "finished"
-Echo >>{{target}}{drawer}/finish.log "Finished: apkg manages {{target}} and {{target}}Packages."
+; The seed's applications are left only after a copy from the medium.
+If EXISTS @S@/Packages
+  Rename @S@/Packages @D@/leftover QUIET
+EndIf
+Echo >@D@/finished "finished"
+Delete >NIL: @P@ ALL QUIET
+If EXISTS @D@/leftover
+  Delete >NIL: @D@/leftover ALL QUIET
+EndIf
+Echo >>@LOG@ "Finished: apkg manages {{target}} and {{target}}Packages."
 Echo "The installation of apkg on {{target}} is finished."
 Skip end
 
 Lab undo
-If EXISTS {{target}}Packages.apkg-sources
-  Rename {{target}}Packages.apkg-sources {{target}}{drawer}/seed/apps-sources QUIET
-EndIf
-If EXISTS {{target}}Packages/.apkg
-  Rename {{target}}Packages/.apkg {{target}}{drawer}/seed/apps QUIET
-EndIf
-If EXISTS {{target}}Packages
-  If EXISTS {{target}}{drawer}/seed/Packages
-    Delete >NIL: {{target}}Packages ALL QUIET
-  Else
-    Rename {{target}}Packages {{target}}{drawer}/seed/Packages QUIET
+; Only what the seed held when the run started goes back; what was on the
+; disk before stays.
+Echo >>@LOG@ "Putting apkg's records back into the seed."
+If EXISTS @P@/had-apps-sources
+  If EXISTS @T@Packages.apkg-sources
+    Rename @T@Packages.apkg-sources @S@/apps-sources QUIET
   EndIf
 EndIf
-If EXISTS {{target}}.apkg-sources
-  Rename {{target}}.apkg-sources {{target}}{drawer}/seed/system-sources QUIET
+If EXISTS @P@/had-apps
+  If EXISTS @T@Packages/.apkg
+    Rename @T@Packages/.apkg @S@/apps QUIET
+  EndIf
 EndIf
-If EXISTS {{target}}.apkg
-  Rename {{target}}.apkg {{target}}{drawer}/seed/system QUIET
+If EXISTS @P@/had-packages
+  If EXISTS @T@Packages.apkg-new
+    Delete >NIL: @T@Packages.apkg-new ALL QUIET
+  EndIf
+  If EXISTS @T@Packages
+    If EXISTS @S@/Packages
+      Rename @T@Packages @T@Packages.apkg-old QUIET
+      Delete >NIL: @T@Packages.apkg-old ALL QUIET
+    Else
+      Rename @T@Packages @S@/Packages QUIET
+    EndIf
+  EndIf
+EndIf
+If EXISTS @P@/had-system-sources
+  If EXISTS @T@.apkg-sources
+    Rename @T@.apkg-sources @S@/system-sources QUIET
+  EndIf
+EndIf
+If EXISTS @T@.apkg
+  Rename @T@.apkg @S@/system QUIET
+EndIf
+If EXISTS @P@
+  Delete >NIL: @P@ ALL QUIET
 EndIf
 Lab failed
-Echo >>{{target}}{drawer}/finish.log "Not finished; the seed is kept. To try again: Execute SYS:{drawer}/Finish {{target}}"
+Echo >>@LOG@ "Not finished; the seed is kept. To try again: Execute SYS:{drawer}/Finish {{target}}"
 Echo "The installation of apkg on {{target}} could not be finished; see {{target}}{drawer}/finish.log."
 Lab end
 """
-# Gives the copied roots identities of their own, with an apkg that can.
-IDENTITY_STEP = """C:apkg >>{{target}}{drawer}/finish.log root-renew {{target}} --yes
-If WARN
-  Echo >>{{target}}{drawer}/finish.log "Giving the system root an identity of its own failed."
-  Skip undo
-EndIf
-If EXISTS {{target}}Packages/.apkg
-  C:apkg >>{{target}}{drawer}/finish.log root-renew {{target}}Packages --yes
+# Gives the copied roots identities of their own, with an apkg that can;
+# progress/renewed-* keep a run that was cut off from doing it twice.
+IDENTITY_STEP = """If NOT EXISTS @P@/renewed-system
+  C:apkg >>@LOG@ root-renew {{target}} --yes
   If WARN
-    Echo >>{{target}}{drawer}/finish.log "Giving the applications root an identity of its own failed."
+    Echo >>@LOG@ "Giving the system root an identity of its own failed."
     Skip undo
+  EndIf
+  Echo >@P@/renewed-system "yes"
+EndIf
+If EXISTS @T@Packages/.apkg
+  If NOT EXISTS @P@/renewed-apps
+    C:apkg >>@LOG@ root-renew {{target}}Packages --yes
+    If WARN
+      Echo >>@LOG@ "Giving the applications root an identity of its own failed."
+      Skip undo
+    EndIf
+    Echo >@P@/renewed-apps "yes"
   EndIf
 EndIf"""
 NO_IDENTITY_STEP = """; ROOT IDENTITY: the apkg this ISO was made with has no command that
 ; gives a copied root an identity of its own (root-renew), so a system
 ; installed from it keeps the root_id of the ISO's roots.
-Echo >>{{target}}{drawer}/finish.log "Root identity: the ISO's, kept (this apkg has no root-renew)." """
-VERIFY_APKG = """C:apkg >>{{target}}{drawer}/finish.log verify {{target}} apkg
+Echo >>@LOG@ "Root identity: the ISO's, kept (this apkg has no root-renew)." """
+VERIFY_APKG = """C:apkg >>@LOG@ verify {{target}} apkg{strict}
 If WARN
-  Echo >>{{target}}{drawer}/finish.log "The package manager does not verify against its package (above)."
+  Echo >>@LOG@ "The package manager does not verify against its package (above)."
   Skip undo
 EndIf"""
+# Every preinstalled application is verified; one that does not verify
+# (InstallAROS left out its protection bits) is repaired from what its
+# root keeps, offline, and verified again.
+VERIFY_APP = """C:apkg >>@LOG@ verify {{target}}Packages {app}{strict}
+If WARN
+  Echo >>@LOG@ "{app} does not verify (above); repairing it."
+  C:apkg >>@LOG@ repair {{target}}Packages {app} --yes
+  C:apkg >>@LOG@ verify {{target}}Packages {app}{strict}
+  If WARN
+    Echo >>@LOG@ "{app} does not verify after the repair (above)."
+    Skip undo
+  EndIf
+EndIf"""
+# Testing only: with the variable set to a step's name, Finish stops after
+# that step, as if the machine had been reset there.
+STOP_VARIABLE = 'apkgfinishstop'
+STOP_STEP = """If "${stop}" EQ "{step}"
+  Echo >>@LOG@ "Stopped after the step {step} ({stop} is set): as if the machine had been reset."
+  Skip end
+EndIf"""
+
+def expand(template):
+    """The templates above with their short names filled in; what is left in
+    braces is filled by str.format in make_seed."""
+    for step in ('system', 'system-sources', 'packages', 'apps', 'apps-sources', 'identity'):
+        template = template.replace(f'@STOP:{step}@', STOP_STEP.replace('{stop}', STOP_VARIABLE).replace('{step}', step))
+    for short, full in (('@LOG@', '{{target}}{drawer}/finish.log'), ('@P@', '{{target}}{drawer}/progress'),
+                        ('@S@', '{{target}}{drawer}/seed'), ('@D@', '{{target}}{drawer}'), ('@T@', '{{target}}')):
+        template = template.replace(short, full)
+    return template
+
+
+FINISH, IDENTITY_STEP, NO_IDENTITY_STEP, VERIFY_APKG, VERIFY_APP = map(
+    expand, (FINISH, IDENTITY_STEP, NO_IDENTITY_STEP, VERIFY_APKG, VERIFY_APP))
+
 # InstallAROS runs PROGDIR:InstallAROS-Post-Install (SYS:Tools) once it has
 # copied the system, with $INSTALLEDSYS naming the new system's volume. The
 # installation is finished there, before the first start; if that fails,
@@ -546,6 +683,13 @@ def link_tree(src, dst):
             os.link(Path(root) / n, dst / rel / n)
 
 
+def has_strict_verify(tree):
+    """Whether the shipped C:apkg has `verify --strict`, which fails on a
+    changed or missing file; plain verify reports them with status 0."""
+    binary = tree / 'C/apkg'
+    return binary.is_file() and b'verify ROOT NAME [--strict]' in binary.read_bytes()
+
+
 def has_root_renew(tree):
     """Whether the apkg this ISO ships as C:apkg has `root-renew`, which gives
     a copied root an identity of its own. The installed system runs that
@@ -575,12 +719,16 @@ def make_seed(tree, c, apkg_src, has_apkg_package):
                 os.link(item, seed / 'Packages' / item.name)
         if (tree / 'Packages.apkg-sources').exists():
             link_tree(tree / 'Packages.apkg-sources', seed / 'apps-sources')
-    fill = dict(name=c['name'], version=c['version'], drawer=SETUP_DRAWER, variable=SETUP_VARIABLE)
+    fill = dict(name=c['name'], version=c['version'], drawer=SETUP_DRAWER, variable=SETUP_VARIABLE,
+                stop=STOP_VARIABLE, strict=' --strict' if has_strict_verify(tree) else '')
     renew = has_root_renew(tree)
     identity = (IDENTITY_STEP if renew else NO_IDENTITY_STEP).format(**fill)
     verify_apkg = VERIFY_APKG.format(**fill) if has_apkg_package else ''
+    apps = sorted(installed(tree / 'Packages')) if (tree / 'Packages/.apkg').exists() else []
+    verify_apps = '\n'.join(VERIFY_APP.format(app=app, **fill) for app in apps)
     (drawer / 'S').mkdir(parents=True)
-    (drawer / 'Finish').write_text(FINISH.format(identity=identity, verify_apkg=verify_apkg, **fill))
+    (drawer / 'Finish').write_text(FINISH.format(identity=identity, verify_apkg=verify_apkg,
+                                                 verify_apps=verify_apps, **fill))
     (drawer / 'S/Package-Startup').write_text(PACKAGE_STARTUP.format(**fill))
     (drawer / 'Finish-At-Start').write_text(FINISH_AT_START.format(**fill))
     env = tree / 'Prefs/Env-Archive/SYS/Packages'
@@ -617,6 +765,9 @@ def main():
                     help='only sign your packages into your repository, to publish it before the ISO')
     ap.add_argument('--local-repository', action='store_true',
                     help='list your repository by its local drawer instead of its address (test builds)')
+    ap.add_argument('--without-post-install', action='store_true',
+                    help="leave InstallAROS's post-install script as the snapshot has it (tests: the "
+                         'installed system then finishes apkg at its first start)')
     a = ap.parse_args()
     base = a.config.resolve().parent
     c = tomllib.loads(a.config.read_text())
@@ -678,9 +829,10 @@ def main():
         shutil.copytree(path('overlay'), tree, dirs_exist_ok=True)
 
     (tree / 'S/apkg-finish-install').write_text(FINISH_INSTALL)
-    post = tree / POST_INSTALL_FILE      # after any the snapshot or overlay has
-    before = post.read_text(errors='replace') if post.exists() else ''
-    post.write_text(before + POST_INSTALL.format(name=c['name'], version=c['version'], drawer=SETUP_DRAWER))
+    if not a.without_post_install:
+        post = tree / POST_INSTALL_FILE      # after any the snapshot or overlay has
+        before = post.read_text(errors='replace') if post.exists() else ''
+        post.write_text(before + POST_INSTALL.format(name=c['name'], version=c['version'], drawer=SETUP_DRAWER))
 
     say('packing apkg and aros-base into your channel')
     present = [f for f in APKG_FILES if (tree / f).is_file()]

@@ -2,9 +2,14 @@
 ; scripts/make-distribution.py made, started from its disk. InstallAROS's
 ; post-install script (SYS:Tools/InstallAROS-Post-Install of the ISO) must
 ; have finished the installation of apkg on the new disk before its first
-; start. Then the records are put back into SYS:System/apkg, as after an
-; installation whose post-install step did not run, so that the next start
-; shows that the system finishes it by itself (tests/distribution).
+; start, with the system, apkg and every application verifying.
+;
+; Then the records are put back into SYS:System/apkg and Finish is run
+; twice, stopped after a step each time as if the machine had been reset
+; there (apkgfinishstop). The next start must take the cut-off run up by
+; itself and finish it (tests/distribution). The protection bits stay right
+; here; an installation whose post-install step never ran is
+; tests/distribution-first-start.
 FailAt 21
 Echo "started" >RESULTS:started
 Stack 8388608
@@ -25,8 +30,18 @@ EndIf
 C:apkg >RESULTS:verify.txt *>RESULTS:verify-errors.txt verify SYS: aros-base
 Echo "VERIFY system-verifies-after-installer verify.txt" >>RESULTS:results.txt
 
+C:apkg >RESULTS:verify-apkg.txt *>RESULTS:verify-apkg-errors.txt verify SYS: apkg
+Echo "VERIFY apkg-verifies-after-installer verify-apkg.txt" >>RESULTS:results.txt
 C:apkg >RESULTS:verify-limpet.txt *>RESULTS:verify-limpet-errors.txt verify SYS:Packages limpet
 Echo "VERIFY limpet-verifies-after-installer verify-limpet.txt" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-eza.txt *>RESULTS:verify-eza-errors.txt verify SYS:Packages eza
+Echo "VERIFY eza-verifies-after-installer verify-eza.txt" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-fastfetch.txt *>RESULTS:verify-fastfetch-errors.txt verify SYS:Packages fastfetch
+Echo "VERIFY fastfetch-verifies-after-installer verify-fastfetch.txt" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-welcome.txt *>RESULTS:verify-welcome-errors.txt verify SYS:Packages welcome
+Echo "VERIFY welcome-verifies-after-installer verify-welcome.txt" >>RESULTS:results.txt
+Copy SYS:.apkg/state RESULTS:system-state.txt
+Copy SYS:Packages/.apkg/state RESULTS:apps-state.txt
 List >RESULTS:list-limpet.txt SYS:Packages/limpet ALL
 C:apkg >RESULTS:inventory-limpet.txt *>RESULTS:inventory-limpet-errors.txt source-inventory SYS:Packages/limpet
 
@@ -47,4 +62,39 @@ Else
     Echo "FAIL records-put-back-into-the-seed" >>RESULTS:results.txt
   EndIf
 EndIf
+
+; Cut off after the system's registry is in place.
+SetEnv apkgfinishstop system
+Execute SYS:System/apkg/Finish SYS:
+Set cut FAIL
+If EXISTS SYS:.apkg
+  If EXISTS SYS:System/apkg/seed/Packages
+    If EXISTS SYS:System/apkg/progress/started
+      If NOT EXISTS SYS:System/apkg/finished
+        Set cut PASS
+      EndIf
+    EndIf
+  EndIf
+EndIf
+Echo "$cut cut-off-after-the-system" >>RESULTS:results.txt
+
+; Taken up, and cut off again after the applications are in place.
+SetEnv apkgfinishstop packages
+Execute SYS:System/apkg/Finish SYS:
+Set cut FAIL
+If EXISTS SYS:Packages
+  If EXISTS SYS:System/apkg/seed/apps
+    If NOT EXISTS SYS:System/apkg/seed/Packages
+      If NOT EXISTS SYS:System/apkg/finished
+        Set cut PASS
+      EndIf
+    EndIf
+  EndIf
+EndIf
+Echo "$cut cut-off-after-the-applications" >>RESULTS:results.txt
+UnSetEnv apkgfinishstop
+Copy SYS:System/apkg/finish.log RESULTS:finish-cut-off.log
+Echo "CONTAINS stopped-after-the-system finish-cut-off.log Stopped after the step system " >>RESULTS:results.txt
+Echo "CONTAINS second-run-took-it-up finish-cut-off.log Taking up the run that was cut off, on SYS:" >>RESULTS:results.txt
+Echo "CONTAINS stopped-after-the-applications finish-cut-off.log Stopped after the step packages " >>RESULTS:results.txt
 Echo "done" >RESULTS:done
