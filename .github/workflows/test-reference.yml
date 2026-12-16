@@ -1,0 +1,68 @@
+name: Test reference snapshots
+
+# Reference snapshots on isolated data: the unit tests (made-up nightlies),
+# then real nightlies promoted into a drawer of this machine (never
+# published) and a distribution built from snapshot = "2026.12" served
+# from that drawer, whose summary must name the nightly and its commit.
+
+on:
+  workflow_dispatch:
+    inputs:
+      snapshot:
+        description: A nightly to promote as the made-up 2026.12
+        default: snapshot-20261213-ac8f8469
+      raspi:
+        description: A Pi nightly (both variants)
+        default: raspi-snapshot-20261213-ac8f8469
+
+jobs:
+  reference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unit tests
+        run: python3 tests/reference/test_reference.py -v
+      - name: Promote real nightlies into a drawer
+        run: |
+          o="$RUNNER_TEMP/ref"
+          python3 scripts/promote-reference.py --name 2026.12 --target pc-x86_64 --snapshot "${{ inputs.snapshot }}" --out "$o"
+          python3 scripts/promote-reference.py --name 2026.12 --target raspi-aarch64 --snapshot "${{ inputs.raspi }}" --index "$o/index.json" --out "$o"
+          python3 scripts/promote-reference.py --name 2026.12 --target raspi-aarch64-smp --snapshot "${{ inputs.raspi }}" --index "$o/index.json" --out "$o"
+          if python3 scripts/promote-reference.py --name 2026.12 --target pc-x86_64 --snapshot "${{ inputs.snapshot }}" --index "$o/index.json" --out "$o/again"; then
+            echo "::error::a second promotion of 2026.12 pc-x86_64 was not refused"; exit 1; fi
+          { echo '### index.json'; echo '```'; cat "$o/index.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          ls -la "$o"/*/
+      - name: Install tools
+        run: sudo apt-get update -y && sudo apt-get install -y xorriso zlib1g-dev
+      - name: A distribution built from 2026.12
+        shell: bash
+        run: |
+          o="$RUNNER_TEMP/ref"; w="$RUNNER_TEMP/dist"; mkdir -p "$w"
+          ref=$(cat .github/apkg-ref)
+          git init -q "$w/apkg" && git -C "$w/apkg" fetch -q --depth 1 https://github.com/pomaros/apkg-fusion "$ref" && git -C "$w/apkg" checkout -q FETCH_HEAD
+          cp -R examples/distribution "$w/d"
+          sed -i 's/^snapshot = .*/snapshot = "2026.12"/; s#^apkg = .*#apkg = "'"$w"'/apkg"#; /^apkg_aros = /d; /^pkgmanager_aros = /d' "$w/d/distribution.toml"
+          python3 - "$w/d/distribution.toml" <<'PY'
+          import re, sys
+          p = sys.argv[1]; s = open(p).read()
+          s = re.sub(r'\n\[packages\]\ninstall = .*\n', '\n', s)
+          open(p, 'w').write(s)
+          PY
+          scripts/make-channel-keys.sh "$w/apkg" "$w/d/keys" pc-x86_64 >/dev/null
+          AROS_SNAPSHOTS_RELEASES="file://$o" AROS_SNAPSHOTS_REFERENCES="file://$o/index.json" \
+            python3 scripts/make-distribution.py "$w/d/distribution.toml" "$w/out.iso" --local-repository | tee "$w/build.log"
+          tail -n 1 "$w/build.log" > "$w/result.json"
+          python3 - "$w/result.json" "${{ inputs.snapshot }}" <<'PY'
+          import json, sys
+          r = json.load(open(sys.argv[1]))['release']
+          assert r['reference_snapshot'] == '2026.12', r
+          assert r['snapshot'] == sys.argv[2], r
+          assert len(r['aros_commit'] or '') == 40, r
+          print('resolved:', r['snapshot'], r['aros_commit'])
+          PY
+          xorriso -osirrox on -indev "$w/out.iso" -extract /S/Release "$w/Release" >/dev/null 2>&1
+          { echo '### SYS:S/Release of the built ISO'; echo '```'; cat "$w/Release"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          grep -q "Reference snapshot: 2026.12" "$w/Release"

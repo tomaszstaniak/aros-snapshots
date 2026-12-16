@@ -1,0 +1,76 @@
+name: Make a reference snapshot
+
+# Promotes one tested nightly to a reference snapshot (references/README.md):
+# its files are copied from its release and checked, reference.json is
+# written, the index is extended. With publish unset (the default) the
+# result is only kept as this run's artifact; with publish set the release
+# reference-NAME-TARGET is created and references/index.json committed.
+# A name and target already in the index are refused.
+
+on:
+  workflow_dispatch:
+    inputs:
+      name:
+        description: Name of the reference snapshot (YYYY.MM)
+        required: true
+      target:
+        description: Target
+        type: choice
+        options: [pc-x86_64, raspi-aarch64, raspi-aarch64-smp]
+      snapshot:
+        description: The nightly (snapshot-YYYYMMDD-abcdef12 or raspi-snapshot-...)
+        required: true
+      publish:
+        description: Publish the release and the index (otherwise a dry run)
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  promote:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Copy and check the nightly's files
+        run: |
+          python3 scripts/promote-reference.py --name "${{ inputs.name }}" --target "${{ inputs.target }}" \
+            --snapshot "${{ inputs.snapshot }}" --index references/index.json --out "$RUNNER_TEMP/ref" | tee "$RUNNER_TEMP/promote.json"
+          release="reference-${{ inputs.name }}-${{ inputs.target }}"
+          echo "RELEASE=$release" >> "$GITHUB_ENV"
+          { echo "### $release"; echo '```'; head -40 "$RUNNER_TEMP/ref/$release/reference.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the dry run
+        if: ${{ !inputs.publish }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: reference-dry-run
+          retention-days: 3
+          path: |
+            ${{ runner.temp }}/ref/index.json
+            ${{ runner.temp }}/ref/*/reference.json
+            ${{ runner.temp }}/ref/*/tests.md
+      - name: Publish the release and the index
+        if: ${{ inputs.publish }}
+        run: |
+          d="$RUNNER_TEMP/ref/$RELEASE"
+          if gh release view "$RELEASE" >/dev/null 2>&1; then echo "::error::$RELEASE exists already"; exit 1; fi
+          python3 - "$d/reference.json" > "$RUNNER_TEMP/notes.md" <<'PY'
+          import json, sys
+          r = json.load(open(sys.argv[1]))
+          print(f"Reference snapshot {r['name']} for {r['target']}: the nightly {r['snapshot']}, built from "
+                f"[aros-development-team/AROS@{r['commit'][:8]}](https://github.com/aros-development-team/AROS/commit/{r['commit']}).\n")
+          print("These are the nightly's own files, copied and checked; nothing was built again. "
+                "tests.md holds the checks it passed; reference.json the SHA-256 of every file. "
+                "This release does not change, and it promises no ABI compatibility with later nightlies.")
+          PY
+          gh release create "$RELEASE" "$d"/* --title "AROS reference snapshot ${{ inputs.name }} (${{ inputs.target }})" --notes-file "$RUNNER_TEMP/notes.md"
+          cp "$RUNNER_TEMP/ref/index.json" references/index.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add references/index.json
+          git commit -m "Reference snapshot ${{ inputs.name }} for ${{ inputs.target }}: ${{ inputs.snapshot }}"
+          git push origin HEAD:main

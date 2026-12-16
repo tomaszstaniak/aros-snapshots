@@ -13,7 +13,8 @@ to the configuration file):
 
     name = "Example AROS"          # ISO volume name
     version = "1.0"                # your version of aros-base and apkg
-    snapshot = "snapshot-20261213-ac8f8469"   # a release of aros-snapshots
+    snapshot = "2026.12"           # a reference snapshot, or a nightly:
+                                   # "snapshot-20261213-ac8f8469"
     # iso = "aros-pc-x86_64-20261213-ac8f8469.iso"   # or a local ISO instead
     keys = "keys"                  # your keys, from scripts/make-channel-keys.sh
     channel = "channel"            # your system channel, written here; publish it
@@ -66,6 +67,11 @@ What it does, in order:
    installed system. InstallAROS runs it through its post-install script
    (SYS:Tools/InstallAROS-Post-Install); if that fails, the first start of
    the installed system runs it (through ENVARC:SYS/Packages).
+   SYS:S/Release says what the system is: the distribution and its
+   version, the snapshot (and reference snapshot) and AROS commit it is
+   built on, the platform, apkg, the system channel; it is part of
+   aros-base, so every system update replaces it. The build's summary
+   (its last line, "release") records the same.
 7. Writes the ISO with the snapshot's boot records (BIOS and UEFI), and
    OUTPUT.iso.contents.json: what the image holds, to compare two builds
    with scripts/compare-distributions.py.
@@ -77,7 +83,12 @@ import argparse, hashlib, json, os, re, secrets, shutil, stat, subprocess, sys, 
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-RELEASES = 'https://github.com/tomaszstaniak/aros-snapshots/releases/download'
+# Where snapshots and reference snapshots are published, and the index of
+# reference snapshots. The environment can name other places (tests).
+RELEASES = os.environ.get('AROS_SNAPSHOTS_RELEASES',
+                          'https://github.com/tomaszstaniak/aros-snapshots/releases/download')
+REFERENCES = os.environ.get('AROS_SNAPSHOTS_REFERENCES',
+                            'https://raw.githubusercontent.com/tomaszstaniak/aros-snapshots/main/references/index.json')
 TARGET = 'x86_64-aros-v1-native'
 PLATFORM = 'pc-x86_64'
 # Files apkg itself consists of; they form the package `apkg`.
@@ -778,17 +789,63 @@ def fetch(url, tries=4):
             time.sleep(5 * (attempt + 1))
 
 
-def fetch_iso(tag, cache):
-    parts = tag.split('-')
-    if len(parts) != 3 or parts[0] != 'snapshot':
-        sys.exit(f'snapshot must look like snapshot-YYYYMMDD-abcdef12, not {tag}')
-    name = f'aros-pc-x86_64-{parts[1]}-{parts[2]}.iso'
+def resolve_snapshot(name, cache):
+    """The exact snapshot behind `snapshot` of the configuration: a nightly's
+    tag (snapshot-YYYYMMDD-abcdef12) or a reference snapshot's name
+    (YYYY.MM), looked up in the index of reference snapshots. A reference
+    snapshot's files are taken from its own release, which keeps copies of
+    the nightly's files however long the nightly stays."""
+    cache.mkdir(parents=True, exist_ok=True)
+    if re.fullmatch(r'[0-9]{4}\.[0-9]{2}', name):
+        index = json.loads(fetch(REFERENCES))
+        ref = next((r for r in index.get('references', []) if r.get('name') == name), None)
+        target = (ref or {}).get('targets', {}).get(PLATFORM)
+        if not target:
+            known = ', '.join(r.get('name', '?') for r in index.get('references', [])) or 'none'
+            sys.exit(f'no reference snapshot {name} for {PLATFORM} (known: {known}; index {REFERENCES})')
+        found = {'requested': name, 'reference': name, 'release': target['release'],
+                 'snapshot': target['snapshot'], 'commit': target['commit'], 'iso': target['iso']}
+        # The index (kept in git) names the SHA-256 of the release's
+        # reference.json, which names the SHA-256 of every file: a file
+        # replaced in the release afterwards is refused.
+        record_bytes = fetch(f"{RELEASES}/{target['release']}/reference.json")
+        if hashlib.sha256(record_bytes).hexdigest() != target.get('reference_json_sha256'):
+            sys.exit(f"{target['release']}/reference.json is not the one the index of reference snapshots names")
+        record = json.loads(record_bytes)
+        if (record.get('snapshot'), record.get('commit')) != (target['snapshot'], target['commit']):
+            sys.exit(f"{target['release']}/reference.json names another snapshot than the index")
+        found['sha256'] = record['files'][target['iso']]
+    else:
+        parts = name.split('-')
+        if len(parts) != 3 or parts[0] != 'snapshot':
+            sys.exit(f'snapshot must be a reference snapshot (YYYY.MM) or a nightly '
+                     f'(snapshot-YYYYMMDD-abcdef12), not {name}')
+        stem = f'aros-pc-x86_64-{parts[1]}-{parts[2]}'
+        found = {'requested': name, 'reference': None, 'release': name, 'snapshot': name,
+                 'commit': None, 'iso': f'{stem}.iso'}
+        manifest = cache / f'{name}-manifest.json'
+        if not manifest.exists():
+            try:
+                manifest.write_bytes(fetch(f'{RELEASES}/{name}/{stem}-manifest.json'))
+            except urllib.error.HTTPError:
+                manifest = None
+        if manifest:
+            found['commit'] = json.loads(manifest.read_text())['sources']['commit']
+    return found
+
+
+def fetch_iso(snap, cache):
+    """The snapshot's ISO, downloaded once from its release and checked
+    against the release's SHA256SUMS."""
+    tag, name = snap['release'], snap['iso']
     cache.mkdir(parents=True, exist_ok=True)
     iso = cache / name
     sums = cache / f'{tag}-SHA256SUMS'
     if not sums.exists():
         sums.write_bytes(fetch(f'{RELEASES}/{tag}/SHA256SUMS'))
     want = next((l.split()[0] for l in sums.read_text().splitlines() if l.endswith(name)), None)
+    if snap.get('sha256') and want != snap['sha256']:
+        sys.exit(f"{name}: the SHA256SUMS of {tag} differ from the reference snapshot's record")
     if not want:
         sys.exit(f'{name} is not listed in the SHA256SUMS of {tag}')
     if not iso.exists() or sha256(iso) != want:
@@ -961,6 +1018,46 @@ def system_policy(apkg, keys):
                       sort_keys=True, separators=(',', ':'))
 
 
+def engine_identity(apkg, apkg_src):
+    """apkg's own version line, and the apkg-fusion commit it was built from
+    when that is known (a checkout, or the KIT.json of a distribution kit)."""
+    line = run(apkg, '--version', quiet=True).strip().splitlines()[0]
+    commit = None
+    if (apkg_src / '.git').exists():
+        done = subprocess.run(['git', '-C', str(apkg_src), 'rev-parse', 'HEAD'], capture_output=True, text=True)
+        commit = done.stdout.strip() or None
+    elif (apkg_src.parent / 'KIT.json').exists():
+        commit = json.loads((apkg_src.parent / 'KIT.json').read_text()).get('apkg_fusion')
+    return {'version': line, 'commit': commit}
+
+
+def release_identity(c, snap, engine, channel_id):
+    """What an installed system says about itself (SYS:S/Release, a file of
+    aros-base, so it is replaced by every system update) and what the
+    build's summary records: the distribution, the snapshot it is built on,
+    the AROS sources, the platform, apkg and the system's update channel.
+    The distribution's version is its own; it is neither the snapshot's
+    date nor the ABI."""
+    return {'distribution': c['name'], 'version': c['version'],
+            'snapshot': snap['snapshot'], 'reference_snapshot': snap['reference'],
+            'aros_commit': snap['commit'], 'platform': PLATFORM, 'arch': 'x86_64', 'abi': 'ABIv1',
+            'apkg': engine['version'], 'apkg_commit': engine['commit'],
+            'system_channel': channel_id, 'system_source': c.get('system_source')}
+
+
+def release_text(ident):
+    rows = [('Distribution', ident['distribution']), ('Version', ident['version']),
+            ('Base snapshot', ident['snapshot'] or 'not recorded (built from a local ISO)'),
+            ('Reference snapshot', ident['reference_snapshot'] or 'none (a nightly)'),
+            ('AROS commit', ident['aros_commit'] or 'not recorded'),
+            ('Platform', f"{ident['platform']} ({ident['arch']}, {ident['abi']})"),
+            ('apkg', ident['apkg'] + (f" (apkg-fusion {ident['apkg_commit']})" if ident['apkg_commit'] else '')),
+            ('System channel', ident['system_channel']),
+            ('System updates from', ident['system_source'] or 'not set')]
+    return ''.join(f'{k}: {v}\n' for k, v in rows) + \
+        'Installed version of the system: C:apkg list SYS: (aros-base)\n'
+
+
 def has_apkg_usage(tree, text):
     """Whether the C:apkg this ISO ships names TEXT in its usage: what the
     installed system can do is what its binary can, not the build machine's."""
@@ -1098,7 +1195,15 @@ def main():
         return
     catalogue = aros_packages_plan(c)
 
-    iso = path('iso') if 'iso' in c else fetch_iso(c['snapshot'], work / 'cache')
+    if 'iso' in c:
+        iso = path('iso')
+        snap = {'requested': c.get('snapshot'), 'reference': None, 'release': None,
+                'snapshot': c.get('snapshot'), 'commit': c.get('aros_commit'), 'iso': iso.name}
+    else:
+        snap = resolve_snapshot(c['snapshot'], work / 'cache')
+        if snap['reference']:
+            say(f"reference snapshot {snap['reference']}: {snap['snapshot']} (AROS {snap['commit']})")
+        iso = fetch_iso(snap, work / 'cache')
     say(f'unpacking {iso.name}')
     tree = work / 'tree'
     for old in [tree] + list(work.glob('tree.apkg-*')):
@@ -1119,6 +1224,9 @@ def main():
         shutil.copytree(path('overlay'), tree, dirs_exist_ok=True)
 
     (tree / 'S/apkg-finish-install').write_text(FINISH_INSTALL)
+    # The system's own record of what it is (part of aros-base).
+    identity_record = release_identity(c, snap, engine_identity(apkg, apkg_src), channel_id)
+    (tree / 'S/Release').write_text(release_text(identity_record))
     # What a boot medium of this distribution needs to update or repair an
     # installed system offline-capable and without the build's drawers: the
     # trust policy of the system channel (part of aros-base, so signed with
@@ -1255,7 +1363,8 @@ def main():
         '-eltorito-alt-boot', '-e', 'efi.img', '-no-emul-boot', tree, quiet=True)
     result = {'iso': out.name, 'bytes': out.stat().st_size, 'sha256': sha256(out),
               'aros-base': base_pkg['version'], 'channel': str(channel), 'channel_id': channel_id,
-              'root_id': state_of(tree)['body']['root_id'], 'root_identity': identity}
+              'root_id': state_of(tree)['body']['root_id'], 'root_identity': identity,
+              'release': identity_record}
     if (apps / '.apkg').exists():
         result['apps_root_id'] = state_of(apps)['body']['root_id']
         result['packages'] = {n: f'{v}-r{r}' for n, (v, r) in sorted(installed(apps).items())}
