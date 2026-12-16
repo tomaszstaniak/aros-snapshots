@@ -6,7 +6,8 @@ name: Test signed ZIPs (apkg-fusion native-signed-zip) on AROS
 # update from a channel of ZIPs and a rollback without them; damaged ZIPs
 # refused; a system package as a ZIP; unpacking by hand where the system
 # has UnZip; time and memory of an installation; and a reset during the
-# installation of a large ZIP, taken up after the restart.
+# installation of a large ZIP, taken up after the restart; and PkgManager
+# installing from the channel of ZIPs through its ARexx port.
 
 on:
   workflow_dispatch:
@@ -114,7 +115,9 @@ jobs:
           cd "$GITHUB_WORKSPACE"
           "$ROOT/toolchain/x86_64-aros-gcc" --sysroot="$ROOT/sdk" -O2 -Wall -Werror=implicit-function-declaration \
             tests/tools/confirm.c -o "$i/confirm"
-          cp "$ROOT/aros-bin/apkg" "$i/apkg"; cp tests/signed-zip/* "$i/"
+          "$ROOT/toolchain/x86_64-aros-gcc" --sysroot="$ROOT/sdk" -O2 -Wall -Werror=implicit-function-declaration \
+            tests/tools/pmcmd.c -o "$i/pmcmd" -lrexxsyslib
+          cp "$ROOT/aros-bin/apkg" "$ROOT/aros-bin/PkgManager" "$i/"; cp tests/signed-zip/* "$i/"
           ls -l "$i"
 
       - name: On AROS

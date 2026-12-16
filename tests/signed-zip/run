@@ -98,6 +98,21 @@ Else
   Echo "no C:UnZip on this system" >RESULTS:unzip.txt
 EndIf
 
+; PkgManager installs from the channel of signed ZIPs (its ARexx port).
+testinput:apkg >NIL: init ZipTest:pm x86_64-aros-v1-native testinput:policy.json --yes
+testinput:apkg >NIL: source-add ZipTest:pm Test testinput:channel $zipchannel --yes
+Run >NIL: testinput:PkgManager --no-auto --root ZipTest:pm --yes
+testinput:pmcmd --job INSTALL zipdemo >RESULTS:pm-install.txt
+If WARN
+  Echo "FAIL pkgmanager-installs-a-signed-zip" >>RESULTS:results.txt
+Else
+  Echo "PASS pkgmanager-installs-a-signed-zip" >>RESULTS:results.txt
+EndIf
+testinput:apkg >RESULTS:pm-verify.txt verify ZipTest:pm zipdemo
+Echo "VERIFY pkgmanager-zip-verifies pm-verify.txt zipdemo 2.0" >>RESULTS:results.txt
+testinput:pmcmd QUIT >NIL:
+Wait 3
+
 ; Reset in the middle of installing a large signed ZIP.
 testinput:apkg >NIL: init ZipTest:big x86_64-aros-v1-native testinput:policy.json --yes
 Run >NIL: <NIL: testinput:confirm RAM:big.txt testinput:apkg install ZipTest:big testinput:big-1.zip

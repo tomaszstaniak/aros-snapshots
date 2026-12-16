@@ -15,3 +15,5 @@ system-package-zip-installs
 system-package-zip-verifies
 interrupted-zip-install-recovers
 root-consistent-after-recovery
+pkgmanager-installs-a-signed-zip
+pkgmanager-zip-verifies
