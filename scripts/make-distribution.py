@@ -778,10 +778,14 @@ def run(*cmd, quiet=False):
 
 def fetch(url, tries=4):
     """A small file over HTTPS; a server's passing error (5xx, a timeout)
-    is tried again a few times before the build gives up."""
+    is tried again a few times before the build gives up. GitHub's API
+    limits anonymous calls per address; GH_TOKEN, when set, lifts that."""
+    req = urllib.request.Request(url)
+    if url.startswith('https://api.github.com/') and os.environ.get('GH_TOKEN'):
+        req.add_header('Authorization', f"Bearer {os.environ['GH_TOKEN']}")
     for attempt in range(tries):
         try:
-            with urllib.request.urlopen(url, timeout=60) as r:
+            with urllib.request.urlopen(req, timeout=60) as r:
                 return r.read()
         except (urllib.error.URLError, TimeoutError) as e:
             passing = not isinstance(e, urllib.error.HTTPError) or e.code >= 500

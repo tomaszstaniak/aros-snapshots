@@ -28,7 +28,9 @@ if curl -fsSL -o "$stem-manifest.json" "$REL/$snap/$stem-manifest.json"; then
 else
   # Releases before 20261212 have no manifest: the full commit of the short
   # one in the tag, from AROS's repository.
-  commit=$(curl -fsSL "https://api.github.com/repos/aros-development-team/AROS/commits/${snap##*-}" | python3 -c "import json,sys;print(json.load(sys.stdin)['sha'])")
+  # GitHub limits anonymous API calls per address; a token (GH_TOKEN) lifts it.
+  auth=(); [ -z "${GH_TOKEN:-}" ] || auth=(-H "Authorization: Bearer $GH_TOKEN")
+  commit=$(curl -fsSL "${auth[@]}" "https://api.github.com/repos/aros-development-team/AROS/commits/${snap##*-}" | python3 -c "import json,sys;print(json.load(sys.stdin)['sha'])")
 fi
 
 # 2. Keys, identities and the trust policy: once, kept for every release.
