@@ -1,4 +1,4 @@
-; Running out of space on a small SFS volume (Small:, 128 MB on a second
+; Running out of space on a small SFS volume (Small:, 320 MB on a second
 ; disk, made from AROS) from the snapshot's boot ISO, with apkg of this
 ; test. Each case fills the volume first (testinput:fill), checks the
 ; status apkg returns, that nothing half-written stays and the previous
@@ -15,7 +15,7 @@ If EXISTS RESULTS:reboot1
   Skip after1
 EndIf
 Echo "started" >RESULTS:started
-Partition DEVICE=ata.device UNIT=1 SYSSIZE=128 SYSNAME=SML SYSTYPE=SFS WIPE FORCE QUIET >RESULTS:partition.txt
+Partition DEVICE=ata.device UNIT=1 SYSSIZE=320 SYSNAME=SML SYSTYPE=SFS WIPE FORCE QUIET >RESULTS:partition.txt
 Echo "reboot" >RESULTS:reboot1
 Wait 300
 Quit
@@ -38,6 +38,7 @@ Copy Small:apps/.apkg/state RESULTS:state-1b.txt
 Echo "SAME install-leaves-the-state state-1a.txt state-1b.txt" >>RESULTS:results.txt
 List >RESULTS:leftovers-1.txt Small: ALL FILES
 Execute testinput:unfill
+List >RESULTS:freed-1.txt Small: ALL
 testinput:apkg >RESULTS:install-ok.txt *>RESULTS:install-ok-errors.txt source-install Small:apps big --yes
 Echo "STATUS install-succeeds-with-space install-ok.txt ok" >>RESULTS:results.txt
 
@@ -52,7 +53,9 @@ Copy Small:apps/.apkg/state RESULTS:state-2b.txt
 Echo "SAME update-leaves-the-state state-2a.txt state-2b.txt" >>RESULTS:results.txt
 testinput:apkg >RESULTS:verify-2.txt verify Small:apps big
 Echo "VERIFY old-version-still-whole verify-2.txt big 1.0" >>RESULTS:results.txt
+List >RESULTS:leftovers-2.txt Small: ALL
 Execute testinput:unfill
+List >RESULTS:freed-2.txt Small: ALL
 testinput:apkg >RESULTS:update-ok.txt *>RESULTS:update-ok-errors.txt source-install Small:apps big --yes
 Echo "STATUS update-succeeds-with-space update-ok.txt ok" >>RESULTS:results.txt
 
@@ -66,7 +69,9 @@ Echo "STATUS system-update-refused-when-full sys-full.txt refused" >>RESULTS:res
 Echo "CONTAINS system-update-says-why sys-full-errors.txt too little free space" >>RESULTS:results.txt
 Copy Small:sys/.apkg/state RESULTS:state-3b.txt
 Echo "SAME system-update-leaves-the-state state-3a.txt state-3b.txt" >>RESULTS:results.txt
+List >RESULTS:leftovers-3.txt Small: ALL
 Execute testinput:unfill
+List >RESULTS:freed-3.txt Small: ALL
 testinput:apkg >RESULTS:sys-ok.txt *>RESULTS:sys-ok-errors.txt channel-update Small:sys testinput:channel2 $chan sysdemo --policy testinput:policy.json --yes
 Echo "STATUS system-update-succeeds-with-space sys-ok.txt ok" >>RESULTS:results.txt
 
@@ -74,12 +79,20 @@ Echo "STATUS system-update-succeeds-with-space sys-ok.txt ok" >>RESULTS:results.
 testinput:apkg >NIL: init Small:rec x86_64-aros-v1-native testinput:policy.json --yes
 testinput:apkg >NIL: source-add Small:rec Test testinput:channel $chan --yes
 Run >NIL: <NIL: testinput:apkg >NIL: source-install Small:rec big --yes
+Set w 0
 Lab waiting
 If EXISTS Small:rec.apkg-transaction/decision
   Skip reset
 EndIf
 If EXISTS Small:rec/.apkg-transaction/decision
   Skip reset
+EndIf
+Set w `Eval $w + 1`
+If $w GT 600 VAL
+  Echo "FAIL interruption-reached (no decision within 600 checks)" >>RESULTS:results.txt
+  List >RESULTS:rec-none.txt Small: ALL
+  Echo "done" >RESULTS:done
+  Quit
 EndIf
 Skip waiting BACK
 Lab reset
@@ -96,6 +109,7 @@ List >RESULTS:rec-after-full.txt Small: PAT=rec#? ALL
 Execute testinput:unfill
 testinput:apkg >RESULTS:recover-ok.txt *>RESULTS:recover-ok-errors.txt recover Small:rec
 Echo "STATUS recovery-finishes-with-space recover-ok.txt ok" >>RESULTS:results.txt
+List >RESULTS:end.txt Small: ALL
 testinput:apkg >RESULTS:inspect-rec.txt inspect Small:rec
 Echo "STATUS root-consistent-after-recovery inspect-rec.txt ok" >>RESULTS:results.txt
 Echo "done" >RESULTS:done
