@@ -2,9 +2,9 @@
 
 Suppose you want to ship Limpet with your distribution and let users install eza later. You can get both from AROS Packages. You only need to add Limpet to the list of applications on your ISO.
 
-Start with a [PC snapshot](https://github.com/tomaszstaniak/aros-snapshots/releases) you’ve tested with your software. Keep your settings, artwork and package list in your own repository. When a later snapshot fixes a bug you care about, change the snapshot tag, rebuild and test the result before offering it to users.
+Start with a [PC snapshot](https://github.com/tomaszstaniak/aros-snapshots/releases) you’ve tested with your software, or a [reference snapshot](../references/README.md) kept for at least a year. Keep your settings, artwork and package list in your own repository. When a later snapshot fixes a bug you care about, change the snapshot, rebuild and test the result before offering it to users.
 
-The [ISO build guide](making-a-distribution.md) covers **AROS x86_64 ABIv1 on PC**. We test Raspberry Pi SD images in QEMU too, but the installer and disk update procedure here are specific to PC.
+[Making a distribution](making-a-distribution.md) starts with the ten decisions of a first release and covers **AROS x86_64 ABIv1 on PC**. We test Raspberry Pi SD images in QEMU too, but the installer and disk update procedure here are specific to PC.
 
 ## Where updates come from
 
@@ -61,9 +61,10 @@ System fixes go into [AROS mainline](https://github.com/aros-development-team/AR
   [submit a manifest](https://github.com/tomaszstaniak/arospkg-index#submitting-a-package)
   to AROS Packages. The author tool apkg-pack checks your archive and
   manifest before you submit.
-- **Distribution maintainers**: [build the ISO, your repository and your
-  system channel](making-a-distribution.md), with or without the
-  distribution kit, which brings apkg and PkgManager ready built; or
-  [your own way, with apkg's tools only](distribution-by-hand.md).
+- **Distribution maintainers**: [making a distribution](making-a-distribution.md)
+  with the distribution kit, which brings apkg and PkgManager ready built,
+  or [by hand, with apkg's tools only](distribution-by-hand.md).
+- **People working on apkg or the scripts**: [building apkg and the
+  scripts from source](building-apkg.md).
 - **Users of a distribution**: [installing, applications, system updates
   and rescue](using-a-distribution.md).

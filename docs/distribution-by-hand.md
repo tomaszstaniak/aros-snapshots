@@ -1,21 +1,40 @@
 # A distribution by hand, without the kit
 
 You can make a distribution from a snapshot your own way, with your own
-build process, and still update it with apkg. This page lists what apkg
-itself needs, what the [distribution kit](making-a-distribution.md#without-building-apkg-yourself)
-adds on top, and what is not there yet.
+build process, and still update it with apkg. You need curl, xorriso,
+python3 and [apkg-fusion](https://github.com/pomaros/apkg-fusion) built on
+your machine (`make build/apkg`); nothing of this repository. Every step
+below is what [tests/distribution-by-hand/maintainer.sh](../tests/distribution-by-hand/maintainer.sh)
+runs, and [its workflow](../.github/workflows/test-distribution-by-hand.yml)
+installs, registers and updates the result in AROS.
 
-## What apkg needs
+## The steps
 
-1. **Keys.** An author key that signs your packages and a channel key that
-   signs your channel, each with a 128-bit identity:
+1. **The snapshot.** Download a PC ISO and its `SHA256SUMS` from a release
+   and check it (`sha256sum -c`). Its `-manifest.json` names the full AROS
+   commit. Use a snapshot from 20261208 on: earlier ones have no `C:apkg`.
+
+2. **Keys, once.** An author key that signs your packages and a channel
+   key that signs your channels, and a random 128-bit identity for your
+   author and for each channel:
 
        apkg keygen author.key
        apkg keygen channel.key
+       python3 -c 'import secrets; print(secrets.token_hex(16))'
 
-2. **A system package of your system.** A drawer that stands for the
-   system volume, with a manifest beside it (`kind = "system"`, every path
-   relative to the volume, the files a user may edit listed in `config`):
+3. **The trust policy, once.** A JSON file naming your author with the
+   `system` permission and your channels, each with its public key
+   (`apkg key-public KEY`). The format is in `maintainer.sh`. Ship the same
+   file with every release.
+
+4. **Your system.** Unpack the ISO (`xorriso -osirrox on -indev ISO -extract / tree`),
+   copy your files over it (theme, settings, your own files), and write a
+   release record such as `S/Release` with your name, version, the
+   snapshot and the AROS commit.
+
+5. **The system package.** A copy of the tree without the medium's own
+   files (`Developer`, `efi`, `.disk`, `boot.catalog`, `efi.img`,
+   `boot/grub/i386-pc/eltorito.img`), and a manifest beside it:
 
        id              = "my-base"
        version         = "1.0"
@@ -26,55 +45,64 @@ adds on top, and what is not there yet.
        arch            = "x86_64"
        abi             = "v1"
        depends_checked = true
-       config          = ["Prefs/Env-Archive/SYS/theme.var"]
+       config          = ["Prefs/Env-Archive/SYS/theme.var", ...]
 
-   `tools/apkg-build DRAWER --output my-base-1.0.pkg --sign author.key
-   --authority ID --runtime native` of apkg-fusion builds it. A whole
-   snapshot system is one package of about 300 MB.
+   `config` lists the files a user may change (the whole
+   `Prefs/Env-Archive` drawer is a good start): an update keeps the user's
+   version of them. Pack it with
+   `tools/apkg-build my-base --output my-base-1.0.pkg --sign author.key --authority ID --runtime native`.
 
-3. **A channel** at an HTTPS address you keep:
-   `tools/apkg-channel my-base-1.0.pkg --directory channel --id CHANNEL-ID
-   --sign channel.key`. Publish the drawer, its file `current` last.
+6. **Channels.** `tools/apkg-channel my-base-1.0.pkg --directory system-channel --id CHANNEL-ID --sign channel.key`.
+   An application goes the same way into a channel of its own. Keep both
+   drawers: the next release is added to them. Publish them at HTTPS
+   addresses (new files first, `current` last), put them on the medium,
+   or both.
 
-4. **A trust policy**: a JSON file naming your author identity with the
-   `system` permission and your channel identity, each with its public key
-   (`apkg key-public KEY`). Ship it with the system; every update names it.
+7. **The ISO.** The tree, with the channels and the policy in a drawer
+   InstallAROS does not copy (here `/MyDist`), written with the snapshot's
+   boot records:
 
-5. **The first update takes the system over.** A snapshot, and a system
-   copied by InstallAROS, has no apkg records. The first update from your
-   channel, started from a boot medium with the installed disk attached,
-   registers it:
+       xorriso -as mkisofs -o my-aros-1.0.iso -V "My AROS" -R -sysid AROS-X86_64-PC \
+         --grub2-mbr --interval:local_fs:0s-15s:zero_mbrpt,zero_gpt,zero_apm:SNAPSHOT.iso \
+         --protective-msdos-label -partition_cyl_align off \
+         -efi-boot-part --efi-boot-image -c boot.catalog \
+         -b boot/grub/i386-pc/eltorito.img -no-emul-boot -boot-load-size 4 -boot-info-table --grub2-boot-info \
+         -eltorito-alt-boot -e efi.img -no-emul-boot tree
 
-       C:apkg channel-update DH0: https://... CHANNEL-ID my-base --policy POLICY --takeover --yes
+8. **Install and register.** Users install with InstallAROS. InstallAROS
+   copies files but not apkg's records, so the installed system is not
+   registered yet. Started from your ISO with the installed disk attached,
+   the first update takes it over (the plan lists every file it takes
+   over):
 
-   The plan lists every existing file it takes over. From then on
-   `C:apkg channel-update ... --yes` without `--takeover` updates it, files
-   a release drops are removed, and settings the user changed stay.
+       C:apkg channel-update DH0: SYS:MyDist/system-channel CHANNEL-ID my-base --policy SYS:MyDist/policy.json --target x86_64-aros-v1-native --takeover --yes
 
-Nothing else is required: not our repository, our build or our servers.
-apkg's sources are in pomaros/apkg-fusion.
+   Applications go into an applications root on the running system:
 
-## What the kit adds
+       C:apkg init SYS:Packages x86_64-aros-v1-native POLICY --yes
+       C:apkg source-add SYS:Packages Mine ADDRESS-OR-DRAWER APP-CHANNEL-ID --yes
+       C:apkg source-install SYS:Packages hello --yes
 
-- The system registered on the ISO already, and moved into place right
-  after InstallAROS (`SYS:System/apkg/Finish`), resumable after a reset.
-- apkg and PkgManager as a package of their own that comes with every
-  system update.
-- An applications root (`SYS:Packages`) with your repository and AROS
-  Packages listed, applications preinstalled and their files kept so
-  apkg can repair them offline.
-- The policy in the image (`S:SystemPolicy`) and the commands
-  `S:apkg-update-system` and `S:apkg-repair-system` with your channel
-  filled in.
-- Builds you can repeat, the order of publication, a check that no private
-  key is published, and a GitHub Actions workflow.
+9. **The next release.** Steps 4 to 7 on another snapshot with a higher
+   version, adding to the same channels. From the new ISO, the same
+   `channel-update` without `--takeover` updates the installed system: the
+   new snapshot's files, the files you dropped removed, the user's changed
+   settings and own files kept. `source-install` brings the new version of
+   an application.
 
-## What is missing today
+## What does what
 
-- A running system cannot update itself; system updates are made from a
-  boot medium.
-- No command registers a system in place without a package to compare it
-  with; the takeover above is that step.
-- InstallAROS copies a fixed list of drawers and knows nothing of apkg's
-  records; without the kit's Finish the first update has to take the
-  system over.
+| Step | apkg itself | The distribution kit adds | Missing today |
+|---|---|---|---|
+| Keys, policy | `keygen`, `key-public` | `make-keys.sh`; the policy is written for you | a command that writes a policy |
+| System package, channels | `apkg-build`, `apkg-channel` | splits `apkg` from `aros-base`, with `apkg >= version` | |
+| The ISO | (xorriso) | the snapshot's boot records, `S:apkg-update-system`, `S:SystemPolicy`, `S:Release` | |
+| Registration | `channel-update --takeover`, once, from the boot medium | the system registered on the ISO and moved into place by `SYS:System/apkg/Finish` right after InstallAROS | registering an installed system in place without a takeover |
+| Applications | `init`, `source-add`, `source-install` | the applications root, your repository and AROS Packages set up, applications preinstalled | |
+| Updates | `channel-update` from the boot medium | the update and repair commands on the ISO | updating a running system |
+| Trust changes | `policy` (by hand on each system) | | a policy change carried by an update |
+
+The `C:apkg` of a snapshot is the engine the nightly ships (see
+`.github/apkg-ref-nightly`); it registers and updates your system. To ship a
+newer apkg or PkgManager you need their AROS builds
+([Building apkg](building-apkg.md)) or the kit's.

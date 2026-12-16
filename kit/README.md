@@ -35,7 +35,8 @@ compiler, make and zlib (on Debian or Ubuntu:
 `apt install python3 xorriso curl build-essential zlib1g-dev`).
 
 1. Copy `example/` to a drawer of your own and edit `distribution.toml`:
-   your distribution's name and version, the snapshot, and the two
+   your distribution's name and version, the snapshot (a reference
+   snapshot such as `"2026.12"`, or a nightly's tag), and the two
    addresses where you will publish `channel/` (`system_source`) and
    `repository/` (`[repository] endpoint`). Put your files into `overlay/`
    and your own packages into `packages/`. Every key is explained in
@@ -71,7 +72,10 @@ compiler, make and zlib (on Debian or Ubuntu:
    The repository (if you have one) is built and published first, because
    apkg checks it at its published address while it builds the ISO; the
    channel is published at the end. `out/` then holds the ISO, `repository/`, `channel/`,
-   `build.log`, `BUILD.json` and `SHA256SUMS`. Offer the ISO for download.
+   `system-policy.json`, `build.log`, `BUILD.json` and `SHA256SUMS`. Offer the ISO for download.
+   `BUILD.json` records under `release` what the system says about itself
+   in `SYS:S/Release`: your name and version, the exact snapshot and AROS
+   commit, the platform, apkg and the system channel.
 
    To try things out before you have a server, use `--test-build` instead
    of `--publish`: the ISO then lists your repository by the drawer on
@@ -85,9 +89,12 @@ with what you published last time, so the new release is added to it:
     ./build-distribution.sh my-distribution out --previous published --publish ./publish.sh
 
 `published/` holds your last `channel/` and `repository/`. Installed systems update from the boot ISO of
-the new release (section 7 of `docs/making-a-distribution.md` in
-aros-snapshots), and the new and updated applications appear in
-PkgManager. Users of an older ISO install from it and then update.
+the new release with `Execute S:apkg-update-system DH0:` (decision 10 of
+`docs/making-a-distribution.md` in aros-snapshots), and the new and
+updated applications appear in PkgManager. Users of an older ISO install
+from it and then update. Keep the same keys, repository and AROS Packages
+trust: an installed system accepts only the trust policy it was built
+with.
 
 ## On GitHub Actions
 
@@ -104,7 +111,8 @@ results.
 
 The kit downloads only two things. It fetches the system snapshot you name
 from the releases of github.com/tomaszstaniak/aros-snapshots, checked
-against their SHA256SUMS. It fetches the applications you install from
+against their SHA256SUMS (a reference snapshot through
+`references/index.json` of that repository). It fetches the applications you install from
 AROS Packages, the shared catalogue, at the state `[aros_packages] pin`
 names. Leave AROS Packages out (`enabled = false`) and install only from
 your own repository if you want nothing else. Your repository, your

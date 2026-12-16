@@ -25,6 +25,13 @@ Move it away and start again, or type in a Shell:
 Execute SYS:System/apkg/Finish SYS:
 ```
 
+## Which system you have
+
+`Type SYS:S/Release` shows the distribution and its version, the AROS
+snapshot and commit it is built on, the platform and where its system
+updates come from. `C:apkg list SYS:` shows the installed system packages.
+Both change with every system update.
+
 ## Installing and updating applications
 
 Open **PkgManager** (`SYS:Utilities/PkgManager`). It shows the applications

@@ -14,9 +14,9 @@ We build the same revision as the official nightly for each target and publish t
 
 ## Reference snapshots
 
-Each quarter, we select a tested snapshot and give it a name such as `2026.12`. Developers can target its SDK and distributions can use the same release as their base. Maintainers can also choose any published nightly.
+Once a quarter, one tested nightly gets a second, readable name such as `2026.12`. Developers can target its SDK and distributions can use the same release as their base. Maintainers can also choose any published nightly.
 
-We keep the image, sources and SDK available for at least 12 months. A later snapshot may require applications or drivers to be rebuilt.
+A reference snapshot is the nightly's own files, copied into a release of their own and kept for at least 12 months, with the tests the nightly passed. Nothing is built again and nothing changes after publication. A later snapshot may require applications or drivers to be rebuilt. The [list of reference snapshots](references/README.md) is empty until the first one, 2026.12, is published.
 
 ## How apkg updates an installed system
 
