@@ -936,6 +936,22 @@ def link_tree(src, dst):
             os.link(Path(root) / n, dst / rel / n)
 
 
+def system_policy(apkg, keys):
+    """The trust policy of the system channel, as make-system-channel.py
+    writes it to keys/policy.json: the author with system permission and
+    every channel of the keys, signed with the one channel key."""
+    pk = lambda f: json.loads(run(apkg, 'key-public', keys / f, quiet=True))['public_key']
+    ids = json.loads((keys / 'identities.json').read_text())
+    channels = sorted(ids['channels'].values()) if 'channels' in ids else [ids['channel']]
+    channel_key = pk('channel.key')
+    return json.dumps({'body': {'authorities': [{'id': ids['authority'], 'permissions': ['system'],
+                                                 'keys': [{'algorithm': 'ed25519', 'public_key': pk('author.key')}]}],
+                                'channels': [{'id': c, 'keys': [{'algorithm': 'ed25519', 'public_key': channel_key}]}
+                                             for c in channels]},
+                       'format': 'apkg-json-1', 'requires': [], 'schema': '1', 'type': 'policy'},
+                      sort_keys=True, separators=(',', ':'))
+
+
 def has_apkg_usage(tree, text):
     """Whether the C:apkg this ISO ships names TEXT in its usage: what the
     installed system can do is what its binary can, not the build machine's."""
@@ -1098,7 +1114,7 @@ def main():
     # installed system offline-capable and without the build's drawers: the
     # trust policy of the system channel (part of aros-base, so signed with
     # it), and the two commands with the channel already named.
-    shutil.copyfile(keys / 'policy.json', tree / 'S/SystemPolicy')
+    (tree / 'S/SystemPolicy').write_text(system_policy(apkg, keys))
     if 'system_source' in c:
         for script, extra, what in (('apkg-update-system', '', 'updates'), ('apkg-repair-system', ' --repair', 'repairs')):
             (tree / 'S' / script).write_text(SYSTEM_COMMAND.format(
