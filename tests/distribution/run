@@ -49,6 +49,9 @@ Echo "CONTAINS limpet-installed apps.txt limpet $limpet" >>RESULTS:results.txt
 Echo "CONTAINS eza-installed apps.txt eza $eza" >>RESULTS:results.txt
 Echo "CONTAINS fastfetch-installed apps.txt fastfetch $fastfetch" >>RESULTS:results.txt
 Echo "CONTAINS own-package-installed apps.txt welcome" >>RESULTS:results.txt
+; What the files of an application look like on the disk, for a failed verify.
+List >RESULTS:list-limpet.txt SYS:Packages/limpet ALL
+C:apkg >RESULTS:inventory-limpet.txt *>RESULTS:inventory-limpet-errors.txt source-inventory SYS:Packages/limpet
 C:apkg >RESULTS:verify-limpet.txt *>RESULTS:verify-limpet-errors.txt verify SYS:Packages limpet
 Echo "VERIFY limpet-verifies verify-limpet.txt" >>RESULTS:results.txt
 C:apkg >RESULTS:verify-welcome.txt *>RESULTS:verify-welcome-errors.txt verify SYS:Packages welcome

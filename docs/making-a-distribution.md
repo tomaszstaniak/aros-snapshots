@@ -292,5 +292,11 @@ survive.
   of the ISO. apkg-fusion at `259379e` has no command to give a copied root
   a new one; `SYS:System/apkg/Finish` notes this in its log, and uses
   `apkg root-renew` once the apkg it is built with has it.
+- InstallAROS copies files without their protection bits. After
+  InstallAROS, Finish therefore copies the applications from the boot
+  medium with their protection bits. When only the first start finishes
+  the installation, the applications keep InstallAROS's copy: `apkg verify`
+  then lists their files as changed, and an update keeps the old files.
+  Reinstalling such an application with PkgManager sets them right.
 - apkg installs the newest version a source offers. Exact versions come from
   pinning AROS Packages to a commit; the script checks them.

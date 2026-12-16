@@ -155,6 +155,9 @@ FINISH = """; {name} {version}: finishes the installation of the package manager
 ; the seed and the reason is in finish.log; the script can be run again:
 ;
 ;   Execute SYS:{drawer}/Finish SYS:
+;
+; No Quit: a script this one is executed from would end with it. Whether it
+; finished is SYS:{drawer}/finished.
 .KEY target/A
 .BRA {{
 .KET }}
@@ -162,17 +165,17 @@ FailAt 21
 Stack 8388608
 If EXISTS {{target}}{drawer}/finished
   Echo "{{target}}: the installation of apkg is finished already."
-  Quit 0
+  Skip end
 EndIf
 If EXISTS {{target}}.apkg
   If EXISTS {{target}}{drawer}/seed/system
     Echo "{{target}} has apkg's records and a seed of them: a boot medium, or not installed from it."
-    Quit 10
+    Skip end
   EndIf
 Else
   If NOT EXISTS {{target}}{drawer}/seed/system
     Echo "{{target}}{drawer} holds no seed: not a system installed from the boot ISO."
-    Quit 10
+    Skip end
   EndIf
 EndIf
 Echo >>{{target}}{drawer}/finish.log "Finishing the installation of apkg on {{target}} ({name} {version})"
@@ -209,12 +212,31 @@ If EXISTS {{target}}{drawer}/seed/system-sources
     Skip undo
   EndIf
 EndIf
+; InstallAROS copies files without their protection bits, which apkg
+; records for applications (the modes in their packages). From the boot
+; medium the applications are therefore copied with CLONE from the
+; medium's seed; only at the first start, without the medium, the copy
+; InstallAROS made is moved.
+If EXISTS {{target}}{drawer}/seed/Packages
+  If NOT "{{target}}" EQ "SYS:"
+    If EXISTS SYS:{drawer}/seed/Packages
+      MakeDir >NIL: {{target}}Packages
+      Copy SYS:{drawer}/seed/Packages {{target}}Packages ALL CLONE QUIET
+      If WARN
+        Echo >>{{target}}{drawer}/finish.log "Copying the applications from the boot medium to {{target}}Packages failed."
+        Skip undo
+      EndIf
+      Delete >NIL: {{target}}{drawer}/seed/Packages ALL QUIET
+    EndIf
+  EndIf
+EndIf
 If EXISTS {{target}}{drawer}/seed/Packages
   Rename {{target}}{drawer}/seed/Packages {{target}}Packages QUIET
   If WARN
     Echo >>{{target}}{drawer}/finish.log "Moving the applications to {{target}}Packages failed."
     Skip undo
   EndIf
+  Echo >>{{target}}{drawer}/finish.log "The applications were copied by InstallAROS, which leaves out protection bits; apkg verify may list their files as changed."
 EndIf
 If EXISTS {{target}}{drawer}/seed/apps
   Rename {{target}}{drawer}/seed/apps {{target}}Packages/.apkg QUIET
@@ -258,7 +280,7 @@ EndIf
 Echo >{{target}}{drawer}/finished "finished"
 Echo >>{{target}}{drawer}/finish.log "Finished: apkg manages {{target}} and {{target}}Packages."
 Echo "The installation of apkg on {{target}} is finished."
-Quit 0
+Skip end
 
 Lab undo
 If EXISTS {{target}}Packages.apkg-sources
@@ -268,7 +290,11 @@ If EXISTS {{target}}Packages/.apkg
   Rename {{target}}Packages/.apkg {{target}}{drawer}/seed/apps QUIET
 EndIf
 If EXISTS {{target}}Packages
-  Rename {{target}}Packages {{target}}{drawer}/seed/Packages QUIET
+  If EXISTS {{target}}{drawer}/seed/Packages
+    Delete >NIL: {{target}}Packages ALL QUIET
+  Else
+    Rename {{target}}Packages {{target}}{drawer}/seed/Packages QUIET
+  EndIf
 EndIf
 If EXISTS {{target}}.apkg-sources
   Rename {{target}}.apkg-sources {{target}}{drawer}/seed/system-sources QUIET
@@ -279,7 +305,7 @@ EndIf
 Lab failed
 Echo >>{{target}}{drawer}/finish.log "Not finished; the seed is kept. To try again: Execute SYS:{drawer}/Finish {{target}}"
 Echo "The installation of apkg on {{target}} could not be finished; see {{target}}{drawer}/finish.log."
-Quit 10
+Lab end
 """
 # Gives the copied roots identities of their own, with an apkg that can.
 IDENTITY_STEP = """C:apkg >>{{target}}{drawer}/finish.log root-renew {{target}} --yes

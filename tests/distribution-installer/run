@@ -25,6 +25,11 @@ EndIf
 C:apkg >RESULTS:verify.txt *>RESULTS:verify-errors.txt verify SYS: aros-base
 Echo "VERIFY system-verifies-after-installer verify.txt" >>RESULTS:results.txt
 
+C:apkg >RESULTS:verify-limpet.txt *>RESULTS:verify-limpet-errors.txt verify SYS:Packages limpet
+Echo "VERIFY limpet-verifies-after-installer verify-limpet.txt" >>RESULTS:results.txt
+List >RESULTS:list-limpet.txt SYS:Packages/limpet ALL
+C:apkg >RESULTS:inventory-limpet.txt *>RESULTS:inventory-limpet-errors.txt source-inventory SYS:Packages/limpet
+
 ; Back into the seed, as InstallAROS left it without the post-install step.
 Rename SYS:Packages.apkg-sources SYS:System/apkg/seed/apps-sources QUIET
 Rename SYS:Packages/.apkg SYS:System/apkg/seed/apps QUIET
