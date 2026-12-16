@@ -61,12 +61,20 @@ Copy RAM:grub.cfg DH0:boot/grub/grub.cfg
 Copy TESTINPUT:env-update-0 DH0:boot/grub/apkg-env
 Echo "takeover" >Update:Work/takeover
 Info >RESULTS:info-1.txt
+List >RESULTS:grub-dir.txt DH0:boot/grub
+Copy DH0:boot/grub/apkg-env RESULTS:apkg-env-before-2.txt
+List >RESULTS:update-dir.txt Update: Update:S Update:Work
 Echo "env" >RESULTS:envwant2
 Echo "reboot" >RESULTS:reboot2
 Wait 300
 Quit
 
 Lab after2
+Info >RESULTS:info-2.txt
+If EXISTS AROS:envboot
+  Copy AROS:envboot RESULTS:envboot-2.txt
+EndIf
+Copy DH0:boot/grub/apkg-env RESULTS:apkg-env-after-2.txt
 Copy RESULTS:env2.txt RESULTS:env2-seen.txt
 Echo "CONTAINS environment-took-the-system-over env2.txt rc=0" >>RESULTS:results.txt
 C:apkg >RESULTS:list-2.txt list SYS:

@@ -180,10 +180,14 @@ def run_guest(a, name, tests, hd, checks):
             m.q.cmd('system_reset')
             m.shot(f'reset{restarts}')
             if a.reset_wait and gt.results_has(results, f'envwant{restarts}'):
+                # What GRUB shows and what starts after it.
+                for t in range(15):
+                    time.sleep(2)
+                    m.shot(f'boot{restarts}-{t:02d}')
                 # Something else starts first after this reset (an update
                 # environment) and says when it is done; the system follows.
                 waited = 0
-                while waited < 1800 and not gt.results_has(results, f'{a.reset_wait}{restarts}'):
+                while waited < 600 and not gt.results_has(results, f'{a.reset_wait}{restarts}'):
                     time.sleep(5); waited += 5
                 m.shot(f'{a.reset_wait}{restarts}')
             if not m.desktop() or not answer_requesters():

@@ -5,6 +5,7 @@
 ; Each start counts an attempt in apkg-env; after three, GRUB starts the
 ; rescue entry instead and nothing is applied.
 FailAt 21
+Echo "the update environment started" >AROS:envboot
 MakeDir RAM:T RAM:ENV >NIL:
 Assign T: RAM:T
 Assign ENV: RAM:ENV
