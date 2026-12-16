@@ -1,0 +1,100 @@
+; Running out of space on a small SFS volume (Small:, 128 MB on a second
+; disk, made from AROS) from the snapshot's boot ISO, with apkg of this
+; test. Each case fills the volume first (testinput:fill), checks the
+; status apkg returns, that nothing half-written stays and the previous
+; state works, frees the space and checks the operation then succeeds.
+;   1. installing an application;   2. updating an application;
+;   3. updating a system package (apkg estimates the space first);
+;   4. recovery of an interrupted installation, with the volume full.
+FailAt 21
+Stack 8388608
+If EXISTS RESULTS:reboot2
+  Skip after2
+EndIf
+If EXISTS RESULTS:reboot1
+  Skip after1
+EndIf
+Echo "started" >RESULTS:started
+Partition DEVICE=ata.device UNIT=1 SYSSIZE=128 SYSNAME=SML SYSTYPE=SFS WIPE FORCE QUIET >RESULTS:partition.txt
+Echo "reboot" >RESULTS:reboot1
+Wait 300
+Quit
+
+Lab after1
+Echo "started" >RESULTS:started1
+Execute testinput:settings
+Format DRIVE=SML: NAME=Small QUICK NOICONS <NIL: >RESULTS:format.txt
+Info Small: >RESULTS:space.txt
+testinput:apkg >RESULTS:init.txt init Small:apps x86_64-aros-v1-native testinput:policy.json --yes
+testinput:apkg >>RESULTS:init.txt source-add Small:apps Test testinput:channel $chan --yes
+testinput:apkg >>RESULTS:init.txt init Small:sys x86_64-aros-v1-native testinput:policy.json --yes
+
+; 1. Installing an application that does not fit.
+Execute testinput:fill 2
+Copy Small:apps/.apkg/state RESULTS:state-1a.txt
+testinput:apkg >RESULTS:install-full.txt *>RESULTS:install-full-errors.txt source-install Small:apps big --yes
+Echo "STATUS install-refused-when-full install-full.txt refused" >>RESULTS:results.txt
+Copy Small:apps/.apkg/state RESULTS:state-1b.txt
+Echo "SAME install-leaves-the-state state-1a.txt state-1b.txt" >>RESULTS:results.txt
+List >RESULTS:leftovers-1.txt Small: ALL FILES
+Execute testinput:unfill
+testinput:apkg >RESULTS:install-ok.txt *>RESULTS:install-ok-errors.txt source-install Small:apps big --yes
+Echo "STATUS install-succeeds-with-space install-ok.txt ok" >>RESULTS:results.txt
+
+; 2. Updating it when the new version does not fit.
+testinput:apkg >NIL: source-add Small:apps Next testinput:channel2 $chan --yes
+Execute testinput:fill 2
+Copy Small:apps/.apkg/state RESULTS:state-2a.txt
+testinput:apkg >RESULTS:update-full.txt *>RESULTS:update-full-errors.txt source-install Small:apps big --yes
+Echo "STATUS update-refused-when-full update-full.txt refused" >>RESULTS:results.txt
+Copy Small:apps/.apkg/state RESULTS:state-2b.txt
+Echo "SAME update-leaves-the-state state-2a.txt state-2b.txt" >>RESULTS:results.txt
+testinput:apkg >RESULTS:verify-2.txt verify Small:apps big
+Echo "VERIFY old-version-still-whole verify-2.txt big 1.0" >>RESULTS:results.txt
+Execute testinput:unfill
+testinput:apkg >RESULTS:update-ok.txt *>RESULTS:update-ok-errors.txt source-install Small:apps big --yes
+Echo "STATUS update-succeeds-with-space update-ok.txt ok" >>RESULTS:results.txt
+
+; 3. A system package: apkg measures the space before it writes.
+testinput:apkg >RESULTS:sys-1.txt channel-update Small:sys testinput:channel $chan sysdemo --policy testinput:policy.json --yes
+Echo "STATUS system-package-installs sys-1.txt ok" >>RESULTS:results.txt
+Execute testinput:fill 2
+Copy Small:sys/.apkg/state RESULTS:state-3a.txt
+testinput:apkg >RESULTS:sys-full.txt *>RESULTS:sys-full-errors.txt channel-update Small:sys testinput:channel2 $chan sysdemo --policy testinput:policy.json --yes
+Echo "STATUS system-update-refused-when-full sys-full.txt refused" >>RESULTS:results.txt
+Echo "CONTAINS system-update-says-why sys-full-errors.txt too little free space" >>RESULTS:results.txt
+Copy Small:sys/.apkg/state RESULTS:state-3b.txt
+Echo "SAME system-update-leaves-the-state state-3a.txt state-3b.txt" >>RESULTS:results.txt
+Execute testinput:unfill
+testinput:apkg >RESULTS:sys-ok.txt *>RESULTS:sys-ok-errors.txt channel-update Small:sys testinput:channel2 $chan sysdemo --policy testinput:policy.json --yes
+Echo "STATUS system-update-succeeds-with-space sys-ok.txt ok" >>RESULTS:results.txt
+
+; 4. Recovery with the volume full: an installation interrupted by a reset.
+testinput:apkg >NIL: init Small:rec x86_64-aros-v1-native testinput:policy.json --yes
+testinput:apkg >NIL: source-add Small:rec Test testinput:channel $chan --yes
+Run >NIL: <NIL: testinput:apkg >NIL: source-install Small:rec big --yes
+Lab waiting
+If EXISTS Small:rec.apkg-transaction/decision
+  Skip reset
+EndIf
+If EXISTS Small:rec/.apkg-transaction/decision
+  Skip reset
+EndIf
+Skip waiting BACK
+Lab reset
+Echo "reboot" >RESULTS:reboot2
+Wait 300
+Quit
+
+Lab after2
+Echo "started" >RESULTS:started2
+Execute testinput:settings
+Execute testinput:fill 0
+testinput:apkg >RESULTS:recover-full.txt *>RESULTS:recover-full-errors.txt recover Small:rec
+List >RESULTS:rec-after-full.txt Small: PAT=rec#? ALL
+Execute testinput:unfill
+testinput:apkg >RESULTS:recover-ok.txt *>RESULTS:recover-ok-errors.txt recover Small:rec
+Echo "STATUS recovery-finishes-with-space recover-ok.txt ok" >>RESULTS:results.txt
+testinput:apkg >RESULTS:inspect-rec.txt inspect Small:rec
+Echo "STATUS root-consistent-after-recovery inspect-rec.txt ok" >>RESULTS:results.txt
+Echo "done" >RESULTS:done
