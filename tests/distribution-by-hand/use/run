@@ -14,7 +14,7 @@ Echo "STATUS application-channel-added source.txt ok" >>RESULTS:results.txt
 C:apkg >RESULTS:install.txt *>RESULTS:install-errors.txt source-install SYS:Packages hello --yes
 Echo "STATUS application-installed install.txt ok" >>RESULTS:results.txt
 Echo "mine" >SYS:by-hand-user-file
-Echo "user's theme" >SYS:Prefs/Env-Archive/SYS/theme.var
+Echo "THEMES:Darkness" >SYS:Prefs/Env-Archive/SYS/theme.var
 Execute testinput:base
 Copy SYS:S/Release RESULTS:release.txt
 Echo "CONTAINS release-names-the-version release.txt Version: $ver" >>RESULTS:results.txt

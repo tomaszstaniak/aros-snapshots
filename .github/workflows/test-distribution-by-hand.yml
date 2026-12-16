@@ -56,7 +56,7 @@ jobs:
         run: |
           m="$ROOT/maintainer"; mkdir -p "$m/overlay/S" "$m/overlay/Prefs/Env-Archive/SYS" "$m/app/Hello"
           printf 'Notes that release 1.1 drops.\n' > "$m/overlay/S/My-Notes"
-          printf 'the distribution theme\n' > "$m/overlay/Prefs/Env-Archive/SYS/theme.var"
+          printf 'THEMES:Ice\n' > "$m/overlay/Prefs/Env-Archive/SYS/theme.var"
           printf 'Echo "Hello 1.0"\n' > "$m/app/Hello/Hello"
           printf 'id = "hello"\nversion = "1.0"\nrevision = 1\nsummary = "A test program"\ncategory = "Utilities"\nlicense = "MIT"\nkind = "data"\nsubdir = "Hello"\narch = "x86_64"\nabi = "v1"\ndepends_checked = true\n' > "$m/app/Hello.arospkg.toml"
           bash tests/distribution-by-hand/maintainer.sh 1.0 "${{ inputs.older }}" "$m/work" "$ROOT/apkg-fusion" "$m/overlay" "$m/app" | tail -n 1 | tee -a "$GITHUB_STEP_SUMMARY"
@@ -93,7 +93,7 @@ jobs:
           if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; accel=kvm; fi
           m="$ROOT/maintainer"; s="--summary $GITHUB_STEP_SUMMARY"
           rm "$m/overlay/S/My-Notes"; printf 'A file new in 1.1.\n' > "$m/overlay/S/My-New"
-          printf 'the theme of 1.1\n' > "$m/overlay/Prefs/Env-Archive/SYS/theme.var"
+          printf 'THEMES:Mason\n' > "$m/overlay/Prefs/Env-Archive/SYS/theme.var"
           printf 'Echo "Hello 1.1"\n' > "$m/app/Hello/Hello"
           sed -i 's/^version = "1.0"/version = "1.1"/' "$m/app/Hello.arospkg.toml"
           bash tests/distribution-by-hand/maintainer.sh 1.1 "${{ inputs.newer }}" "$m/work" "$ROOT/apkg-fusion" "$m/overlay" "$m/app" | tail -n 1 | tee -a "$GITHUB_STEP_SUMMARY"
