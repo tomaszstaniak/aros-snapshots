@@ -1,0 +1,12 @@
+; Step 6: the 1.1 boot ISO (another snapshot) updates the installed system
+; from the channel on the medium; no takeover any more.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute testinput:settings
+C:apkg >RESULTS:update.txt *>RESULTS:update-errors.txt channel-update AROS: SYS:MyDist/system-channel $chan my-base --policy SYS:MyDist/policy.json --yes
+Echo "STATUS system-updated update.txt ok" >>RESULTS:results.txt
+Echo "LACKS no-takeover-needed update.txt Take over existing file" >>RESULTS:results.txt
+C:apkg >RESULTS:verify.txt verify AROS: my-base --strict
+Echo "VERIFY system-is-the-new-release verify.txt my-base $ver" >>RESULTS:results.txt
+Echo "done" >RESULTS:done

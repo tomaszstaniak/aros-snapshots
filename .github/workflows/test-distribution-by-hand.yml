@@ -1,0 +1,121 @@
+name: Test a distribution made by hand
+
+# docs/distribution-by-hand.md on a clean machine: no distribution kit and
+# no make-distribution.py. tests/distribution-by-hand/maintainer.sh makes
+# each release with curl, xorriso, python3 and the public apkg-fusion's
+# tools; this repository gives only the QEMU harness and the guest scripts.
+#   1. release 1.0 on the older snapshot: own files, theme, the release
+#      record, an application, the maintainer's keys, a signed system
+#      channel and application channel on the medium;
+#   2. installed with InstallAROS;
+#   3. registered: the 1.0 ISO's C:apkg (the snapshot's) takes the system
+#      over from the channel;
+#   4. used: applications root, the application installed, the user's file
+#      and setting, the mainline files of the older snapshot;
+#   5. release 1.1 on the newer snapshot (a file dropped, one added, the
+#      application changed), the 1.1 ISO updates the system;
+#   6. started: release record, mainline files of the newer snapshot, the
+#      user's file and setting, the application updated.
+
+on:
+  workflow_dispatch:
+    inputs:
+      older:
+        description: Snapshot of release 1.0 (20261208 or later ships C:apkg)
+        default: snapshot-20261208-c3cce363
+      newer:
+        description: Snapshot of release 1.1
+        default: snapshot-20261213-ac8f8469
+
+env:
+  ROOT: /home/runner/aros
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  by-hand:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install tools
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y qemu-system-x86 mtools xorriso netpbm zlib1g-dev
+
+      - name: apkg-fusion, public, built on this machine
+        run: |
+          ref=$(cat .github/apkg-ref)
+          git init -q "$ROOT/apkg-fusion" && cd "$ROOT/apkg-fusion"
+          git fetch -q --depth 1 https://github.com/pomaros/apkg-fusion "$ref" && git checkout -q FETCH_HEAD
+          make -s build/apkg
+          echo "- apkg-fusion $ref (public), built here" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Release 1.0 by hand
+        shell: bash
+        run: |
+          m="$ROOT/maintainer"; mkdir -p "$m/overlay/S" "$m/overlay/Prefs/Env-Archive/SYS" "$m/app/Hello"
+          printf 'Notes that release 1.1 drops.\n' > "$m/overlay/S/My-Notes"
+          printf 'the distribution theme\n' > "$m/overlay/Prefs/Env-Archive/SYS/theme.var"
+          printf 'Echo "Hello 1.0"\n' > "$m/app/Hello/Hello"
+          printf 'id = "hello"\nversion = "1.0"\nrevision = 1\nsummary = "A test program"\ncategory = "Utilities"\nlicense = "MIT"\nkind = "data"\nsubdir = "Hello"\narch = "x86_64"\nabi = "v1"\ndepends_checked = true\n' > "$m/app/Hello.arospkg.toml"
+          bash tests/distribution-by-hand/maintainer.sh 1.0 "${{ inputs.older }}" "$m/work" "$ROOT/apkg-fusion" "$m/overlay" "$m/app" | tail -n 1 | tee -a "$GITHUB_STEP_SUMMARY"
+          for k in older newer; do
+            tag=$([ $k = older ] && echo "${{ inputs.older }}" || echo "${{ inputs.newer }}")
+            gh release download "$tag" --pattern '*-files.sha256' -O "$ROOT/$k.sha256"
+          done
+
+      - name: Install 1.0, register it, use it
+        shell: bash
+        run: |
+          accel=tcg
+          if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; accel=kvm; fi
+          m="$ROOT/maintainer/work"; s="--summary $GITHUB_STEP_SUMMARY"
+          stage() {  # stage NAME VERSION [from|to]
+            i="$ROOT/in-$1"; rm -rf "$i"; mkdir -p "$i"; cp tests/distribution-by-hand/$1/* "$i/"
+            cp "$m/settings-$2" "$i/settings"; cp "$m/policy.json" "$i/policy.json"; cp -R "$m/app-channel" "$i/app-channel"
+            if [ -n "${3:-}" ]; then
+              python3 tests/kit-lifecycle/basefiles.py "$ROOT/older.sha256" "$ROOT/newer.sha256" --label "base-$1" --expect "$3" \
+                --script "$i/base" --expected "$i/expected" | tee -a "$GITHUB_STEP_SUMMARY"
+            fi
+          }
+          stage register 1.0; stage use 1.0 from
+          python3 scripts/install-test.py --iso "$m/my-aros-1.0.iso" --out "$ROOT/results/install" --accel "$accel" --keep-disk "$ROOT/disk.img" $s
+          python3 scripts/guest-test.py --iso "$m/my-aros-1.0.iso" --tests "$ROOT/in-register" --attach "$ROOT/disk.img" \
+            --out "$ROOT/results/register" --accel "$accel" --run-timeout 2400 --title "The 1.0 ISO registers the installed system (takeover)" $s
+          python3 scripts/install-test.py --run-on-disk "$ROOT/disk.img" --tests-input "$ROOT/in-use" --name use \
+            --title "1.0 started: an application, the user's file and setting, mainline files of the older snapshot" --out "$ROOT/results/use" --accel "$accel" --run-timeout 900 $s
+
+      - name: Release 1.1 by hand on the newer snapshot, update, start, check
+        shell: bash
+        run: |
+          accel=tcg
+          if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; accel=kvm; fi
+          m="$ROOT/maintainer"; s="--summary $GITHUB_STEP_SUMMARY"
+          rm "$m/overlay/S/My-Notes"; printf 'A file new in 1.1.\n' > "$m/overlay/S/My-New"
+          printf 'the theme of 1.1\n' > "$m/overlay/Prefs/Env-Archive/SYS/theme.var"
+          printf 'Echo "Hello 1.1"\n' > "$m/app/Hello/Hello"
+          sed -i 's/^version = "1.0"/version = "1.1"/' "$m/app/Hello.arospkg.toml"
+          bash tests/distribution-by-hand/maintainer.sh 1.1 "${{ inputs.newer }}" "$m/work" "$ROOT/apkg-fusion" "$m/overlay" "$m/app" | tail -n 1 | tee -a "$GITHUB_STEP_SUMMARY"
+          m="$m/work"
+          for n in update after; do
+            i="$ROOT/in-$n"; rm -rf "$i"; mkdir -p "$i"; cp tests/distribution-by-hand/$n/* "$i/"
+            cp "$m/settings-1.1" "$i/settings"; cp "$m/policy.json" "$i/policy.json"; cp -R "$m/app-channel" "$i/app-channel"
+          done
+          python3 tests/kit-lifecycle/basefiles.py "$ROOT/older.sha256" "$ROOT/newer.sha256" --label base-after --expect to \
+            --script "$ROOT/in-after/base" --expected "$ROOT/in-after/expected" | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 scripts/guest-test.py --iso "$m/my-aros-1.1.iso" --tests "$ROOT/in-update" --attach "$ROOT/disk.img" \
+            --out "$ROOT/results/update" --accel "$accel" --run-timeout 2400 --title "The 1.1 ISO updates the installed system" $s
+          python3 scripts/install-test.py --run-on-disk "$ROOT/disk.img" --tests-input "$ROOT/in-after" --name after \
+            --title "1.1 started: release record, mainline files of the newer snapshot, the user's files, the application" --out "$ROOT/results/after" --accel "$accel" $s
+
+      - name: Keep the results
+        if: always()
+        run: find /home/runner/aros/results -name '*.ppm' | while read -r f; do pnmtopng "$f" > "${f%.ppm}.png" && rm "$f"; done
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: distribution-by-hand
+          retention-days: 7
+          path: /home/runner/aros/results

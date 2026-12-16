@@ -1,0 +1,23 @@
+; Step 4: the registered 1.0 started from its disk. An applications root,
+; the distribution's application channel, the application installed; the
+; user's own file and setting; the mainline files of the 1.0 snapshot.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute testinput:settings
+C:apkg >RESULTS:verify.txt verify SYS: my-base --strict
+Echo "VERIFY release-installed verify.txt my-base $ver" >>RESULTS:results.txt
+C:apkg >RESULTS:init.txt *>RESULTS:init-errors.txt init SYS:Packages x86_64-aros-v1-native testinput:policy.json --yes
+Echo "STATUS applications-root-made init.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:source.txt *>RESULTS:source-errors.txt source-add SYS:Packages Mine testinput:app-channel $appchan --yes
+Echo "STATUS application-channel-added source.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:install.txt *>RESULTS:install-errors.txt source-install SYS:Packages hello --yes
+Echo "STATUS application-installed install.txt ok" >>RESULTS:results.txt
+Echo "mine" >SYS:by-hand-user-file
+Echo "user's theme" >SYS:Prefs/Env-Archive/SYS/theme.var
+Execute testinput:base
+Copy SYS:S/Release RESULTS:release.txt
+Echo "CONTAINS release-names-the-version release.txt Version: $ver" >>RESULTS:results.txt
+Echo "CONTAINS release-names-the-snapshot release.txt Base snapshot: $snap" >>RESULTS:results.txt
+Echo "CONTAINS release-names-the-aros-commit release.txt AROS commit: $commit" >>RESULTS:results.txt
+Echo "done" >RESULTS:done

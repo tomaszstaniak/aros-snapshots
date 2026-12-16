@@ -1,0 +1,14 @@
+; A distribution made by hand, step 3: started from its 1.0 boot ISO with
+; the installed disk attached (AROS:), the system is registered with apkg:
+; the first update from the distribution's channel (on the medium, /MyDist)
+; takes over the files InstallAROS copied. C:apkg is the snapshot's own.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute testinput:settings
+C:apkg >RESULTS:register.txt *>RESULTS:register-errors.txt channel-update AROS: SYS:MyDist/system-channel $chan my-base --policy SYS:MyDist/policy.json --target x86_64-aros-v1-native --takeover --yes
+Echo "STATUS system-registered register.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:verify.txt verify AROS: my-base --strict
+Echo "VERIFY registered-as-the-release verify.txt my-base $ver" >>RESULTS:results.txt
+C:apkg >RESULTS:version.txt --version
+Echo "done" >RESULTS:done
