@@ -39,7 +39,9 @@ SetEnv SAVE apkgfinishstop none
 
 Execute TESTINPUT:states r0
 ; Finish after a finished installation changes nothing.
-Execute SYS:System/apkg/Finish SYS: >RESULTS:rerun.txt
+; (Execute's output cannot be redirected on AROS: the log says it.)
+Execute SYS:System/apkg/Finish SYS:
+Copy SYS:System/apkg/finish.log RESULTS:rerun.txt
 Echo "CONTAINS rerun-says-finished-already rerun.txt is finished already" >>RESULTS:results.txt
 Execute TESTINPUT:states rerun
 Echo "SAME rerun-leaves-the-system-state r0-system.txt rerun-system.txt" >>RESULTS:results.txt

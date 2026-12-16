@@ -101,7 +101,7 @@ Skip done
 Lab after1
 List >RESULTS:after-reset.txt TGT: PAT=(.apkg#?|Packages#?) LFORMAT="%n"
 List >>RESULTS:after-reset.txt TGT:System/apkg/progress LFORMAT="progress/%n"
-Execute SYS:System/apkg/Finish TGT: >RESULTS:taken-up.txt
+Execute SYS:System/apkg/Finish TGT:
 Copy TGT:System/apkg/finish.log RESULTS:after-reset-finish.log
 Echo "CONTAINS reset-during-copy-taken-up after-reset-finish.log Taking up the run that was cut off" >>RESULTS:results.txt
 Echo "CONTAINS reset-during-copy-finished after-reset-finish.log Finished: apkg manages TGT:" >>RESULTS:results.txt

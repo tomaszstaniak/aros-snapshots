@@ -186,6 +186,7 @@ FailAt 21
 Stack 8388608
 If EXISTS @D@/finished
   Echo "{{target}}: the installation of apkg is finished already."
+  Echo >>@LOG@ "{{target}}: the installation of apkg is finished already."
   Skip tidy
 EndIf
 If EXISTS @P@/started
@@ -388,7 +389,7 @@ EndIf
 @STOP:identity@
 
 C:apkg >>@LOG@ verify {{target}} aros-base{strict}
-If WARN
+If $RC GT 0 VAL
   Echo >>@LOG@ "The system does not verify against aros-base (above)."
   Skip undo
 EndIf
@@ -585,6 +586,8 @@ Echo >>@LOG@ "To try again: Execute SYS:{drawer}/Finish {{target}}"
 Echo "The installation of apkg on {{target}} could not be finished or undone; see {{target}}{drawer}/finish.log."
 Lab end
 """
+# apkg's status is its return code, and some refusals (1 to 4) are below
+# the Shell's WARN: every apkg step tests $RC itself.
 # Gives the copied roots identities of their own, with an apkg that can.
 # --if-copied renews only a root whose identity record does not name it, so
 # a run taken up after a renewal does not renew again; progress/renewed-*
@@ -592,7 +595,7 @@ Lab end
 IDENTITY_STEP = """@RESET:renew@
 If NOT EXISTS @P@/renewed-system
   C:apkg >>@LOG@ root-renew {{target}}{if_copied} --yes
-  If WARN
+  If $RC GT 0 VAL
     Echo >>@LOG@ "Giving the system root an identity of its own failed."
     Skip undo
   EndIf
@@ -601,7 +604,7 @@ EndIf
 If EXISTS @T@Packages/.apkg
   If NOT EXISTS @P@/renewed-apps
     C:apkg >>@LOG@ root-renew {{target}}Packages{if_copied} --yes
-    If WARN
+    If $RC GT 0 VAL
       Echo >>@LOG@ "Giving the applications root an identity of its own failed."
       Skip undo
     EndIf
@@ -613,7 +616,7 @@ NO_IDENTITY_STEP = """; ROOT IDENTITY: the apkg this ISO was made with has no co
 ; installed from it keeps the root_id of the ISO's roots.
 Echo >>@LOG@ "Root identity: the ISO's, kept (this apkg has no root-renew)." """
 VERIFY_APKG = """C:apkg >>@LOG@ verify {{target}} apkg{strict}
-If WARN
+If $RC GT 0 VAL
   Echo >>@LOG@ "The package manager does not verify against its package (above)."
   Skip undo
 EndIf"""
@@ -623,15 +626,15 @@ EndIf"""
 # the package's signed list; configuration a user changed and files of
 # their own stay.
 VERIFY_APP = """C:apkg >>@LOG@ verify {{target}}Packages {app}{strict}
-If WARN
+If $RC GT 0 VAL
   Echo >>@LOG@ "{app} does not verify (above); repairing it."
   @RESET:repair@
   C:apkg >>@LOG@ repair {{target}}Packages {app} --yes
-  If WARN
+  If $RC GT 0 VAL
     Echo >>@LOG@ "Repairing {app} failed (above)."
   EndIf
   C:apkg >>@LOG@ verify {{target}}Packages {app}{strict}
-  If WARN
+  If $RC GT 0 VAL
     Echo >>@LOG@ "{app} does not verify after the repair (above)."
     Skip undo
   EndIf
@@ -639,7 +642,7 @@ EndIf"""
 # What was written reaches the disk before the next step, with an apkg
 # that can ask the filesystem for it (apkg flush).
 FLUSH_STEP = """C:apkg >NIL: flush {{target}}
-If WARN
+If $RC GT 0 VAL
   Echo >>@LOG@ "{{target}} could not be asked to write its buffers back; going on."
 EndIf"""
 NO_FLUSH_STEP = "; (this apkg has no flush command)"
