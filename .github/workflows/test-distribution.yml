@@ -30,7 +30,7 @@ on:
     inputs:
       apkg_ref:
         description: Commit or branch of pomaros/apkg-fusion
-        default: 2452df400f234efec834b8b05a2bfa250eabbc1d
+        default: 5d8b8c32172c5cea3987cc9ab1a745f53f255822
 
 env:
   AROS_REPO: https://github.com/aros-development-team/AROS
@@ -188,6 +188,21 @@ jobs:
             python3 scripts/install-test.py --run-on-disk "$ROOT/disk-3.img" --tests-input tests/distribution-first-start \
               --name first-start --title "Without the post-install step: the first start finishes apkg and repairs the applications" \
               --out "$ROOT/results/first-start" --accel "$accel" --run-timeout 900 --summary "$GITHUB_STEP_SUMMARY" || rc=$?
+          fi
+          # Finish under failures and real resets: tests/distribution-recovery
+          # on the installed disk, then from the boot ISO with the disk beside
+          # it, as InstallAROS's post-install step runs it.
+          if [ $rc -eq 0 ]; then
+            python3 scripts/install-test.py --run-on-disk "$ROOT/disk-3.img" --tests-input tests/distribution-recovery \
+              --name recovery --title "Finish under failures and five resets on the installed disk" \
+              --out "$ROOT/results/recovery" --accel "$accel" --run-timeout 900 --max-restarts 5 \
+              --summary "$GITHUB_STEP_SUMMARY" || rc=$?
+          fi
+          if [ $rc -eq 0 ]; then
+            python3 scripts/guest-test.py --iso "$ROOT/nopost/example-1.0.iso" --attach "$ROOT/disk-3.img" \
+              --tests tests/distribution-recovery-medium --out "$ROOT/results/recovery-medium" \
+              --title "Finish from the boot ISO: a user's drawers in the way, a reset during the copy" \
+              --accel "$accel" --run-timeout 900 --summary "$GITHUB_STEP_SUMMARY" || rc=$?
           fi
           rm -f "$ROOT/disk-3.img"
           # Every installation has root identities of its own.

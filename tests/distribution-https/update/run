@@ -1,0 +1,14 @@
+; HTTPS, step 2: the repository has published hello 1.1 at the same
+; address. After a restart, PkgManager's Update all updates it.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute TESTINPUT:startnet example.org
+C:apkg >RESULTS:refresh.txt *>RESULTS:refresh-errors.txt source-refresh SYS:Packages "Example AROS"
+Echo "STATUS newer-index-fetched refresh.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:search.txt *>RESULTS:search-errors.txt source-search SYS:Packages hello
+Echo "CONTAINS update-offered search.txt upgrade" >>RESULTS:results.txt
+Execute TESTINPUT:pm pkgmanager-updates-all UPGRADEALL
+C:apkg >RESULTS:verify-hello.txt *>RESULTS:verify-hello-errors.txt verify SYS:Packages hello --strict
+Echo "VERIFY hello-1.1-installed verify-hello.txt hello 1.1" >>RESULTS:results.txt
+Echo "done" >RESULTS:done

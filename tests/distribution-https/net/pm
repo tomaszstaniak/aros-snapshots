@@ -1,0 +1,15 @@
+; Runs one PkgManager job (pm.rexx) with the window open and --yes (it
+; confirms its own plans: a test has nobody at the window), writes its
+; output to RESULTS:NAME.txt and its outcome as a check.
+.KEY name/A,cmd/A,package
+.BRA {
+.KET }
+Run >NIL: SYS:Utilities/PkgManager --yes
+rx TESTINPUT:pm.rexx {cmd} {package} >RESULTS:{name}.txt
+If WARN
+  Echo "FAIL {name}" >>RESULTS:results.txt
+Else
+  Echo "PASS {name}" >>RESULTS:results.txt
+EndIf
+rx "ADDRESS PKGMANAGER 'QUIT'" >NIL:
+Wait 3

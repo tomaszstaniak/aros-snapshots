@@ -1,0 +1,6 @@
+; Copies both registries' states to RESULTS:NAME-system.txt and -apps.txt.
+.KEY name/A
+.BRA {
+.KET }
+Copy SYS:.apkg/state RESULTS:{name}-system.txt
+Copy SYS:Packages/.apkg/state RESULTS:{name}-apps.txt

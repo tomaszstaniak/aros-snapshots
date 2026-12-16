@@ -1,0 +1,128 @@
+; Boots the boot ISO with an installed disk beside it (TGT:), as
+; InstallAROS's post-install step finds it, and runs Finish on TGT:. From
+; the medium the applications are copied with their protection bits into
+; TGT:Packages.apkg-new, which is renamed when the copy is whole.
+;
+; A user's drawer by that name stops Finish before it touches anything. A
+; reset in the middle of the copy is taken up by running Finish again: the
+; half copy is this run's own and is removed. When the copy must go back
+; and a user's Packages.apkg-old is in the way, Finish stops undoing,
+; touches nothing more, and says where everything is.
+FailAt 21
+Stack 8388608
+Execute TESTINPUT:target
+If EXISTS RESULTS:reboot1
+  Echo "started" >RESULTS:started1
+  Skip after1
+EndIf
+Echo "started" >RESULTS:started
+List >RESULTS:volumes.txt TGT: PAT=(System|Packages#?) LFORMAT="%n"
+If NOT EXISTS TGT:System/apkg
+  Echo "FAIL installed-disk-found" >>RESULTS:results.txt
+  Skip done
+EndIf
+Echo "PASS installed-disk-found" >>RESULTS:results.txt
+
+; A user's drawer in the way of the copy.
+Execute TESTINPUT:putback TGT:
+MakeDir TGT:Packages.apkg-new
+Echo "mine" >TGT:Packages.apkg-new/user-file
+Execute SYS:System/apkg/Finish TGT: >NIL:
+Copy TGT:System/apkg/finish.log RESULTS:in-the-way-finish.log
+Echo "CONTAINS in-the-way-log-says-so in-the-way-finish.log Packages.apkg-new is in the way and was not made by this installation" >>RESULTS:results.txt
+Set ok PASS
+If NOT EXISTS TGT:Packages.apkg-new/user-file
+  Set ok FAIL
+EndIf
+If EXISTS TGT:Packages
+  Set ok FAIL
+EndIf
+If NOT EXISTS TGT:System/apkg/seed/system
+  Set ok FAIL
+EndIf
+If EXISTS TGT:System/apkg/progress
+  Set ok FAIL
+EndIf
+Echo "$ok in-the-way-nothing-touched" >>RESULTS:results.txt
+Delete TGT:Packages.apkg-new ALL QUIET
+Delete TGT:System/apkg/finish.log QUIET
+
+; The copy must go back, and a user's Packages.apkg-old is in the way.
+Rename TGT:System/apkg/seed/apps TGT:System/apkg/apps-aside
+MakeDir TGT:Packages.apkg-old
+Echo "mine" >TGT:Packages.apkg-old/user-file
+Execute SYS:System/apkg/Finish TGT: >NIL:
+Copy TGT:System/apkg/finish.log RESULTS:stuck-finish.log
+Echo "CONTAINS stuck-log-says-it-stopped stuck-finish.log Stopped putting the records back" >>RESULTS:results.txt
+Echo "CONTAINS stuck-log-says-where stuck-finish.log Packages.apkg-old" >>RESULTS:results.txt
+Set ok PASS
+If NOT EXISTS TGT:Packages.apkg-old/user-file
+  Set ok FAIL
+EndIf
+If NOT EXISTS TGT:System/apkg/progress/started
+  Set ok FAIL
+EndIf
+If NOT EXISTS TGT:System/apkg/seed/Packages
+  Set ok FAIL
+EndIf
+Echo "$ok stuck-touches-nothing-more" >>RESULTS:results.txt
+; The user moves their drawer away; the next run goes on, still fails on
+; the missing registry, and now puts everything back.
+Delete TGT:Packages.apkg-old ALL QUIET
+Delete TGT:System/apkg/finish.log QUIET
+Execute SYS:System/apkg/Finish TGT: >NIL:
+Copy TGT:System/apkg/finish.log RESULTS:unstuck-finish.log
+Echo "CONTAINS unstuck-log-says-not-finished unstuck-finish.log Not finished; the seed is kept" >>RESULTS:results.txt
+Set ok PASS
+If EXISTS TGT:Packages
+  Set ok FAIL
+EndIf
+If EXISTS TGT:Packages.apkg-old
+  Set ok FAIL
+EndIf
+If EXISTS TGT:System/apkg/progress
+  Set ok FAIL
+EndIf
+If NOT EXISTS TGT:System/apkg/seed/Packages
+  Set ok FAIL
+EndIf
+Echo "$ok unstuck-records-back-in-the-seed" >>RESULTS:results.txt
+Rename TGT:System/apkg/apps-aside TGT:System/apkg/seed/apps
+Delete TGT:System/apkg/finish.log QUIET
+
+; A reset in the middle of the copy from the medium.
+Echo >ENV:apkgfinishreset-hook "Echo >RESULTS:reboot1 reset"
+SetEnv apkgfinishreset copy
+Execute SYS:System/apkg/Finish TGT:
+Wait 120
+Echo "FAIL reset-during-copy-happened" >>RESULTS:results.txt
+Skip done
+
+Lab after1
+List >RESULTS:after-reset.txt TGT: PAT=(.apkg#?|Packages#?) LFORMAT="%n"
+List >>RESULTS:after-reset.txt TGT:System/apkg/progress LFORMAT="progress/%n"
+Execute SYS:System/apkg/Finish TGT: >RESULTS:taken-up.txt
+Copy TGT:System/apkg/finish.log RESULTS:after-reset-finish.log
+Echo "CONTAINS reset-during-copy-taken-up after-reset-finish.log Taking up the run that was cut off" >>RESULTS:results.txt
+Echo "CONTAINS reset-during-copy-finished after-reset-finish.log Finished: apkg manages TGT:" >>RESULTS:results.txt
+Set ok PASS
+If NOT EXISTS TGT:System/apkg/finished
+  Set ok FAIL
+EndIf
+If EXISTS TGT:Packages.apkg-new
+  Set ok FAIL
+EndIf
+If EXISTS TGT:System/apkg/seed/Packages
+  Set ok FAIL
+EndIf
+If EXISTS TGT:System/apkg/progress
+  Set ok FAIL
+EndIf
+Echo "$ok reset-during-copy-leaves-nothing-behind" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-eza.txt verify TGT:Packages eza --strict
+Echo "VERIFY copy-keeps-protection-bits verify-eza.txt" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-limpet.txt verify TGT:Packages limpet --strict
+Echo "VERIFY copy-limpet-verifies verify-limpet.txt" >>RESULTS:results.txt
+Lab done
+Assign TGT: DISMOUNT >NIL:
+Echo "done" >RESULTS:done

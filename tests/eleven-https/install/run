@@ -1,0 +1,13 @@
+; Eleven over the network, step 2: from the boot ISO, without a network,
+; apkg installs eleven into the installed disk (AROS:) from the mirror the
+; running system made.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute testinput:settings
+testinput:apkg >RESULTS:install.txt *>RESULTS:install-errors.txt channel-update AROS: AROS:eleven-mirror $elevenchannel eleven --policy testinput:policy.json --target x86_64-aros-v1-native --yes
+Echo "STATUS eleven-installed-offline-from-the-mirror install.txt ok" >>RESULTS:results.txt
+testinput:apkg >RESULTS:verify.txt *>RESULTS:verify-errors.txt verify AROS: eleven --strict
+Echo "VERIFY eleven-verifies verify.txt eleven 0.7" >>RESULTS:results.txt
+Delete AROS:eleven-mirror ALL QUIET
+Echo "done" >RESULTS:done

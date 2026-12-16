@@ -1,0 +1,205 @@
+name: Test a distribution with its repository over HTTPS
+
+# The example distribution as its maintainer publishes it: the repository
+# and the system channel at the addresses distribution.toml names, over
+# HTTPS, and an ISO built from them without --local-repository. This
+# machine serves those addresses itself (scripts/https-serve.py) with a
+# certificate from a CA made for this run; the build machine trusts it
+# through its system store, the AROS guest through PKG_CAFILE, and the
+# guest finds the address through AROSTCP's hosts database (10.0.2.2 is
+# this machine on QEMU's user network). Nothing of that goes into the ISO:
+# it is checked for runner paths, loopback and test addresses.
+#
+#   1. the installed system fetches the index over HTTPS and PkgManager
+#      installs an application from it; AROS Packages works beside it;
+#   2. the repository publishes a newer version at the same address and
+#      PkgManager's Update all installs it, after a restart;
+#   3. with the server down, the fetch fails with a reason and the last
+#      good index is still offered;
+#   4. the 1.1 boot ISO updates the whole system from the system channel
+#      over HTTPS; 5. the updated system starts and the repository works.
+
+on:
+  workflow_dispatch:
+    inputs:
+      apkg_ref:
+        description: Commit or branch of pomaros/apkg-fusion
+        default: 5d8b8c32172c5cea3987cc9ab1a745f53f255822
+
+env:
+  AROS_REPO: https://github.com/aros-development-team/AROS
+  TARGET: pc-x86_64
+  ROOT: /home/runner/aros
+  APKG_REPO: https://github.com/pomaros/apkg-fusion
+  GH_TOKEN: ${{ github.token }}
+  HOST: example.org
+
+jobs:
+  https:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch the example's snapshot
+        id: src
+        run: |
+          tag=$(python3 -c "import tomllib;print(tomllib.load(open('examples/distribution/distribution.toml','rb'))['snapshot'])")
+          mkdir -p "$ROOT/snapshot"
+          gh release download "$tag" --pattern '*.iso' --dir "$ROOT/snapshot"
+          short=$(echo "$tag" | cut -d- -f3)
+          sha=$(gh api "repos/aros-development-team/AROS/commits/$short" -q .sha)
+          git init -q "$ROOT/src" && cd "$ROOT/src"
+          git fetch -q --depth 1 "$AROS_REPO" "$sha" && git checkout -q FETCH_HEAD
+          key=$(git ls-tree -r HEAD tools/crosstools configure | sha256sum | cut -c1-16)
+          echo "key=toolchain-$TARGET-$key" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the toolchain
+        uses: actions/cache/restore@v4
+        with:
+          path: /home/runner/aros/toolchain
+          key: ${{ steps.src.outputs.key }}
+          fail-on-cache-miss: true
+
+      - name: Install tools
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y qemu-system-x86 mtools xorriso netpbm openssl
+
+      - name: Set up the example, with a second application in its repository
+        shell: bash
+        run: |
+          d="$ROOT/example"
+          cp -R examples/distribution "$d"
+          git init -q "$d/apkg-fusion" && cd "$d/apkg-fusion"
+          git fetch -q --depth 1 "$APKG_REPO" "${{ inputs.apkg_ref }}" && git checkout -q FETCH_HEAD
+          echo "apkg-fusion $(git rev-parse --short HEAD)" >> "$GITHUB_STEP_SUMMARY"
+          make -s build/apkg
+          xorriso -osirrox on:auto_chmod_on -indev "$ROOT"/snapshot/*.iso -extract /Developer "$ROOT/sdk" >/dev/null 2>&1
+          chmod -R u+w "$ROOT/sdk"
+          AROS_V1_TC="$ROOT/toolchain" AROS_V1_SDK="$ROOT/sdk" OUT="$d/bin" sh tools/build-pkgmanager-mainline.sh >/dev/null
+          cd "$GITHUB_WORKSPACE"
+          scripts/make-channel-keys.sh "$d/apkg-fusion" "$d/keys" pc-x86_64 >/dev/null
+          mkdir -p "$d/packages/Hello"
+          printf 'Echo "Hello from version 1.0" >RAM:hello-ran.txt\n' > "$d/packages/Hello/Hello"
+          sed -e 's/"welcome"/"hello"/' -e 's/^summary = .*/summary = "A test program"/' -e 's/"Welcome"/"Hello"/' \
+            "$d/packages/Welcome.arospkg.toml" > "$d/packages/Hello.arospkg.toml"
+          sed -i 's#packages = \["packages/Welcome"\]#packages = ["packages/Welcome", "packages/Hello"]#' "$d/distribution.toml"
+          grep -q 'packages/Hello' "$d/distribution.toml"
+          python3 scripts/make-distribution.py "$d/distribution.toml" "$d/example-1.0.iso" --repository-only
+
+      - name: Serve the published addresses over HTTPS
+        shell: bash
+        run: |
+          d="$ROOT/example"; c="$ROOT/https"; mkdir -p "$c"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=apkg https test CA" \
+            -keyout "$c/ca.key" -out "$c/ca.pem" 2>/dev/null
+          openssl req -newkey rsa:2048 -nodes -subj "/CN=$HOST" -keyout "$c/server.key" -out "$c/server.csr" 2>/dev/null
+          printf 'subjectAltName=DNS:%s\n' "$HOST" > "$c/san.ext"
+          openssl x509 -req -in "$c/server.csr" -CA "$c/ca.pem" -CAkey "$c/ca.key" -CAcreateserial -days 2 \
+            -extfile "$c/san.ext" -out "$c/server.pem" 2>/dev/null
+          sudo cp "$c/ca.pem" /usr/local/share/ca-certificates/apkg-https-test.crt
+          sudo update-ca-certificates >/dev/null
+          echo "127.0.0.1 $HOST" | sudo tee -a /etc/hosts >/dev/null
+          echo "start_server() { sudo nohup python3 $GITHUB_WORKSPACE/scripts/https-serve.py --cert $c/server.pem --key $c/server.key --port 443 --map /example-aros/packages/x86_64-aros-v1-native=$d/repository --map /example-aros/system/pc-x86_64=$d/channel --log $c/requests.log --pid $c/pid > $c/server.out 2>&1 & sleep 2; }" > "$c/server.sh"
+          . "$c/server.sh"; start_server
+          curl -fsS -o /dev/null "https://$HOST/example-aros/packages/x86_64-aros-v1-native/current" \
+            || curl -fsS -I "https://$HOST/example-aros/packages/x86_64-aros-v1-native/" || true
+          cat "$c/server.out"
+
+      - name: Build 1.0 and 1.1 from the published addresses, and check the ISO
+        shell: bash
+        run: |
+          d="$ROOT/example"
+          python3 scripts/make-distribution.py "$d/distribution.toml" "$d/example-1.0.iso" | tee "$ROOT/make-1.0.log" | tail -n 5
+          test "${PIPESTATUS[0]}" -eq 0
+          # Nothing of the build machine or this test in the image: the
+          # files the distribution adds or changes over the snapshot.
+          xorriso -osirrox on -indev "$d/example-1.0.iso" -extract / "$ROOT/iso-1.0" >/dev/null 2>&1
+          xorriso -osirrox on -indev "$ROOT"/snapshot/*.iso -extract / "$ROOT/iso-snapshot" >/dev/null 2>&1
+          python3 - "$ROOT/iso-1.0" "$ROOT/iso-snapshot" "$GITHUB_WORKSPACE" <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import hashlib, os, sys
+          new, old, ws = sys.argv[1:]
+          bad = [b'/home/runner', ws.encode(), b'localhost', b'127.0.0.1', b'10.0.2.2', b'apkg https test CA']
+          def digest(p):
+              with open(p, 'rb') as f: return hashlib.sha256(f.read()).hexdigest()
+          found, checked = [], 0
+          for root, _, files in os.walk(new):
+              for n in files:
+                  p = os.path.join(root, n); rel = os.path.relpath(p, new)
+                  o = os.path.join(old, rel)
+                  if os.path.exists(o) and digest(o) == digest(p): continue
+                  checked += 1
+                  data = open(p, 'rb').read()
+                  found += [f'{rel}: {b.decode()}' for b in bad if b in data]
+          print(f'### The ISO\n- {checked} files added or changed over the snapshot, scanned for build machine paths, loopback and test addresses: {len(found)} found')
+          for f in found: print(f'  - {f}')
+          sys.exit(1 if found else 0)
+          PY
+          if grep -rlq "$HOST/example-aros/packages/x86_64-aros-v1-native" "$ROOT/iso-1.0/Packages.apkg-sources" "$ROOT/iso-1.0/System/apkg/seed"; then
+            echo "- The software sources name the repository at its published address." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "- The published address was not found in the software sources (check the format)." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          rm -rf "$ROOT/iso-1.0" "$ROOT/iso-snapshot"
+          sed -i 's/^version = "1.0"/version = "1.1"/' "$d/distribution.toml"
+          printf 'Example AROS 1.1\n' > "$d/overlay/S/Distribution"
+          mkdir -p "$d/example-1.1-work" && cp -R "$d/example-1.0-work/cache" "$d/example-1.1-work/"
+          python3 scripts/make-distribution.py "$d/distribution.toml" "$d/example-1.1.iso" > "$ROOT/make-1.1.log"
+          python3 - "$d/keys/identities.json" > "$ROOT/settings" <<'PY'
+          import json, sys
+          print(f"SetEnv distchannel {json.load(open(sys.argv[1]))['channels']['pc-x86_64']}")
+          PY
+
+      - name: Install it, use the repository, update, lose the server, update the system
+        shell: bash
+        run: |
+          d="$ROOT/example"; c="$ROOT/https"; r="$ROOT/results"; mkdir -p "$r"
+          . "$c/server.sh"
+          accel=tcg
+          if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; accel=kvm; fi
+          input() {
+            local i="$ROOT/in-$1"; mkdir -p "$i"
+            cp tests/distribution-https/$1/* tests/distribution-https/net/* "$ROOT/settings" "$i/"
+            cp "$c/ca.pem" "$i/ca.pem"; cp "$d/example-1.0-work/policy.json" "$i/policy.json"
+            echo "$i"
+          }
+          s="--summary $GITHUB_STEP_SUMMARY"
+          set -x
+          python3 scripts/install-test.py --iso "$d/example-1.0.iso" --out "$r/install" --accel "$accel" --nic rtl8139 \
+            --keep-disk "$ROOT/disk.img" $s
+          python3 scripts/install-test.py --run-on-disk "$ROOT/disk.img" --tests-input "$(input first)" --name first \
+            --title "The repository over HTTPS: index, PkgManager installs, AROS Packages beside it" \
+            --out "$r/first" --accel "$accel" --nic rtl8139 --run-timeout 900 $s
+          # The maintainer publishes hello 1.1 at the same address.
+          sed -i 's/^version = "1.0"/version = "1.1"/' "$d/packages/Hello.arospkg.toml"
+          printf 'Echo "Hello from version 1.1" >RAM:hello-ran.txt\n' > "$d/packages/Hello/Hello"
+          python3 scripts/make-distribution.py "$d/distribution.toml" "$d/repo-only.iso" --repository-only
+          python3 scripts/install-test.py --run-on-disk "$ROOT/disk.img" --tests-input "$(input update)" --name update \
+            --title "A newer version at the same address: PkgManager's Update all" \
+            --out "$r/update" --accel "$accel" --nic rtl8139 --run-timeout 900 $s
+          sudo kill "$(cat "$c/pid")"; sleep 1
+          python3 scripts/install-test.py --run-on-disk "$ROOT/disk.img" --tests-input "$(input down)" --name down \
+            --title "The repository's server is down: the last good index" \
+            --out "$r/down" --accel "$accel" --nic rtl8139 --run-timeout 600 $s
+          start_server
+          python3 scripts/guest-test.py --iso "$d/example-1.1.iso" --attach "$ROOT/disk.img" --tests "$(input system)" \
+            --out "$r/system" --accel "$accel" --nic rtl8139 --run-timeout 1800 \
+            --title "The whole system updated to 1.1 from its channel over HTTPS" $s
+          python3 scripts/install-test.py --run-on-disk "$ROOT/disk.img" --tests-input "$(input after)" --name after \
+            --title "The updated system: the repository still works" \
+            --out "$r/after" --accel "$accel" --nic rtl8139 --run-timeout 900 $s
+          { echo "### Requests the guests made"; echo '```'; cut -c1-160 "$c/requests.log" | tail -n 60; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the results
+        if: always()
+        run: |
+          find /home/runner/aros/results -name '*.ppm' | while read -r f; do pnmtopng "$f" > "${f%.ppm}.png" && rm "$f"; done
+          cp /home/runner/aros/make-*.log /home/runner/aros/https/requests.log /home/runner/aros/results/ 2>/dev/null || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: distribution-https
+          retention-days: 7
+          path: /home/runner/aros/results

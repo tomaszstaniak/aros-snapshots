@@ -1,0 +1,12 @@
+; Makes ENV:apkgfinishreset-hook ask the test machine for reset N (the
+; harness resets it at once), and sets the step it runs before. With WAIT
+; the hook then waits, so the reset falls before the step; without, Finish
+; goes on into the step and the reset falls in the middle of it.
+.KEY n/A,step/A,wait/S
+.BRA {
+.KET }
+Echo >ENV:apkgfinishreset-hook "Echo >RESULTS:reboot{n} reset"
+If "{wait}" EQ "WAIT"
+  Echo >>ENV:apkgfinishreset-hook "Wait 300"
+EndIf
+SetEnv apkgfinishreset {step}

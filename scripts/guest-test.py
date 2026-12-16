@@ -90,7 +90,10 @@ def read_checks(files):
     does not.
     SHA256 name file digest: the file's SHA-256 is the digest (a program
     copied from the guest's disk, compared with the build that was shipped).
-    The last two are decided here, because the Search command of AROS has
+    SAME name fileA fileB: the two files are byte for byte the same.
+    ROOTID same|differ name stateA stateB: two copies of an apkg root's
+    state name the same root_id, or different ones.
+    The last four are decided here, because the Search command of AROS has
     reported "status=0 " as found in a file holding only "status=14
     outcome=0".
     """
@@ -135,6 +138,24 @@ def read_checks(files):
                 digest = None
             checks.append({'result': 'PASS' if digest == parts[3].lower() else 'FAIL',
                            'name': f'{parts[1]} (sha256 {digest[:16] if digest else "no file"})'})
+        elif len(parts) == 4 and parts[0] == 'SAME':
+            try:
+                with open(os.path.join(files, parts[2]), 'rb') as f1, open(os.path.join(files, parts[3]), 'rb') as f2:
+                    ok = f1.read() == f2.read()
+            except OSError:
+                ok = False
+            checks.append({'result': 'PASS' if ok else 'FAIL', 'name': parts[1]})
+        elif len(parts) == 5 and parts[0] == 'ROOTID' and parts[1] in ('same', 'differ'):
+            ids = []
+            for name in parts[3:5]:
+                try:
+                    with open(os.path.join(files, name), errors='replace') as f:
+                        ids.append(json.loads(f.read())['body']['root_id'])
+                except (OSError, ValueError, KeyError, TypeError):
+                    ids.append(None)
+            ok = None not in ids and (ids[0] == ids[1]) == (parts[1] == 'same')
+            shown = ' '.join(str(i)[:8] for i in ids)
+            checks.append({'result': 'PASS' if ok else 'FAIL', 'name': f'{parts[2]} (root_id {shown})'})
         elif len(parts) >= 4 and parts[0] in ('CONTAINS', 'LACKS'):
             text = line.split(None, 3)[3].encode()
             try:
@@ -239,6 +260,7 @@ def main():
     ap.add_argument('--disk', type=int, default=0, help='size in MB of an empty second hard disk')
     ap.add_argument('--attach', help='an existing disk image to use as the second hard disk')
     ap.add_argument('--memory', type=int, default=2048)
+    ap.add_argument('--nic', help='a network card on QEMU user networking, e.g. rtl8139')
     a = ap.parse_args()
     if not a.iso and not (a.raspi and a.sd):
         ap.error('--iso, or --raspi with --sd, is needed')
@@ -285,6 +307,8 @@ def main():
                 '-drive', f'file={disk},format=raw,if=ide,index=0',
                 '-drive', f'file={cd},format=raw,if=ide,index=3,media=cdrom,readonly=on',
                 '-boot', 'd'] + extra
+        if a.nic:
+            args += ['-nic', f'user,model={a.nic}']   # QEMU's user network, 10.0.2.2 is this machine
     qemu = subprocess.Popen(args)
     q = Qmp(sock)
     report = {'booted': False, 'finished': False, 'boot_seconds': None, 'restarts': 0, 'checks': []}

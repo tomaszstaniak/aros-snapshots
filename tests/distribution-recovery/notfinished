@@ -1,0 +1,28 @@
+; After a Finish that must have failed safely: nothing finished, apkg's
+; records back in the seed, progress gone, the reason in the log.
+.KEY name/A
+.BRA {
+.KET }
+Set ok PASS
+If EXISTS SYS:System/apkg/finished
+  Set ok FAIL
+EndIf
+If EXISTS SYS:.apkg
+  Set ok FAIL
+EndIf
+If EXISTS SYS:Packages
+  Set ok FAIL
+EndIf
+If NOT EXISTS SYS:System/apkg/seed/system
+  Set ok FAIL
+EndIf
+If NOT EXISTS SYS:System/apkg/seed/Packages
+  Set ok FAIL
+EndIf
+If EXISTS SYS:System/apkg/progress
+  Set ok FAIL
+EndIf
+Echo "$ok {name}-records-back-in-the-seed" >>RESULTS:results.txt
+Copy SYS:System/apkg/finish.log RESULTS:{name}-finish.log
+Echo "CONTAINS {name}-log-says-not-finished {name}-finish.log Not finished; the seed is kept" >>RESULTS:results.txt
+Delete SYS:System/apkg/finish.log QUIET

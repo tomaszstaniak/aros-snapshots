@@ -1,0 +1,3 @@
+; Must not run: the damaged system has no desktop to open a Shell from.
+Echo "started" >RESULTS:started
+Echo "done" >RESULTS:done

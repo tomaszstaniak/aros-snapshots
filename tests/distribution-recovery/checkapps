@@ -1,0 +1,38 @@
+; Verifies every application strictly and records the result as NAME-*.
+.KEY name/A
+.BRA {
+.KET }
+C:apkg >RESULTS:{name}-system-verify.txt verify SYS: aros-base --strict
+Echo "VERIFY {name}-system-verifies {name}-system-verify.txt" >>RESULTS:results.txt
+C:apkg >RESULTS:{name}-eza-verify.txt verify SYS:Packages eza --strict
+Echo "VERIFY {name}-eza-verifies {name}-eza-verify.txt" >>RESULTS:results.txt
+C:apkg >RESULTS:{name}-limpet-verify.txt verify SYS:Packages limpet --strict
+Echo "VERIFY {name}-limpet-verifies {name}-limpet-verify.txt" >>RESULTS:results.txt
+If EXISTS SYS:System/apkg/finished
+  Echo "PASS {name}-finished" >>RESULTS:results.txt
+Else
+  Echo "FAIL {name}-finished" >>RESULTS:results.txt
+EndIf
+If EXISTS SYS:System/apkg/progress
+  Echo "FAIL {name}-progress-removed" >>RESULTS:results.txt
+Else
+  Echo "PASS {name}-progress-removed" >>RESULTS:results.txt
+EndIf
+If EXISTS SYS:Packages/eza/my-notes
+  Echo "PASS {name}-user-file-in-application-kept" >>RESULTS:results.txt
+Else
+  Echo "FAIL {name}-user-file-in-application-kept" >>RESULTS:results.txt
+EndIf
+If EXISTS SYS:Packages.apkg-new/user-file
+  If EXISTS SYS:Packages.apkg-old/user-file
+    Echo "PASS {name}-user-drawers-in-the-way-kept" >>RESULTS:results.txt
+  Else
+    Echo "FAIL {name}-user-drawers-in-the-way-kept" >>RESULTS:results.txt
+  EndIf
+Else
+  Echo "FAIL {name}-user-drawers-in-the-way-kept" >>RESULTS:results.txt
+EndIf
+Execute TESTINPUT:states {name}
+If EXISTS SYS:System/apkg/finish.log
+  Copy SYS:System/apkg/finish.log RESULTS:{name}-finish.log
+EndIf

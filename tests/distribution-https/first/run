@@ -1,0 +1,24 @@
+; HTTPS, step 1: the distribution built without --local-repository and
+; installed with InstallAROS, started from its disk, with a network. Its
+; repository is at the address distribution.toml names, served over HTTPS
+; by the test machine. The system fetches the index from there, PkgManager
+; installs an application from it, and AROS Packages works beside it.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute TESTINPUT:startnet example.org
+C:apkg >RESULTS:sources.txt *>RESULTS:sources-errors.txt source-list SYS:Packages
+Echo "CONTAINS repository-is-the-published-address sources.txt https://example.org/example-aros/packages/x86_64-aros-v1-native" >>RESULTS:results.txt
+Echo "CONTAINS aros-packages-beside-it sources.txt raw.githubusercontent.com/tomaszstaniak/arospkg-index/channel" >>RESULTS:results.txt
+C:apkg >RESULTS:refresh.txt *>RESULTS:refresh-errors.txt source-refresh SYS:Packages "Example AROS"
+Echo "STATUS repository-index-fetched-over-https refresh.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:refresh-ap.txt *>RESULTS:refresh-ap-errors.txt source-refresh SYS:Packages "AROS Packages"
+Echo "STATUS aros-packages-index-fetched refresh-ap.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:search.txt *>RESULTS:search-errors.txt source-search SYS:Packages hello
+Echo "CONTAINS repository-offers-hello search.txt hello" >>RESULTS:results.txt
+Execute TESTINPUT:pm pkgmanager-installs-hello INSTALL hello
+C:apkg >RESULTS:verify-hello.txt *>RESULTS:verify-hello-errors.txt verify SYS:Packages hello --strict
+Echo "VERIFY hello-1.0-installed verify-hello.txt hello 1.0" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-welcome.txt verify SYS:Packages welcome --strict
+Echo "VERIFY welcome-verifies verify-welcome.txt" >>RESULTS:results.txt
+Echo "done" >RESULTS:done

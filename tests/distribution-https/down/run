@@ -1,0 +1,16 @@
+; HTTPS, step 3: the repository's server is down. Fetching its index fails
+; with a reason; the last index that was fetched and checked is still what
+; the system offers, and nothing installed is touched.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute TESTINPUT:startnet example.org
+C:apkg >RESULTS:refresh.txt *>RESULTS:refresh-errors.txt source-refresh SYS:Packages "Example AROS"
+Echo "STATUS unreachable-repository-is-reported refresh.txt refused" >>RESULTS:results.txt
+C:apkg >RESULTS:search.txt *>RESULTS:search-errors.txt source-search SYS:Packages hello
+Echo "CONTAINS last-good-index-still-offers-hello search.txt hello" >>RESULTS:results.txt
+C:apkg >RESULTS:list.txt *>RESULTS:list-errors.txt source-list SYS:Packages
+Echo "CONTAINS source-kept-while-down list.txt https://example.org/example-aros/packages/x86_64-aros-v1-native" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-hello.txt *>RESULTS:verify-hello-errors.txt verify SYS:Packages hello --strict
+Echo "VERIFY installed-hello-untouched verify-hello.txt hello 1.1" >>RESULTS:results.txt
+Echo "done" >RESULTS:done

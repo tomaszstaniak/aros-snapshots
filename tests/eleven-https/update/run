@@ -1,0 +1,23 @@
+; Eleven over the network, step 4: from the boot ISO, without a network,
+; apkg updates eleven to revision 2 from the mirror. The user's
+; configuration, library and class stay.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute testinput:settings
+testinput:apkg >RESULTS:update.txt *>RESULTS:update-errors.txt channel-update AROS: AROS:eleven-mirror $elevenchannel eleven --policy testinput:policy.json --yes
+Echo "STATUS eleven-updated-offline-from-the-mirror update.txt ok" >>RESULTS:results.txt
+testinput:apkg >RESULTS:info.txt *>RESULTS:info-errors.txt info AROS: eleven installedrevision
+Echo "CONTAINS now-revision-2 info.txt 2" >>RESULTS:results.txt
+Copy AROS:Prefs/Env-Archive/SYS/Packages/EmuV0 RESULTS:emuv0.txt
+Echo "CONTAINS edited-configuration-kept emuv0.txt edited by the user" >>RESULTS:results.txt
+Set ok PASS
+If NOT EXISTS AROS:System/EmuV11/Libs/users-own.library
+  Set ok FAIL
+EndIf
+If NOT EXISTS AROS:System/EmuV11/Classes/users-own.class
+  Set ok FAIL
+EndIf
+Echo "$ok users-library-and-class-kept" >>RESULTS:results.txt
+Delete AROS:eleven-mirror ALL QUIET
+Echo "done" >RESULTS:done

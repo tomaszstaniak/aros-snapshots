@@ -166,28 +166,27 @@ FINISH = """; {name} {version}: finishes the installation of the package manager
 ;
 ; progress/started says a run began; progress/had-* say what the seed held
 ; then. Each step moves only what is still in the seed, so a run cut off by
-; a reset goes on where it stopped, at the next start or by hand. When a
-; step fails, only what was in the seed goes back into it, the reason is in
-; finish.log, and the script can be run again:
+; a reset goes on where it stopped, at the next start or by hand. The
+; drawers this script makes for itself (Packages.apkg-new, Packages.apkg-old)
+; are recorded in progress before they exist, and only a recorded one is
+; ever deleted. When a step fails, only what was in the seed goes back into
+; it, the reason is in finish.log, and the script can be run again:
 ;
 ;   Execute SYS:{drawer}/Finish SYS:
 ;
-; No Quit: a script this one is executed from would end with it. Whether it
-; finished is SYS:{drawer}/finished.
+; If even that cannot be done, nothing more is moved or deleted: progress
+; stays, finish.log says where everything is, and the next start tries
+; again. Only a run that verified everything writes SYS:{drawer}/finished,
+; and only then is anything cleaned up. No Quit: a script this one is
+; executed from would end with it.
 .KEY target/A
 .BRA {{
 .KET }}
 FailAt 21
 Stack 8388608
 If EXISTS @D@/finished
-  If EXISTS @D@/leftover
-    Delete >NIL: @D@/leftover ALL QUIET
-  EndIf
-  If EXISTS @P@
-    Delete >NIL: @P@ ALL QUIET
-  EndIf
   Echo "{{target}}: the installation of apkg is finished already."
-  Skip end
+  Skip tidy
 EndIf
 If EXISTS @P@/started
   Echo >>@LOG@ "Taking up the run that was cut off, on {{target}} ({name} {version})"
@@ -229,30 +228,41 @@ Else
       Skip failed
     EndIf
   EndIf
+  ; progress without started: a start cut off before anything moved.
+  If EXISTS @P@
+    Delete >NIL: @P@ ALL QUIET
+    If WARN
+      Echo >>@LOG@ "{{target}}{drawer}/progress, left by a run cut off before it started, cannot be removed."
+      Skip failed
+    EndIf
+  EndIf
   MakeDir >NIL: @P@
-  If EXISTS @S@/system-sources
-    Echo >@P@/had-system-sources "yes"
-  EndIf
-  If EXISTS @S@/Packages
-    Echo >@P@/had-packages "yes"
-  EndIf
-  If EXISTS @S@/apps
-    Echo >@P@/had-apps "yes"
-  EndIf
-  If EXISTS @S@/apps-sources
-    Echo >@P@/had-apps-sources "yes"
-  EndIf
-  If EXISTS @S@/apps-objects
-    Echo >@P@/had-apps-objects "yes"
-  EndIf
-  ; Written last: a run is taken up only with everything above in place.
-  Echo >@P@/started "started"
-  If NOT EXISTS @P@/started
-    Echo >>@LOG@ "{{target}}{drawer}/progress cannot be written."
+  If WARN
+    Echo >>@LOG@ "{{target}}{drawer}/progress cannot be made."
     Skip failed
   EndIf
+  If EXISTS @S@/system-sources
+    @MARK:had-system-sources@
+  EndIf
+  If EXISTS @S@/Packages
+    @MARK:had-packages@
+  EndIf
+  If EXISTS @S@/apps
+    @MARK:had-apps@
+  EndIf
+  If EXISTS @S@/apps-sources
+    @MARK:had-apps-sources@
+  EndIf
+  If EXISTS @S@/apps-objects
+    @MARK:had-apps-objects@
+  EndIf
+  ; Written last, and on the disk before anything moves: a run is taken up
+  ; only with everything above in place.
+  @MARK:started@
+  @FLUSH@
 EndIf
 
+@RESET:system@
 If EXISTS @S@/system
   Rename @S@/system @T@.apkg QUIET
   If WARN
@@ -281,32 +291,60 @@ EndIf
 ; applications are repaired below.
 If EXISTS @P@/had-packages
   If EXISTS @T@Packages.apkg-new
-    Delete >NIL: @T@Packages.apkg-new ALL QUIET
-  EndIf
-  If EXISTS @T@Packages.apkg-old
-    Delete >NIL: @T@Packages.apkg-old ALL QUIET
+    If EXISTS @P@/made-new
+      Delete >NIL: @T@Packages.apkg-new ALL QUIET
+      If WARN
+        Echo >>@LOG@ "Removing the unfinished copy {{target}}Packages.apkg-new failed."
+        Skip undo
+      EndIf
+    EndIf
+    Delete >NIL: @P@/made-new QUIET
   EndIf
   If NOT EXISTS @T@Packages
     If EXISTS @S@/Packages
       If NOT "{{target}}" EQ "SYS:"
         If EXISTS SYS:{drawer}/seed/Packages
-          MakeDir >NIL: @T@Packages.apkg-new
-          Copy SYS:{drawer}/seed/Packages @T@Packages.apkg-new ALL CLONE QUIET
-          If WARN
-            Echo >>@LOG@ "Copying the applications from the boot medium to {{target}}Packages failed."
+          If EXISTS @T@Packages.apkg-new
+            Echo >>@LOG@ "{{target}}Packages.apkg-new is in the way and was not made by this installation; nothing in it was touched. Move it away and try again."
             Skip undo
           EndIf
+          @MARK:made-new@
+          @FLUSH@
+          MakeDir >NIL: @T@Packages.apkg-new
+          If WARN
+            Delete >NIL: @P@/made-new QUIET
+            Echo >>@LOG@ "Making {{target}}Packages.apkg-new failed."
+            Skip undo
+          EndIf
+          @RESET:copy@
+          Copy SYS:{drawer}/seed/Packages @T@Packages.apkg-new ALL CLONE QUIET
+          If WARN
+            Echo >>@LOG@ "Copying the applications from the boot medium to {{target}}Packages failed (is the disk full?)."
+            Skip undo
+          EndIf
+          @MARK:copy-named@
+          @FLUSH@
           Rename @T@Packages.apkg-new @T@Packages QUIET
           If WARN
+            Delete >NIL: @P@/copy-named QUIET
             Echo >>@LOG@ "Naming the copy of the applications {{target}}Packages failed."
             Skip undo
           EndIf
+          Delete >NIL: @P@/made-new QUIET
         EndIf
       EndIf
     EndIf
   EndIf
   If NOT EXISTS @T@Packages
     If EXISTS @S@/Packages
+      If EXISTS @P@/copy-named
+        Delete >NIL: @P@/copy-named QUIET
+        If WARN
+          Echo >>@LOG@ "{{target}}{drawer}/progress/copy-named cannot be removed."
+          Skip undo
+        EndIf
+      EndIf
+      @RESET:packages@
       Rename @S@/Packages @T@Packages QUIET
       If WARN
         Echo >>@LOG@ "Moving the applications to {{target}}Packages failed."
@@ -344,6 +382,7 @@ If EXISTS @S@/apps-objects
     Skip undo
   EndIf
 EndIf
+@FLUSH@
 
 {identity}
 @STOP:identity@
@@ -356,79 +395,203 @@ EndIf
 {verify_apkg}
 {verify_apps}
 
+; Everything is in place and verifies. The record of that goes to the disk
+; before anything is cleaned up: until it is there, the next start takes
+; this run up again.
+@RESET:finished@
+Echo >@D@/finished "finished"
+If NOT EXISTS @D@/finished
+  Echo >>@LOG@ "Everything is in place and verifies, but {{target}}{drawer}/finished cannot be written; the run is taken up again at the next start."
+  Skip failed
+EndIf
+@FLUSH@
+Echo >>@LOG@ "Finished: apkg manages {{target}} and {{target}}Packages."
+Echo "The installation of apkg on {{target}} is finished."
+
+Lab tidy
+; After the record above only. Each item is this script's own, so a run
+; cut off here is tidied up by the next one.
 If EXISTS @T@Prefs/Env-Archive/SYS/Packages/{variable}
   Delete >NIL: @T@Prefs/Env-Archive/SYS/Packages/{variable} QUIET
+  If WARN
+    Echo >>@LOG@ "{{target}}Prefs/Env-Archive/SYS/Packages/{variable} cannot be removed; the start finds the installation finished and does nothing."
+  EndIf
 EndIf
 If "{{target}}" EQ "SYS:"
   If EXISTS ENV:SYS/Packages/{variable}
     Delete >NIL: ENV:SYS/Packages/{variable} QUIET
   EndIf
 EndIf
-; The seed's applications are left only after a copy from the medium.
-If EXISTS @S@/Packages
-  Rename @S@/Packages @D@/leftover QUIET
+If EXISTS @P@/made-new
+  If EXISTS @T@Packages.apkg-new
+    Delete >NIL: @T@Packages.apkg-new ALL QUIET
+  EndIf
 EndIf
-Echo >@D@/finished "finished"
-Delete >NIL: @P@ ALL QUIET
+If EXISTS @P@/made-old
+  If EXISTS @T@Packages.apkg-old
+    Delete >NIL: @T@Packages.apkg-old ALL QUIET
+  EndIf
+EndIf
+; The seed's applications are left only after a copy from the medium.
 If EXISTS @D@/leftover
   Delete >NIL: @D@/leftover ALL QUIET
 EndIf
-Echo >>@LOG@ "Finished: apkg manages {{target}} and {{target}}Packages."
-Echo "The installation of apkg on {{target}} is finished."
+If EXISTS @S@/Packages
+  Rename @S@/Packages @D@/leftover QUIET
+  If NOT WARN
+    Delete >NIL: @D@/leftover ALL QUIET
+  EndIf
+EndIf
+If EXISTS @P@
+  Delete >NIL: @P@ ALL QUIET
+EndIf
 Skip end
 
 Lab undo
 ; Only what the seed held when the run started goes back; what was on the
-; disk before stays.
+; disk before stays. A step that cannot be undone stops the undoing.
 Echo >>@LOG@ "Putting apkg's records back into the seed."
 If EXISTS @P@/had-apps-objects
   If EXISTS @T@Packages.apkg-objects
+    If EXISTS @S@/apps-objects
+      Echo >>@LOG@ "Both {{target}}Packages.apkg-objects and the seed's apps-objects exist."
+      Skip stuck
+    EndIf
     Rename @T@Packages.apkg-objects @S@/apps-objects QUIET
+    If WARN
+      Echo >>@LOG@ "Moving {{target}}Packages.apkg-objects back into the seed failed."
+      Skip stuck
+    EndIf
   EndIf
 EndIf
 If EXISTS @P@/had-apps-sources
   If EXISTS @T@Packages.apkg-sources
+    If EXISTS @S@/apps-sources
+      Echo >>@LOG@ "Both {{target}}Packages.apkg-sources and the seed's apps-sources exist."
+      Skip stuck
+    EndIf
     Rename @T@Packages.apkg-sources @S@/apps-sources QUIET
+    If WARN
+      Echo >>@LOG@ "Moving {{target}}Packages.apkg-sources back into the seed failed."
+      Skip stuck
+    EndIf
   EndIf
 EndIf
 If EXISTS @P@/had-apps
   If EXISTS @T@Packages/.apkg
+    If EXISTS @S@/apps
+      Echo >>@LOG@ "Both {{target}}Packages/.apkg and the seed's apps exist."
+      Skip stuck
+    EndIf
     Rename @T@Packages/.apkg @S@/apps QUIET
+    If WARN
+      Echo >>@LOG@ "Moving {{target}}Packages/.apkg back into the seed failed."
+      Skip stuck
+    EndIf
   EndIf
 EndIf
 If EXISTS @P@/had-packages
   If EXISTS @T@Packages.apkg-new
-    Delete >NIL: @T@Packages.apkg-new ALL QUIET
+    If EXISTS @P@/made-new
+      Delete >NIL: @T@Packages.apkg-new ALL QUIET
+      If WARN
+        Echo >>@LOG@ "Removing the unfinished copy {{target}}Packages.apkg-new failed."
+        Skip stuck
+      EndIf
+    EndIf
   EndIf
   If EXISTS @T@Packages
     If EXISTS @S@/Packages
+      ; The seed still holds the applications: what is on the disk is this
+      ; script's copy from the boot medium, if progress says it named it.
+      If NOT EXISTS @P@/copy-named
+        Echo >>@LOG@ "{{target}}Packages and the seed's Packages both exist, and this script did not make the first."
+        Skip stuck
+      EndIf
+      If EXISTS @T@Packages.apkg-old
+        If EXISTS @P@/made-old
+          Delete >NIL: @T@Packages.apkg-old ALL QUIET
+        EndIf
+      EndIf
+      If EXISTS @T@Packages.apkg-old
+        Echo >>@LOG@ "{{target}}Packages.apkg-old is in the way and was not made by this installation; nothing in it was touched."
+        Skip stuck
+      EndIf
+      @MARK-UNDO:made-old@
+      @FLUSH@
       Rename @T@Packages @T@Packages.apkg-old QUIET
+      If WARN
+        Delete >NIL: @P@/made-old QUIET
+        Echo >>@LOG@ "Moving the copy {{target}}Packages aside failed."
+        Skip stuck
+      EndIf
       Delete >NIL: @T@Packages.apkg-old ALL QUIET
+      If WARN
+        Echo >>@LOG@ "Removing the copy {{target}}Packages.apkg-old failed; it is removed when the installation is finished."
+      EndIf
     Else
       Rename @T@Packages @S@/Packages QUIET
+      If WARN
+        Echo >>@LOG@ "Moving {{target}}Packages back into the seed failed."
+        Skip stuck
+      EndIf
     EndIf
   EndIf
 EndIf
 If EXISTS @P@/had-system-sources
   If EXISTS @T@.apkg-sources
+    If EXISTS @S@/system-sources
+      Echo >>@LOG@ "Both {{target}}.apkg-sources and the seed's system-sources exist."
+      Skip stuck
+    EndIf
     Rename @T@.apkg-sources @S@/system-sources QUIET
+    If WARN
+      Echo >>@LOG@ "Moving {{target}}.apkg-sources back into the seed failed."
+      Skip stuck
+    EndIf
   EndIf
 EndIf
 If EXISTS @T@.apkg
+  If EXISTS @S@/system
+    Echo >>@LOG@ "Both {{target}}.apkg and the seed's system exist."
+    Skip stuck
+  EndIf
   Rename @T@.apkg @S@/system QUIET
+  If WARN
+    Echo >>@LOG@ "Moving {{target}}.apkg back into the seed failed."
+    Skip stuck
+  EndIf
 EndIf
-If EXISTS @P@
-  Delete >NIL: @P@ ALL QUIET
+@FLUSH@
+If EXISTS @T@Packages.apkg-old
+  If EXISTS @P@/made-old
+    Skip failed
+  EndIf
 EndIf
+Lab abandon
+Delete >NIL: @P@ ALL QUIET
 Lab failed
 Echo >>@LOG@ "Not finished; the seed is kept. To try again: Execute SYS:{drawer}/Finish {{target}}"
 Echo "The installation of apkg on {{target}} could not be finished; see {{target}}{drawer}/finish.log."
+Skip end
+
+Lab stuck
+; Nothing more is moved or deleted. progress stays, so the next start, or
+; the command below, takes the run up again from where things are.
+Echo >>@LOG@ "Stopped putting the records back (the reason is above). Nothing more was moved or deleted, and {{target}}{drawer}/progress is kept. Where apkg's records are now:"
+List >>@LOG@ @T@ PAT=(.apkg#?|Packages#?) LFORMAT="  {{target}}%n"
+List >>@LOG@ @S@ LFORMAT="  {{target}}{drawer}/seed/%n"
+Echo >>@LOG@ "To try again: Execute SYS:{drawer}/Finish {{target}}"
+Echo "The installation of apkg on {{target}} could not be finished or undone; see {{target}}{drawer}/finish.log."
 Lab end
 """
-# Gives the copied roots identities of their own, with an apkg that can;
-# progress/renewed-* keep a run that was cut off from doing it twice.
-IDENTITY_STEP = """If NOT EXISTS @P@/renewed-system
-  C:apkg >>@LOG@ root-renew {{target}} --yes
+# Gives the copied roots identities of their own, with an apkg that can.
+# --if-copied renews only a root whose identity record does not name it, so
+# a run taken up after a renewal does not renew again; progress/renewed-*
+# do the same for an apkg without it.
+IDENTITY_STEP = """@RESET:renew@
+If NOT EXISTS @P@/renewed-system
+  C:apkg >>@LOG@ root-renew {{target}}{if_copied} --yes
   If WARN
     Echo >>@LOG@ "Giving the system root an identity of its own failed."
     Skip undo
@@ -437,7 +600,7 @@ IDENTITY_STEP = """If NOT EXISTS @P@/renewed-system
 EndIf
 If EXISTS @T@Packages/.apkg
   If NOT EXISTS @P@/renewed-apps
-    C:apkg >>@LOG@ root-renew {{target}}Packages --yes
+    C:apkg >>@LOG@ root-renew {{target}}Packages{if_copied} --yes
     If WARN
       Echo >>@LOG@ "Giving the applications root an identity of its own failed."
       Skip undo
@@ -456,16 +619,36 @@ If WARN
 EndIf"""
 # Every preinstalled application is verified; one that does not verify
 # (InstallAROS left out its protection bits) is repaired from what its
-# root keeps, offline, and verified again.
+# root keeps, offline, and verified again. Repair replaces only files of
+# the package's signed list; configuration a user changed and files of
+# their own stay.
 VERIFY_APP = """C:apkg >>@LOG@ verify {{target}}Packages {app}{strict}
 If WARN
   Echo >>@LOG@ "{app} does not verify (above); repairing it."
+  @RESET:repair@
   C:apkg >>@LOG@ repair {{target}}Packages {app} --yes
+  If WARN
+    Echo >>@LOG@ "Repairing {app} failed (above)."
+  EndIf
   C:apkg >>@LOG@ verify {{target}}Packages {app}{strict}
   If WARN
     Echo >>@LOG@ "{app} does not verify after the repair (above)."
     Skip undo
   EndIf
+EndIf"""
+# What was written reaches the disk before the next step, with an apkg
+# that can ask the filesystem for it (apkg flush).
+FLUSH_STEP = """C:apkg >NIL: flush {{target}}
+If WARN
+  Echo >>@LOG@ "{{target}} could not be asked to write its buffers back; going on."
+EndIf"""
+NO_FLUSH_STEP = "; (this apkg has no flush command)"
+# A record in progress, written and checked. Before a run has started a
+# failed one leaves nothing behind; in a run it is a failed step.
+MARK = """Echo >@P@/{mark} "yes"
+If NOT EXISTS @P@/{mark}
+  Echo >>@LOG@ "{{target}}{drawer}/progress/{mark} cannot be written (is the disk full?)."
+  Skip {on_fail}
 EndIf"""
 # Testing only: with the variable set to a step's name, Finish stops after
 # that step, as if the machine had been reset there.
@@ -474,20 +657,41 @@ STOP_STEP = """If "${stop}" EQ "{step}"
   Echo >>@LOG@ "Stopped after the step {step} ({stop} is set): as if the machine had been reset."
   Skip end
 EndIf"""
+# Testing only: with the variable set to a step's name, Finish runs the
+# script ENV:{reset}-hook just before that step and goes on; a test makes
+# the machine reset from there, in the middle of the step.
+RESET_VARIABLE = 'apkgfinishreset'
+RESET_STEP = """If "${reset}" EQ "{step}"
+  Echo >>@LOG@ "A reset is asked for at the step {step} ({reset} is set)."
+  Execute ENV:{reset}-hook
+EndIf"""
+STOP_STEPS = ('system', 'system-sources', 'packages', 'apps', 'apps-sources', 'identity')
+RESET_STEPS = ('system', 'packages', 'copy', 'renew', 'repair', 'finished')
+
 
 def expand(template):
     """The templates above with their short names filled in; what is left in
     braces is filled by str.format in make_seed."""
-    for step in ('system', 'system-sources', 'packages', 'apps', 'apps-sources', 'identity'):
+    for step in STOP_STEPS:
         template = template.replace(f'@STOP:{step}@', STOP_STEP.replace('{stop}', STOP_VARIABLE).replace('{step}', step))
+    for step in RESET_STEPS:
+        template = template.replace(f'@RESET:{step}@', RESET_STEP.replace('{reset}', RESET_VARIABLE).replace('{step}', step))
+    for mark in ('had-system-sources', 'had-packages', 'had-apps', 'had-apps-sources', 'had-apps-objects',
+                 'started', 'made-new', 'copy-named'):
+        # Before the run has started nothing has moved: a failed record
+        # removes progress again. After that, a failed record is undone.
+        on_fail = 'abandon' if mark.startswith('had-') or mark == 'started' else 'undo'
+        template = template.replace(f'@MARK:{mark}@', MARK.replace('{mark}', mark).replace('{on_fail}', on_fail))
+    template = template.replace('@MARK-UNDO:made-old@', MARK.replace('{mark}', 'made-old').replace('{on_fail}', 'stuck'))
+    template = template.replace('@FLUSH@', '{flush}')
     for short, full in (('@LOG@', '{{target}}{drawer}/finish.log'), ('@P@', '{{target}}{drawer}/progress'),
                         ('@S@', '{{target}}{drawer}/seed'), ('@D@', '{{target}}{drawer}'), ('@T@', '{{target}}')):
         template = template.replace(short, full)
     return template
 
 
-FINISH, IDENTITY_STEP, NO_IDENTITY_STEP, VERIFY_APKG, VERIFY_APP = map(
-    expand, (FINISH, IDENTITY_STEP, NO_IDENTITY_STEP, VERIFY_APKG, VERIFY_APP))
+FINISH, IDENTITY_STEP, NO_IDENTITY_STEP, VERIFY_APKG, VERIFY_APP, FLUSH_STEP = map(
+    expand, (FINISH, IDENTITY_STEP, NO_IDENTITY_STEP, VERIFY_APKG, VERIFY_APP, FLUSH_STEP))
 
 # InstallAROS runs PROGDIR:InstallAROS-Post-Install (SYS:Tools) once it has
 # copied the system, with $INSTALLEDSYS naming the new system's volume. The
@@ -706,6 +910,13 @@ def link_tree(src, dst):
             os.link(Path(root) / n, dst / rel / n)
 
 
+def has_apkg_usage(tree, text):
+    """Whether the C:apkg this ISO ships names TEXT in its usage: what the
+    installed system can do is what its binary can, not the build machine's."""
+    binary = tree / 'C/apkg'
+    return binary.is_file() and text in binary.read_bytes()
+
+
 def has_strict_verify(tree):
     """Whether the shipped C:apkg has `verify --strict`, which fails on a
     changed or missing file; plain verify reports them with status 0."""
@@ -746,7 +957,9 @@ def make_seed(tree, c, apkg_src, has_apkg_package):
             # Only in the seed: the boot medium does not repair itself.
             shutil.move(tree / 'Packages.apkg-objects', seed / 'apps-objects')
     fill = dict(name=c['name'], version=c['version'], drawer=SETUP_DRAWER, variable=SETUP_VARIABLE,
-                stop=STOP_VARIABLE, strict=' --strict' if has_strict_verify(tree) else '')
+                stop=STOP_VARIABLE, strict=' --strict' if has_strict_verify(tree) else '',
+                if_copied=' --if-copied' if has_apkg_usage(tree, b'[--if-copied]') else '')
+    fill['flush'] = FLUSH_STEP.format(**fill) if has_apkg_usage(tree, b'flush PATH') else NO_FLUSH_STEP
     renew = has_root_renew(tree)
     identity = (IDENTITY_STEP if renew else NO_IDENTITY_STEP).format(**fill)
     verify_apkg = VERIFY_APKG.format(**fill) if has_apkg_package else ''

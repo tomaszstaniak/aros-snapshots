@@ -1,0 +1,12 @@
+; Acceptance, step 10: the repaired disk started on its own.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute testinput:settings
+C:apkg >RESULTS:verify.txt verify SYS: aros-base --strict
+Echo "STATUS repaired-system-starts-and-verifies verify.txt ok" >>RESULTS:results.txt
+Version SYS:C/LoadWB >RESULTS:loadwb.txt
+Echo "LACKS loadwb-is-not-the-damage loadwb.txt damaged by the acceptance test" >>RESULTS:results.txt
+Copy SYS:.apkg/state RESULTS:system-state.txt
+Echo "CONTAINS identity-kept-after-the-rescue system-state.txt $sysrootid" >>RESULTS:results.txt
+Echo "done" >RESULTS:done

@@ -46,6 +46,8 @@ class Machine:
                 '-vga', 'std', '-display', 'none',
                 '-serial', 'file:' + os.path.join(a.out, f'serial-{name}.log'),
                 '-qmp', f'unix:{sock},server=on,wait=off', '-boot', boot]
+        if getattr(a, 'nic', None):
+            args += ['-nic', f'user,model={a.nic}']   # QEMU's user network, 10.0.2.2 is this machine
         for d in drives:
             args += ['-drive', d]
         self.qemu = subprocess.Popen(args)
@@ -131,20 +133,53 @@ def run_guest(a, name, tests, hd, checks):
     m = Machine(a, name, [drive(a, hd, 0), drive(a, results, 1),
                           drive(a, cd, 2, ',media=cdrom,readonly=on')], 'c')
     started = finished = False
+    restarts = 0
+
+    def answer_requesters():
+        # A filesystem cut in the middle of a write asks for an "Ok" before
+        # the start goes on, maybe more than once; Left Amiga-V answers.
+        before = None
+        for _ in range(6):
+            if not m.settle(every=10, same=2, least=20, limit=a.boot_timeout):
+                return False
+            now = m.shot()
+            if now == before:
+                return True
+            before = now
+            m.q.keys('meta_l', 'v')
+        return True
+
     try:
         started = m.desktop()
         m.shot('desktop')
-        if started:
+        while started:
+            # A script that needs a reset creates RESULTS:reboot1 (then
+            # reboot2, ...); the machine is reset at once, in the middle of
+            # whatever the guest is doing, and the script starts again.
+            marker = 'started' if not restarts else f'started{restarts}'
+            reboot = False
             for attempt in (1, 2):
                 m.shell('execute testinput:run')
                 waited = 0
                 while waited < a.run_timeout and not finished:
-                    time.sleep(1); waited += 1
+                    time.sleep(0.25); waited += 0.25
                     finished = gt.results_has(results, 'done')
-                    if attempt == 1 and waited >= 30 and not gt.results_has(results, 'started'):
+                    if gt.results_has(results, f'reboot{restarts + 1}'):
+                        reboot = True
                         break
-                if finished or gt.results_has(results, 'started'):
+                    if attempt == 1 and waited >= 30 and not gt.results_has(results, marker):
+                        break
+                if finished or reboot or gt.results_has(results, marker):
                     break
+            if not reboot or restarts >= a.max_restarts:
+                break
+            restarts += 1
+            m.q.cmd('system_reset')
+            m.shot(f'reset{restarts}')
+            if not m.desktop() or not answer_requesters():
+                break
+            m.shot(f'after-reset{restarts}')
+        if started:
             time.sleep(8)                      # let the filesystem write its cache
             m.shot('end')
     finally:
@@ -153,6 +188,8 @@ def run_guest(a, name, tests, hd, checks):
                    capture_output=True)
     checks.append({'result': 'PASS' if started else 'FAIL', 'name': f'{name}: desktop reached from the hard disk'})
     checks.append({'result': 'PASS' if finished else 'FAIL', 'name': f'{name}: test script finished'})
+    if restarts:
+        checks.append({'result': 'PASS', 'name': f'{name}: machine reset {restarts} times as the script asked'})
     found = gt.read_checks(out)
     for c in found:
         checks.append({'result': c['result'], 'name': f"{name}: {c['name']}"})
@@ -180,6 +217,7 @@ def main():
     ap.add_argument('--disk', type=int, default=4096, help='size of the hard disk in MB')
     ap.add_argument('--disk-bus', choices=('ide', 'sata'), default='ide')
     ap.add_argument('--memory', type=int, default=2048)
+    ap.add_argument('--nic', help='a network card on QEMU user networking, e.g. rtl8139')
     ap.add_argument('--boot-timeout', type=int, default=300)
     ap.add_argument('--install-timeout', type=int, default=1800)
     ap.add_argument('--run-timeout', type=int, default=300)
@@ -188,6 +226,8 @@ def main():
     ap.add_argument('--run-on-disk', help='only start this installed disk and run --tests-input on it')
     ap.add_argument('--tests-input', help='drawer with run and the files it needs')
     ap.add_argument('--name', default='on-disk')
+    ap.add_argument('--max-restarts', type=int, default=5,
+                    help='with --run-on-disk: how many resets the script may ask for')
     ap.add_argument('--title', default='Installed system')
     a = ap.parse_args()
 

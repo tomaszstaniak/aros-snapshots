@@ -23,8 +23,15 @@ name: Acceptance test of apkg with a distribution
 #      then the second build (tests/acceptance/update);
 #   5. the disk starts as 1.1 with the second build; that apkg updates the
 #      application to 1.2, and the configuration, sources, update source,
-#      trust policies, registries and the user's files are still there
-#      (tests/acceptance/after).
+#      trust policies, registries, root identities and the user's files are
+#      still there (tests/acceptance/after);
+#   6. the 1.2 boot ISO (third build, next_apkg_ref) updates the system
+#      again in the same way, and 7. the disk starts as 1.2 and its apkg
+#      updates the application to 1.3, with the same checks;
+#   8. an update gone wrong is made on purpose (C:LoadWB damaged), and the
+#      disk no longer starts to a desktop; 9. the 1.2 boot ISO is the
+#      rescue system: its apkg repairs aros-base from the channel, offline;
+#      10. the disk starts again and verifies.
 # The keys are made for this run only.
 
 on:
@@ -42,6 +49,12 @@ on:
       released_apkg_ref:
         description: Commit of pomaros/apkg-fusion the installed system starts with (distribution 1.0)
         default: 259379effe08fb63040c79275f66ba1953d2257f
+      newest:
+        description: Tag of the snapshot of distribution 1.2 (empty for the newer one)
+        default: ''
+      next_apkg_ref:
+        description: Commit of pomaros/apkg-fusion of distribution 1.2 (empty for apkg_ref)
+        default: 5d8b8c32172c5cea3987cc9ab1a745f53f255822
 
 env:
   AROS_REPO: https://github.com/aros-development-team/AROS
@@ -51,6 +64,7 @@ env:
   GH_TOKEN: ${{ github.token }}
   LABEL_A: 0.9.0-rc1+acceptance.1
   LABEL_B: 0.9.0-rc1+acceptance.2
+  LABEL_C: 0.9.0-rc1+acceptance.3
 
 jobs:
   acceptance:
@@ -62,9 +76,11 @@ jobs:
       - name: Fetch the snapshots
         id: src
         run: |
-          mkdir -p "$ROOT/older" "$ROOT/newer"
+          mkdir -p "$ROOT/older" "$ROOT/newer" "$ROOT/newest"
           gh release download "${{ inputs.older }}" --pattern '*.iso' --dir "$ROOT/older"
           gh release download "${{ inputs.newer }}" --pattern '*.iso' --dir "$ROOT/newer"
+          newest="${{ inputs.newest }}"; newest="${newest:-${{ inputs.newer }}}"
+          echo "NEWEST=$newest" >> "$GITHUB_ENV"
           short=$(echo "${{ inputs.older }}" | cut -d- -f3)
           sha=$(gh api "repos/aros-development-team/AROS/commits/$short" -q .sha)
           git init -q "$ROOT/src" && cd "$ROOT/src"
@@ -87,9 +103,12 @@ jobs:
       - name: Build apkg and PkgManager twice
         shell: bash
         run: |
-          for b in A B; do
-            ref=$([ $b = A ] && echo "${{ inputs.released_apkg_ref }}" || echo "${{ inputs.apkg_ref }}")
-            dir=$([ $b = A ] && echo "$ROOT/apkg-released" || echo "$ROOT/apkg")
+          next="${{ inputs.next_apkg_ref }}"; next="${next:-${{ inputs.apkg_ref }}}"
+          ref_of() { case $1 in A) echo "${{ inputs.released_apkg_ref }}";; B) echo "${{ inputs.apkg_ref }}";; C) echo "$next";; esac; }
+          dir_of() { case $1 in A) echo "$ROOT/apkg-released";; B) echo "$ROOT/apkg";; C) echo "$ROOT/apkg-next";; esac; }
+          label_of() { case $1 in A) echo "$LABEL_A";; B) echo "$LABEL_B";; C) echo "$LABEL_C";; esac; }
+          for b in A B C; do
+            ref=$(ref_of $b); dir=$(dir_of $b)
             git init -q "$dir" && cd "$dir"
             git fetch -q --depth 1 "$APKG_REPO" "$ref" && git checkout -q FETCH_HEAD
             echo "build $b: apkg-fusion $(git rev-parse --short HEAD)" >> "$GITHUB_STEP_SUMMARY"
@@ -98,9 +117,9 @@ jobs:
           # The SDK of the older snapshot: the programs must run on both.
           xorriso -osirrox on:auto_chmod_on -indev "$ROOT"/older/*.iso -extract /Developer "$ROOT/sdk" >/dev/null 2>&1
           chmod -R u+w "$ROOT/sdk"
-          for b in A B; do
-            label=$([ $b = A ] && echo "$LABEL_A" || echo "$LABEL_B")
-            cd "$([ $b = A ] && echo "$ROOT/apkg-released" || echo "$ROOT/apkg")"
+          for b in A B C; do
+            label=$(label_of $b)
+            cd "$(dir_of $b)"
             LABEL_CC="$ROOT/toolchain/x86_64-aros-gcc" LABEL="$label" AROS_CC="$GITHUB_WORKSPACE/scripts/label-cc.sh" \
               AROS_V1_TC="$ROOT/toolchain" AROS_V1_SDK="$ROOT/sdk" OUT="$ROOT/aros-bin-$b" \
               sh tools/build-pkgmanager-mainline.sh >/dev/null
@@ -110,8 +129,8 @@ jobs:
             echo "| Build | Version text | apkg SHA-256 | PkgManager SHA-256 |"
             echo "|---|---|---|---|"
           } >> "$GITHUB_STEP_SUMMARY"
-          for b in A B; do
-            label=$([ $b = A ] && echo "$LABEL_A" || echo "$LABEL_B")
+          for b in A B C; do
+            label=$(label_of $b)
             a=$(sha256sum "$ROOT/aros-bin-$b/apkg" | cut -c1-64); p=$(sha256sum "$ROOT/aros-bin-$b/PkgManager" | cut -c1-64)
             echo "| $b | $label | \`$a\` | \`$p\` |" >> "$GITHUB_STEP_SUMMARY"
             echo "APKG_$b=$a" >> "$GITHUB_ENV"; echo "PM_$b=$p" >> "$GITHUB_ENV"
@@ -120,6 +139,8 @@ jobs:
           done
           ! cmp -s "$ROOT/aros-bin-A/apkg" "$ROOT/aros-bin-B/apkg"
           ! cmp -s "$ROOT/aros-bin-A/PkgManager" "$ROOT/aros-bin-B/PkgManager"
+          ! cmp -s "$ROOT/aros-bin-B/apkg" "$ROOT/aros-bin-C/apkg"
+          ! cmp -s "$ROOT/aros-bin-B/PkgManager" "$ROOT/aros-bin-C/PkgManager"
 
       - name: Pack the application and make the distributions
         shell: bash
@@ -128,7 +149,7 @@ jobs:
           "$A" keygen "$w/apps-author.key" >/dev/null; "$A" keygen "$w/apps-channel.key" >/dev/null
           auth=$(python3 -c "import secrets;print(secrets.token_hex(16))")
           apps=$(python3 -c "import secrets;print(secrets.token_hex(16))")
-          for v in 1.0 1.1 1.2; do
+          for v in 1.0 1.1 1.2 1.3; do
             d="$w/hello-$v" && mkdir -p "$d/Hello"
             printf 'Echo "Hello from version %s" >RAM:hello-ran.txt\n' "$v" > "$d/Hello/Hello"
             printf 'id = "hello"\nversion = "%s"\nrevision = 1\nsummary = "A test program"\ncategory = "Utilities"\nlicense = "MIT"\nkind = "data"\nsubdir = "Hello"\narch = "x86_64"\nabi = "v1"\ndepends_checked = true\n' "$v" > "$d/Hello.arospkg.toml"
@@ -140,6 +161,8 @@ jobs:
           python3 "$T/apkg-channel" "$w/hello-1.1.pkg" --directory "$w/apps-ab" --id "$apps" --sign "$w/apps-channel.key" --engine "$A" >/dev/null
           cp -R "$w/apps-ab" "$w/apps-abc"
           python3 "$T/apkg-channel" "$w/hello-1.2.pkg" --directory "$w/apps-abc" --id "$apps" --sign "$w/apps-channel.key" --engine "$A" >/dev/null
+          cp -R "$w/apps-abc" "$w/apps-abcd"
+          python3 "$T/apkg-channel" "$w/hello-1.3.pkg" --directory "$w/apps-abcd" --id "$apps" --sign "$w/apps-channel.key" --engine "$A" >/dev/null
           python3 - "$A" "$w" "$auth" "$apps" <<'PY'
           import json, subprocess, sys
           a, w, auth, apps = sys.argv[1:]
@@ -152,10 +175,13 @@ jobs:
           echo "APPS_CHANNEL=$apps" >> "$GITHUB_ENV"; echo "APPS_AUTHORITY=$auth" >> "$GITHUB_ENV"
           cd "$GITHUB_WORKSPACE"
           scripts/make-channel-keys.sh "$ROOT/apkg" "$w/keys" pc-x86_64 >/dev/null
-          for v in 1.0 1.1; do
-            tag=$([ $v = 1.0 ] && echo "${{ inputs.older }}" || echo "${{ inputs.newer }}")
-            bin=$([ $v = 1.0 ] && echo "$ROOT/aros-bin-A" || echo "$ROOT/aros-bin-B")
-            src=$([ $v = 1.0 ] && echo "$ROOT/apkg-released" || echo "$ROOT/apkg")
+          for v in 1.0 1.1 1.2; do
+            case $v in
+              1.0) tag="${{ inputs.older }}"; b=A; src="$ROOT/apkg-released";;
+              1.1) tag="${{ inputs.newer }}"; b=B; src="$ROOT/apkg";;
+              1.2) tag="$NEWEST"; b=C; src="$ROOT/apkg-next";;
+            esac
+            bin="$ROOT/aros-bin-$b"
             {
               echo "name = \"Acceptance AROS\""
               echo "version = \"$v\""
@@ -176,8 +202,12 @@ jobs:
             } > "$w/dist-$v.toml"
             python3 scripts/make-distribution.py "$w/dist-$v.toml" "$w/dist-$v.iso" --work "$w/dist-$v-work" > "$w/make-$v.log"
             tail -n 1 "$w/make-$v.log"
+            # The channel as it stood after this release: an update to 1.1
+            # must not be offered 1.2 yet.
+            cp -R "$w/channel" "$w/channel-$v"
           done
           cmp "$w/dist-1.0-work/policy.json" "$w/dist-1.1-work/policy.json"
+          cmp "$w/dist-1.0-work/policy.json" "$w/dist-1.2-work/policy.json"
           python3 - "$w/keys/identities.json" >> "$GITHUB_ENV" <<'PY'
           import json, sys
           ids = json.load(open(sys.argv[1]))
@@ -185,7 +215,7 @@ jobs:
           print(f"DIST_AUTHORITY={ids['authority']}")
           PY
 
-      - name: Install 1.0, use it, update it to 1.1, start it
+      - name: Install 1.0, use it, update it to 1.1 and 1.2, break it, rescue it
         shell: bash
         run: |
           w="$ROOT/work"; r="$ROOT/results"; mkdir -p "$r"
@@ -194,25 +224,68 @@ jobs:
           {
             echo "SetEnv appschannel $APPS_CHANNEL"; echo "SetEnv appsauthority $APPS_AUTHORITY"
             echo "SetEnv distchannel $DIST_CHANNEL"; echo "SetEnv distauthority $DIST_AUTHORITY"
-            echo "SetEnv apkga $APKG_A"; echo "SetEnv apkgb $APKG_B"; echo "SetEnv pma $PM_A"; echo "SetEnv pmb $PM_B"
-            echo "SetEnv labela $LABEL_A"; echo "SetEnv labelb $LABEL_B"
+            echo "SetEnv apkga $APKG_A"; echo "SetEnv pma $PM_A"; echo "SetEnv labela $LABEL_A"
           } > "$w/settings"
-          mkdir -p "$w/user-input" "$w/update-input" "$w/after-input"
-          cp tests/acceptance/user/* "$w/settings" "$w/user-input/"; cp -R "$w/apps-ab" "$w/user-input/apps-ab"
-          cp tests/acceptance/update/* "$w/settings" "$w/update-input/"; cp -R "$w/channel" "$w/update-input/channel"
-          cp "$w/dist-1.0-work/policy.json" "$w/update-input/policy.json"
-          # The repository has published 1.2 since: same address, newer channel.
-          cp tests/acceptance/after/* "$w/settings" "$w/after-input/"; cp -R "$w/apps-abc" "$w/after-input/apps-ab"
+          # The settings of an update from $1 to $2 with build $3, and of the
+          # start after it, where the application goes from $4 to $5; with
+          # the root identities the user's stage recorded.
+          stage_settings() {
+            cp "$w/settings" "$w/settings-$2"
+            local apkg pm label
+            apkg=$(eval echo "\$APKG_$3"); pm=$(eval echo "\$PM_$3"); label=$(eval echo "\$LABEL_$3")
+            {
+              echo "SetEnv from $1"; echo "SetEnv to $2"
+              echo "SetEnv apkgnew $apkg"; echo "SetEnv pmnew $pm"; echo "SetEnv labelnew $label"
+              echo "SetEnv appnow $4"; echo "SetEnv appnext $5"
+              python3 - "$r/user/user" <<'PY'
+          import json, sys
+          for root, name in (('system', 'sysrootid'), ('apps', 'appsrootid')):
+              print(f"SetEnv {name} {json.load(open(f'{sys.argv[1]}/{root}-state.txt'))['body']['root_id']}")
+          PY
+            } >> "$w/settings-$2"
+          }
+          input() {
+            # input NAME TESTS SETTINGS [CHANNEL] [APPS]
+            local d="$w/in-$1"; mkdir -p "$d"
+            cp tests/acceptance/$2/* "$d/"; cp "$3" "$d/settings"
+            [ -n "$4" ] && cp -R "$w/channel-$4" "$d/channel" && cp "$w/dist-1.0-work/policy.json" "$d/policy.json"
+            [ -n "$5" ] && cp -R "$w/$5" "$d/apps-ab"
+            echo "$d"
+          }
           s="--summary $GITHUB_STEP_SUMMARY"
           set -x
           python3 scripts/install-test.py --iso "$w/dist-1.0.iso" --out "$r/install" --accel "$accel" --keep-disk "$w/disk.img" $s
-          python3 scripts/install-test.py --run-on-disk "$w/disk.img" --tests-input "$w/user-input" --name user \
+          python3 scripts/install-test.py --run-on-disk "$w/disk.img" --tests-input "$(input user user "$w/settings" '' apps-ab)" --name user \
             --title "The user on distribution 1.0, first build of apkg" --out "$r/user" --accel "$accel" --run-timeout 900 $s
-          python3 scripts/guest-test.py --iso "$w/dist-1.1.iso" --tests "$w/update-input" --attach "$w/disk.img" \
+          stage_settings 1.0 1.1 B 1.1 1.2
+          python3 scripts/guest-test.py --iso "$w/dist-1.1.iso" --tests "$(input update-11 update "$w/settings-1.1" 1.1)" --attach "$w/disk.img" \
             --out "$r/update" --accel "$accel" --run-timeout 3000 \
             --title "Update to 1.1 with the package manager, from the 1.1 boot ISO, without network, with a reset in the middle" $s
-          python3 scripts/install-test.py --run-on-disk "$w/disk.img" --tests-input "$w/after-input" --name after \
-            --title "The updated system started from its disk, second build of apkg" --out "$r/after" --accel "$accel" --run-timeout 900 $s
+          # The repository has published 1.2 since: same address, newer channel.
+          python3 scripts/install-test.py --run-on-disk "$w/disk.img" --tests-input "$(input after-11 after "$w/settings-1.1" '' apps-abc)" --name after \
+            --title "The updated system 1.1 started from its disk, second build of apkg" --out "$r/after" --accel "$accel" --run-timeout 900 $s
+          stage_settings 1.1 1.2 C 1.2 1.3
+          python3 scripts/guest-test.py --iso "$w/dist-1.2.iso" --tests "$(input update-12 update "$w/settings-1.2" 1.2)" --attach "$w/disk.img" \
+            --out "$r/update-2" --accel "$accel" --run-timeout 3000 \
+            --title "Update to 1.2 from the 1.2 boot ISO, without network, with a reset in the middle" $s
+          python3 scripts/install-test.py --run-on-disk "$w/disk.img" --tests-input "$(input after-12 after "$w/settings-1.2" '' apps-abcd)" --name after-2 \
+            --title "The updated system 1.2 started from its disk, third build of apkg" --out "$r/after-2" --accel "$accel" --run-timeout 900 $s
+          # An update gone wrong; the disk then does not start to a desktop.
+          python3 scripts/install-test.py --run-on-disk "$w/disk.img" --tests-input "$(input broken broken "$w/settings-1.2")" --name broken \
+            --title "A damaged system file, made on purpose" --out "$r/broken" --accel "$accel" $s
+          set +e
+          python3 scripts/install-test.py --run-on-disk "$w/disk.img" --tests-input "$(input nostart nostart "$w/settings-1.2")" --name nostart \
+            --title "The damaged system started from its disk (must fail)" --out "$r/nostart" --accel "$accel" --boot-timeout 240
+          nostart=$?
+          set -e
+          [ -e "$r/nostart/nostart/started" ] && { echo "the damaged system still started a Shell from Wanderer" >&2; exit 1; }
+          [ $nostart -ne 0 ] || { echo "the damaged system passed" >&2; exit 1; }
+          echo "- The damaged system did not start to a desktop (expected)." >> "$GITHUB_STEP_SUMMARY"
+          python3 scripts/guest-test.py --iso "$w/dist-1.2.iso" --tests "$(input rescue rescue "$w/settings-1.2" 1.2)" --attach "$w/disk.img" \
+            --out "$r/rescue" --accel "$accel" --run-timeout 900 \
+            --title "Rescue from the 1.2 boot ISO: repair aros-base offline" $s
+          python3 scripts/install-test.py --run-on-disk "$w/disk.img" --tests-input "$(input restarted restarted "$w/settings-1.2")" --name restarted \
+            --title "The rescued system started from its disk" --out "$r/restarted" --accel "$accel" $s
 
       - name: Upload results
         if: always()
@@ -224,6 +297,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: acceptance-${{ inputs.older }}-${{ inputs.newer }}
+          name: acceptance-${{ inputs.older }}-${{ inputs.newer }}-${{ inputs.newest }}
           retention-days: 7
           path: /home/runner/aros/results

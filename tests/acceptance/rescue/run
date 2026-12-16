@@ -1,0 +1,18 @@
+; Acceptance, step 9: the installed system does not start (step 8). The
+; boot ISO of the same distribution is the rescue system: its apkg sees
+; what is wrong on AROS: and repairs aros-base from the distribution's
+; channel, offline. The disk is then started on its own again (step 10).
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute testinput:settings
+C:apkg >RESULTS:verify-before.txt verify AROS: aros-base --strict
+Echo "STATUS rescue-sees-the-damage verify-before.txt refused" >>RESULTS:results.txt
+Echo "CONTAINS rescue-names-the-file verify-before.txt changed C/LoadWB" >>RESULTS:results.txt
+C:apkg >RESULTS:repair.txt *>RESULTS:repair-errors.txt channel-update AROS: testinput:channel $distchannel aros-base --policy testinput:policy.json --repair --yes
+Echo "STATUS rescue-repairs-the-system repair.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-after.txt verify AROS: aros-base --strict
+Echo "STATUS repaired-system-verifies verify-after.txt ok" >>RESULTS:results.txt
+Copy AROS:.apkg/state RESULTS:system-state.txt
+Echo "CONTAINS rescue-keeps-the-identity system-state.txt $sysrootid" >>RESULTS:results.txt
+Echo "done" >RESULTS:done

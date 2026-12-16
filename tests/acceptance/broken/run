@@ -1,0 +1,10 @@
+; Acceptance, step 8: an update gone wrong, made on purpose. C:LoadWB of
+; the installed system is damaged, so the next start from the disk ends
+; without the desktop. The next steps start it anyway (expected to fail)
+; and then rescue it from the boot ISO.
+FailAt 21
+Echo "started" >RESULTS:started
+Echo "damaged by the acceptance test" >SYS:C/LoadWB
+C:apkg >RESULTS:verify-broken.txt verify SYS: aros-base --strict
+Echo "STATUS damage-is-seen-by-verify verify-broken.txt refused" >>RESULTS:results.txt
+Echo "done" >RESULTS:done

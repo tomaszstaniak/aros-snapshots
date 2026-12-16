@@ -1,9 +1,9 @@
-; Acceptance, step 4: the boot ISO of distribution 1.1, no network used,
-; with the installed 1.0 disk as the second hard disk (AROS:). apkg of the
-; ISO, the second build, updates the system from the distribution's
-; channel on testinput:. aros-base 1.1 depends on apkg 1.1, so one
-; transaction replaces the system and the package manager (C:apkg and
-; Utilities/PkgManager). The machine is reset as soon as apkg has decided
+; Acceptance, steps 4 and 6: the boot ISO of the next distribution
+; ($to), no network used, with the installed disk ($from) as the second
+; hard disk (AROS:). apkg of the ISO updates the system from the
+; distribution's channel on testinput:. aros-base $to depends on apkg $to,
+; so one transaction replaces the system and the package manager (C:apkg
+; and Utilities/PkgManager). The machine is reset as soon as apkg has decided
 ; to place files, and after the restart the update is run again: apkg
 ; first finishes the interrupted one. An update of the package apkg on its
 ; own then has nothing left to do.
@@ -17,9 +17,9 @@ Echo "started" >RESULTS:started
 Stack 8388608
 Execute testinput:settings
 C:apkg >RESULTS:verify-older.txt *>RESULTS:verify-older-errors.txt verify AROS: aros-base
-Echo "VERIFY installed-system-is-1.0 verify-older.txt aros-base 1.0" >>RESULTS:results.txt
+Echo "VERIFY installed-system-is-the-older verify-older.txt aros-base $from" >>RESULTS:results.txt
 C:apkg >RESULTS:verify-apkg-older.txt *>RESULTS:verify-apkg-older-errors.txt verify AROS: apkg
-Echo "VERIFY installed-package-manager-is-1.0 verify-apkg-older.txt apkg 1.0" >>RESULTS:results.txt
+Echo "VERIFY installed-package-manager-is-the-older verify-apkg-older.txt apkg $from" >>RESULTS:results.txt
 Run >NIL: <NIL: Execute testinput:update-in-background
 Lab waiting
 If EXISTS RAM:update-finished
@@ -48,15 +48,19 @@ EndIf
 C:apkg >RESULTS:update.txt *>RESULTS:update-errors.txt channel-update AROS: testinput:channel $distchannel aros-base --policy testinput:policy.json --yes
 Echo "STATUS system-update-completes-after-reset update.txt ok" >>RESULTS:results.txt
 C:apkg >RESULTS:verify-apkg-with-system.txt verify AROS: apkg
-Echo "VERIFY package-manager-came-with-the-system verify-apkg-with-system.txt apkg 1.1" >>RESULTS:results.txt
+Echo "VERIFY package-manager-came-with-the-system verify-apkg-with-system.txt apkg $to" >>RESULTS:results.txt
 C:apkg >RESULTS:update-apkg.txt *>RESULTS:update-apkg-errors.txt channel-update AROS: testinput:channel $distchannel apkg --policy testinput:policy.json --yes
 Echo "STATUS package-manager-update-has-nothing-left update-apkg.txt ok" >>RESULTS:results.txt
 C:apkg >RESULTS:verify-newer.txt verify AROS: aros-base
-Echo "VERIFY installed-system-is-1.1 verify-newer.txt aros-base 1.1" >>RESULTS:results.txt
+Echo "VERIFY installed-system-is-the-newer verify-newer.txt aros-base $to" >>RESULTS:results.txt
 C:apkg >RESULTS:verify-apkg.txt verify AROS: apkg
-Echo "VERIFY package-manager-is-1.1 verify-apkg.txt apkg 1.1" >>RESULTS:results.txt
+Echo "VERIFY package-manager-is-the-newer verify-apkg.txt apkg $to" >>RESULTS:results.txt
 Copy AROS:C/apkg RESULTS:apkg-after.bin
-Echo "SHA256 apkg-on-disk-is-the-second-build apkg-after.bin $apkgb" >>RESULTS:results.txt
+Echo "SHA256 apkg-on-disk-is-the-new-build apkg-after.bin $apkgnew" >>RESULTS:results.txt
 Copy AROS:Utilities/PkgManager RESULTS:pkgmanager-after.bin
-Echo "SHA256 pkgmanager-on-disk-is-the-second-build pkgmanager-after.bin $pmb" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-strict.txt verify AROS: aros-base --strict
+Echo "STATUS system-verifies-strictly verify-strict.txt ok" >>RESULTS:results.txt
+Copy AROS:.apkg/state RESULTS:system-state.txt
+Echo "CONTAINS system-identity-kept-by-the-update system-state.txt $sysrootid" >>RESULTS:results.txt
+Echo "SHA256 pkgmanager-on-disk-is-the-new-build pkgmanager-after.bin $pmnew" >>RESULTS:results.txt
 Echo "done" >RESULTS:done

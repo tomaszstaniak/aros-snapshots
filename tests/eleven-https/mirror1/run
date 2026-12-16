@@ -1,0 +1,17 @@
+; Eleven over the network, step 1: the snapshot installed and started from
+; its disk, with a network. apkg mirrors what installing eleven needs from
+; the test channel (signed, test keys): the channel as served and the
+; package archive, which it makes itself from the author's original ZIP,
+; downloaded over HTTPS from the address the channel names and checked
+; against the channel's digest and size. The mirror is kept on the disk
+; for the offline installation from the boot ISO.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute testinput:settings
+Execute testinput:startnet example.org
+testinput:apkg >RESULTS:init.txt *>RESULTS:init-errors.txt init RAM:mirror-root x86_64-aros-v1-native testinput:policy.json --yes
+testinput:apkg >RESULTS:mirror.txt *>RESULTS:mirror-errors.txt channel-mirror RAM:mirror-root testinput:channel-r1 $elevenchannel eleven SYS:eleven-mirror
+Echo "STATUS archive-made-from-the-authors-zip-over-https mirror.txt ok" >>RESULTS:results.txt
+List >RESULTS:mirror-list.txt SYS:eleven-mirror ALL
+Echo "done" >RESULTS:done

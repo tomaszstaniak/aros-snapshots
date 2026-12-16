@@ -1,0 +1,173 @@
+; Runs on a distribution installed without the post-install step, after
+; its first start finished the installation of apkg
+; (tests/distribution-first-start). Finish must leave either a system
+; that is installed and verifies, or its records back in the seed with
+; the reason in the log; never a half state, never a user's file deleted.
+;
+; Without a reset: Finish again after success, a seed missing the
+; applications' registry, a damaged system registry, a missing object
+; store, and a file Finish cannot delete. Then the machine is reset (QEMU
+; system_reset, asked for through RESULTS:rebootN) five times inside
+; Finish: before the system registry moves, during a repair, during
+; root-renew, before the record that it finished, before the applications
+; move. Each start takes the run up by itself.
+FailAt 21
+Stack 8388608
+If EXISTS RESULTS:reboot5
+  Echo "started" >RESULTS:started5
+  Skip after5
+EndIf
+If EXISTS RESULTS:reboot4
+  Echo "started" >RESULTS:started4
+  Skip after4
+EndIf
+If EXISTS RESULTS:reboot3
+  Echo "started" >RESULTS:started3
+  Skip after3
+EndIf
+If EXISTS RESULTS:reboot2
+  Echo "started" >RESULTS:started2
+  Skip after2
+EndIf
+If EXISTS RESULTS:reboot1
+  Echo "started" >RESULTS:started1
+  Skip after1
+EndIf
+Echo "started" >RESULTS:started
+; No requester from a Finish that a start takes up and that fails.
+SetEnv SAVE apkgfinishstop none
+
+Execute TESTINPUT:states r0
+; Finish after a finished installation changes nothing.
+Execute SYS:System/apkg/Finish SYS: >RESULTS:rerun.txt
+Echo "CONTAINS rerun-says-finished-already rerun.txt is finished already" >>RESULTS:results.txt
+Execute TESTINPUT:states rerun
+Echo "SAME rerun-leaves-the-system-state r0-system.txt rerun-system.txt" >>RESULTS:results.txt
+Echo "SAME rerun-leaves-the-applications-state r0-apps.txt rerun-apps.txt" >>RESULTS:results.txt
+
+; A user's files: one in an application's drawer, a library of their own,
+; and drawers by the names Finish uses for itself.
+Echo "user data" >SYS:Packages/eza/my-notes
+Echo "a user's library" >SYS:Libs/recovery-test.library
+MakeDir SYS:Packages.apkg-new SYS:Packages.apkg-old
+Echo "mine" >SYS:Packages.apkg-new/user-file
+Echo "mine" >SYS:Packages.apkg-old/user-file
+
+; A seed without the applications' registry: the applications do not
+; verify, and everything goes back.
+Execute TESTINPUT:putback SYS:
+Rename SYS:System/apkg/seed/apps SYS:System/apkg/apps-aside
+Execute SYS:System/apkg/Finish SYS: >NIL:
+Execute TESTINPUT:notfinished incomplete-seed
+Rename SYS:System/apkg/apps-aside SYS:System/apkg/seed/apps
+
+; A damaged system registry.
+Copy SYS:System/apkg/seed/system/state RAM:recovery-state
+Echo "damaged" >SYS:System/apkg/seed/system/state
+Execute SYS:System/apkg/Finish SYS: >NIL:
+Execute TESTINPUT:notfinished damaged-seed
+Copy RAM:recovery-state SYS:System/apkg/seed/system/state
+Delete RAM:recovery-state QUIET
+
+; No object store, and an application without its protection bits: it
+; cannot be repaired offline, and everything goes back.
+Rename SYS:System/apkg/seed/apps-objects SYS:System/apkg/objects-aside
+Protect SYS:System/apkg/seed/Packages/eza e SUB ALL QUIET
+Execute SYS:System/apkg/Finish SYS: >NIL:
+Execute TESTINPUT:notfinished no-object-store
+Echo "CONTAINS no-object-store-log-names-the-application no-object-store-finish.log eza does not verify after the repair" >>RESULTS:results.txt
+Rename SYS:System/apkg/objects-aside SYS:System/apkg/seed/apps-objects
+
+; A file Finish cannot delete (the variable that starts it): the
+; installation still finishes, the log says so, and the next start finds
+; it finished. eza is repaired from the object store.
+Protect SYS:Prefs/Env-Archive/SYS/Packages/apkg-setup d SUB
+Execute SYS:System/apkg/Finish SYS: >NIL:
+Execute TESTINPUT:checkapps undeletable
+Echo "CONTAINS undeletable-log-says-so undeletable-finish.log cannot be removed; the start finds the installation finished" >>RESULTS:results.txt
+Echo "ROOTID same undeletable-keeps-the-system-identity r0-system.txt undeletable-system.txt" >>RESULTS:results.txt
+Echo "ROOTID same undeletable-keeps-the-applications-identity r0-apps.txt undeletable-apps.txt" >>RESULTS:results.txt
+Protect SYS:Prefs/Env-Archive/SYS/Packages/apkg-setup d ADD
+Delete SYS:Prefs/Env-Archive/SYS/Packages/apkg-setup QUIET
+
+; Reset 1: before the system's registry moves.
+Execute TESTINPUT:putback SYS:
+Protect SYS:System/apkg/seed/Packages/eza e SUB ALL QUIET
+Execute TESTINPUT:hook 1 system WAIT
+Execute SYS:System/apkg/Finish SYS:
+Echo "FAIL reset-1-happened" >>RESULTS:results.txt
+Skip done
+
+Lab after1
+Execute TESTINPUT:waitfinish
+Execute TESTINPUT:checkapps reset-1
+Echo "CONTAINS reset-1-taken-up reset-1-finish.log Taking up the run that was cut off" >>RESULTS:results.txt
+Echo "ROOTID same reset-1-keeps-the-system-identity r0-system.txt reset-1-system.txt" >>RESULTS:results.txt
+Echo "ROOTID same reset-1-keeps-the-applications-identity r0-apps.txt reset-1-apps.txt" >>RESULTS:results.txt
+; Reset 2: in the middle of repairing an application.
+Execute TESTINPUT:putback SYS:
+Protect SYS:System/apkg/seed/Packages/eza e SUB ALL QUIET
+Execute TESTINPUT:hook 2 repair
+Execute SYS:System/apkg/Finish SYS:
+Wait 120
+Echo "FAIL reset-2-happened" >>RESULTS:results.txt
+Skip done
+
+Lab after2
+Execute TESTINPUT:waitfinish
+Execute TESTINPUT:checkapps reset-2
+Echo "ROOTID same reset-2-keeps-the-system-identity r0-system.txt reset-2-system.txt" >>RESULTS:results.txt
+; Reset 3: in the middle of root-renew. Without their identity records the
+; roots count as copied and are renewed.
+Execute TESTINPUT:putback SYS:
+Delete SYS:.apkg-identity SYS:Packages.apkg-identity QUIET
+Execute TESTINPUT:hook 3 renew
+Execute SYS:System/apkg/Finish SYS:
+Wait 120
+Echo "FAIL reset-3-happened" >>RESULTS:results.txt
+Skip done
+
+Lab after3
+Execute TESTINPUT:waitfinish
+Execute TESTINPUT:checkapps reset-3
+Echo "ROOTID differ reset-3-renews-the-system-identity r0-system.txt reset-3-system.txt" >>RESULTS:results.txt
+Echo "ROOTID differ reset-3-renews-the-applications-identity r0-apps.txt reset-3-apps.txt" >>RESULTS:results.txt
+; Reset 4: everything verifies, before the record that it finished.
+Execute TESTINPUT:putback SYS:
+Execute TESTINPUT:hook 4 finished WAIT
+Execute SYS:System/apkg/Finish SYS:
+Echo "FAIL reset-4-happened" >>RESULTS:results.txt
+Skip done
+
+Lab after4
+Execute TESTINPUT:waitfinish
+Execute TESTINPUT:checkapps reset-4
+Echo "ROOTID same reset-4-does-not-renew-again-system reset-3-system.txt reset-4-system.txt" >>RESULTS:results.txt
+Echo "ROOTID same reset-4-does-not-renew-again-applications reset-3-apps.txt reset-4-apps.txt" >>RESULTS:results.txt
+; Reset 5: before the applications move.
+Execute TESTINPUT:putback SYS:
+Execute TESTINPUT:hook 5 packages WAIT
+Execute SYS:System/apkg/Finish SYS:
+Echo "FAIL reset-5-happened" >>RESULTS:results.txt
+Skip done
+
+Lab after5
+Execute TESTINPUT:waitfinish
+Execute TESTINPUT:checkapps reset-5
+Echo "ROOTID same reset-5-keeps-the-system-identity reset-3-system.txt reset-5-system.txt" >>RESULTS:results.txt
+If EXISTS SYS:Libs/recovery-test.library
+  Echo "PASS users-library-kept" >>RESULTS:results.txt
+Else
+  Echo "FAIL users-library-kept" >>RESULTS:results.txt
+EndIf
+If EXISTS SYS:Prefs/Env-Archive/SYS/Packages/apkg-setup
+  Echo "FAIL first-start-step-removed" >>RESULTS:results.txt
+Else
+  Echo "PASS first-start-step-removed" >>RESULTS:results.txt
+EndIf
+; What this test added goes.
+Delete SYS:Packages/eza/my-notes SYS:Libs/recovery-test.library QUIET
+Delete SYS:Packages.apkg-new SYS:Packages.apkg-old ALL QUIET
+Delete ENVARC:apkgfinishstop QUIET
+Lab done
+Echo "done" >RESULTS:done

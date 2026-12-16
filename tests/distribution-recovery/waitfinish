@@ -1,0 +1,20 @@
+; Waits until the Finish that the start took up has ended: finished, or
+; given up with the seed kept, or stopped while putting records back.
+Lab wait
+If EXISTS SYS:System/apkg/finished
+  Wait 5
+  Skip waited
+EndIf
+If EXISTS SYS:System/apkg/finish.log
+  Search >NIL: SYS:System/apkg/finish.log "Not finished; the seed is kept" QUIET
+  If NOT WARN
+    Skip waited
+  EndIf
+  Search >NIL: SYS:System/apkg/finish.log "Stopped putting the records back" QUIET
+  If NOT WARN
+    Skip waited
+  EndIf
+EndIf
+Wait 5
+Skip wait BACK
+Lab waited

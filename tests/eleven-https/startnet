@@ -1,0 +1,22 @@
+; Starts AROSTCP on QEMU's user network (rtl8139, DHCP), with the
+; distribution's address mapped to the machine that serves it for this
+; test (10.0.2.2) in AROSTCP's hosts database. Nothing is saved to ENVARC:.
+; A test CA is trusted through PKG_CAFILE for the run only.
+.KEY host/A
+.BRA {
+.KET }
+If NOT EXISTS ENV:AROSTCP/db
+  MakeDir ENV:AROSTCP ENV:AROSTCP/db ALL >NIL:
+  Copy SYS:System/Network/AROSTCP/db ENV:AROSTCP/db ALL QUIET
+EndIf
+Echo "ENV:AROSTCP/db" >ENV:AROSTCP/Config
+Echo "eth0 DEV=DEVS:Networks/rtl8139.device UNIT=0 IP=DHCP NETMASK=255.255.255.0 UP" >ENV:AROSTCP/db/interfaces
+Echo "10.0.2.2 {host}" >>ENV:AROSTCP/db/hosts
+SetEnv PKG_CAFILE T:https-test-ca.pem
+Copy TESTINPUT:ca.pem T:https-test-ca.pem QUIET
+CD SYS:System/Network/AROSTCP
+Path C S ADD QUIET
+Execute S/startnet
+CD SYS:
+; DHCP takes a moment.
+Wait 10

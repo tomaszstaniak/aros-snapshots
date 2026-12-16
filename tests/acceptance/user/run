@@ -56,4 +56,6 @@ If EXISTS SYS:Packages/hello/Hello/mine.txt
 Else
   Echo "FAIL own-file-in-application-drawer-kept" >>RESULTS:results.txt
 EndIf
+Copy SYS:.apkg/state RESULTS:system-state.txt
+Copy SYS:Packages/.apkg/state RESULTS:apps-state.txt
 Echo "done" >RESULTS:done

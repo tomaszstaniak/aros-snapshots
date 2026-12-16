@@ -1,10 +1,10 @@
 # The checks after/run must report.
-started-system-is-1.1
-package-manager-is-1.1
-apkg-is-the-second-build
-pkgmanager-is-the-second-build
-apkg-says-it-is-the-second-build
-pkgmanager-says-it-is-the-second-build
+started-system-is-the-newer
+package-manager-is-the-newer
+apkg-is-the-new-build
+pkgmanager-is-the-new-build
+apkg-says-it-is-the-new-build
+pkgmanager-says-it-is-the-new-build
 own-library-kept
 own-setting-kept
 own-file-in-application-drawer-kept
@@ -17,6 +17,11 @@ applications-policy-kept
 aros-packages-system-authority-not-trusted
 application-registry-kept
 new-apkg-updates-the-application
-application-is-1.2
+application-is-the-next
 application-runs
 own-file-kept-through-the-second-update
+system-identity-kept
+applications-identity-kept
+system-verifies-strictly
+package-manager-verifies-strictly
+application-verifies-strictly

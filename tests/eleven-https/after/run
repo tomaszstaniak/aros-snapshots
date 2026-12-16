@@ -1,0 +1,15 @@
+; Eleven over the network, step 5: the updated system started from its disk.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute testinput:settings
+testinput:apkg >RESULTS:verify.txt *>RESULTS:verify-errors.txt verify SYS: eleven --strict
+Echo "STATUS updated-eleven-verifies-strictly verify.txt ok" >>RESULTS:results.txt
+Assign >RESULTS:assigns.txt
+Echo "CONTAINS assigns-after-update assigns.txt EmuV11" >>RESULTS:results.txt
+If EXISTS SYS:System/EmuV11/Libs/users-own.library
+  Echo "PASS users-library-kept-after-start" >>RESULTS:results.txt
+Else
+  Echo "FAIL users-library-kept-after-start" >>RESULTS:results.txt
+EndIf
+Echo "done" >RESULTS:done

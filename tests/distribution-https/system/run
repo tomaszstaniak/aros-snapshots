@@ -1,0 +1,13 @@
+; HTTPS, step 4: the boot ISO of 1.1, with the installed disk beside it
+; (AROS:), updates the whole system from the distribution's system channel
+; at its published address, over the network.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute TESTINPUT:settings
+Execute TESTINPUT:startnet example.org
+C:apkg >RESULTS:update.txt *>RESULTS:update-errors.txt channel-update AROS: https://example.org/example-aros/system/pc-x86_64 $distchannel aros-base --policy TESTINPUT:policy.json --yes
+Echo "STATUS system-updated-over-https update.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:verify.txt verify AROS: aros-base --strict
+Echo "VERIFY system-is-1.1 verify.txt aros-base 1.1" >>RESULTS:results.txt
+Echo "done" >RESULTS:done

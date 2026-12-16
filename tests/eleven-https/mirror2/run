@@ -1,0 +1,23 @@
+; Eleven over the network, step 3: started from its disk. The user edits
+; Eleven's configuration and adds a library and a class of their own; then
+; apkg mirrors revision 2, whose archive the author keeps at another
+; address (served by the test machine).
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute testinput:settings
+testinput:apkg >RESULTS:verify.txt *>RESULTS:verify-errors.txt verify SYS: eleven --strict
+Echo "VERIFY eleven-verifies-after-start verify.txt eleven 0.7" >>RESULTS:results.txt
+Assign >RESULTS:assigns.txt
+Echo "CONTAINS emuv11-assign-made assigns.txt EmuV11" >>RESULTS:results.txt
+Copy SYS:Prefs/Env-Archive/SYS/Packages/EmuV0 RAM:emuv0
+Echo "; edited by the user" >>RAM:emuv0
+Copy RAM:emuv0 SYS:Prefs/Env-Archive/SYS/Packages/EmuV0
+MakeDir SYS:System/EmuV11/Libs SYS:System/EmuV11/Classes >NIL:
+Echo "a user's library" >SYS:System/EmuV11/Libs/users-own.library
+Echo "a user's class" >SYS:System/EmuV11/Classes/users-own.class
+Execute testinput:startnet example.org
+testinput:apkg >RESULTS:init.txt *>RESULTS:init-errors.txt init RAM:mirror-root x86_64-aros-v1-native testinput:policy.json --yes
+testinput:apkg >RESULTS:mirror.txt *>RESULTS:mirror-errors.txt channel-mirror RAM:mirror-root testinput:channel-r2 $elevenchannel eleven SYS:eleven-mirror
+Echo "STATUS revision-2-mirrored-over-https mirror.txt ok" >>RESULTS:results.txt
+Echo "done" >RESULTS:done

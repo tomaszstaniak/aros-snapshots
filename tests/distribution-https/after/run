@@ -1,0 +1,15 @@
+; HTTPS, step 5: the updated system started from its disk. The repository
+; works as before, the application and the sources are still there.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute TESTINPUT:startnet example.org
+C:apkg >RESULTS:verify.txt verify SYS: aros-base --strict
+Echo "VERIFY started-system-is-1.1 verify.txt aros-base 1.1" >>RESULTS:results.txt
+C:apkg >RESULTS:refresh.txt *>RESULTS:refresh-errors.txt source-refresh SYS:Packages "Example AROS"
+Echo "STATUS repository-works-after-the-system-update refresh.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-hello.txt *>RESULTS:verify-hello-errors.txt verify SYS:Packages hello --strict
+Echo "VERIFY hello-kept verify-hello.txt hello 1.1" >>RESULTS:results.txt
+C:apkg >RESULTS:list.txt source-list SYS:Packages
+Echo "CONTAINS aros-packages-kept list.txt raw.githubusercontent.com/tomaszstaniak/arospkg-index/channel" >>RESULTS:results.txt
+Echo "done" >RESULTS:done
