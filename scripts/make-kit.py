@@ -53,6 +53,10 @@ def main():
     archive = subprocess.run(['git', 'archive', '--format=tar', 'HEAD'], cwd=src, check=True, capture_output=True).stdout
     (kit / 'apkg-fusion').mkdir()
     subprocess.run(['tar', '-xf', '-', '-C', str(kit / 'apkg-fusion')], input=archive, check=True)
+    # Only what builds the host apkg and the AROS programs: no test trees
+    # and no web portal.
+    for drop in ('tests', 'components/arospkg/tests', 'portal'):
+        shutil.rmtree(kit / 'apkg-fusion' / drop, ignore_errors=True)
 
     (kit / 'bin').mkdir()
     for n in ('apkg', 'PkgManager'):
@@ -71,6 +75,12 @@ def main():
     (kit / 'build-distribution.yml').write_text(
         (REPO / 'kit/build-distribution.yml').read_text().replace('@KIT_VERSION@', a.version).replace('@KIT_URL@', url))
 
+    # Nothing in the kit names the home or temporary directories of the
+    # machine it is made on (generic examples such as /Users/you may stay).
+    marks = {os.path.expanduser('~').encode(), b'/home/runner', b'/private/var/folders'}
+    for p in kit.rglob('*'):
+        if p.is_file() and any(m in p.read_bytes() for m in marks):
+            sys.exit(f'{p.relative_to(kit)} names a directory of the machine the kit is made on')
     info = {'kit': a.version, 'apkg_fusion': commit,
             'aros_snapshots': git('rev-parse', 'HEAD', cwd=REPO),
             'target': 'x86_64-aros-v1-native',
