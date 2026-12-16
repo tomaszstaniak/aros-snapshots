@@ -72,6 +72,15 @@ if [ -n "${DISTRIBUTION_KEYS:-}" ]; then
   echo "keys: from DISTRIBUTION_KEYS"
 fi
 [ -f "$d/$keys/channel.key" ] || { echo "no keys: make them once with $kit/make-keys.sh" >&2; exit 1; }
+# Every identity is made with the keys, never during a build: a build's
+# drawer is temporary, and an identity made in it would be lost.
+python3 - "$d/distribution.toml" "$d/$keys" <<'PY'
+import json, os, sys, tomllib
+c = tomllib.load(open(sys.argv[1], 'rb'))
+ids = json.load(open(os.path.join(sys.argv[2], 'identities.json')))
+if 'repository' in c and ('repository' not in ids or not os.path.exists(os.path.join(sys.argv[2], 'repository.key'))):
+    sys.exit("your keys have no repository key; make them with this kit's make-keys.sh")
+PY
 if [ -n "$previous" ]; then
   for part in channel repository; do
     name=$(python3 -c "import tomllib,sys;c=tomllib.load(open(sys.argv[1],'rb'));print(c['channel'] if sys.argv[2]=='channel' else c.get('repository',{}).get('directory',''))" "$d/distribution.toml" $part)
