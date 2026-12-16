@@ -168,22 +168,21 @@ jobs:
           DISTRIBUTION_KEYS="$DISTRIBUTION_KEYS" "$KIT/build-distribution.sh" $d out-1.1 --previous published --publish "$ROOT/publish.sh"
           rm -rf published && cp -R out-1.1 published
           cat "$ROOT/publish.log" >> "$GITHUB_STEP_SUMMARY"
-          # The system policy for the update from the ISO: from the kit's
-          # output when it gives it; otherwise made from the maintainer's
-          # public keys, as the kit's docs leave it.
-          if [ -f out-1.1/system-policy.json ]; then cp out-1.1/system-policy.json "$ROOT/system-policy.json"; else
-            A="$KIT/apkg-fusion/build/apkg"
-            python3 - "$A" "$ROOT/offline-keys" > "$ROOT/system-policy.json" <<'PY'
-          import json, subprocess, sys
-          a, k = sys.argv[1:]
-          ids = json.load(open(f'{k}/identities.json'))
-          pk = lambda f: json.loads(subprocess.run([a, 'key-public', f'{k}/{f}'], capture_output=True, text=True).stdout)['public_key']
-          g = lambda i, f, **x: dict(id=i, keys=[dict(algorithm='ed25519', public_key=pk(f))], **x)
-          print(json.dumps({'body': {'authorities': [g(ids['authority'], 'author.key', permissions=['system'])],
-                                     'channels': [g(ids['channels']['pc-x86_64'], 'channel.key')]},
-                            'format': 'apkg-json-1', 'requires': [], 'schema': '1', 'type': 'policy'}, sort_keys=True, separators=(',', ':')), end='')
+          # The system policy for the update from the ISO: exactly the one
+          # the installed system holds. A kit that gives it (system-policy.json,
+          # S:SystemPolicy on the ISO) is checked against the system's record;
+          # rc1 gives none, so it is taken from that record.
+          python3 - "$ROOT/results/use/use/system-state.txt" > "$ROOT/root-policy.json" <<'PY'
+          import json, sys
+          print(json.dumps(json.load(open(sys.argv[1]))['body']['policy'], sort_keys=True, separators=(',', ':')), end='')
           PY
-            echo "- The kit gave no system policy: made from the maintainer's public keys." >> "$GITHUB_STEP_SUMMARY"
+          if [ -f out-1.1/system-policy.json ]; then
+            cp out-1.1/system-policy.json "$ROOT/system-policy.json"
+            if cmp -s "$ROOT/system-policy.json" "$ROOT/root-policy.json"; then echo "- The kit's system-policy.json is the policy the installed system holds." >> "$GITHUB_STEP_SUMMARY"
+            else echo "::error::the kit's system-policy.json differs from the policy the installed system holds"; exit 1; fi
+          else
+            cp "$ROOT/root-policy.json" "$ROOT/system-policy.json"
+            echo "- The kit gave no system policy: taken from the installed system's record." >> "$GITHUB_STEP_SUMMARY"
           fi
           chan=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['channels']['pc-x86_64'])" "$ROOT/offline-keys/identities.json")
           printf 'SetEnv distchannel %s\n' "$chan" > "$ROOT/in-system/settings"

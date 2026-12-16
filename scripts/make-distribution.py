@@ -1114,7 +1114,14 @@ def main():
     # installed system offline-capable and without the build's drawers: the
     # trust policy of the system channel (part of aros-base, so signed with
     # it), and the two commands with the channel already named.
-    (tree / 'S/SystemPolicy').write_text(system_policy(apkg, keys))
+    # The policy the system is registered with below, byte for byte: an
+    # update must name exactly the policy its root holds.
+    policies = [json.loads(system_policy(apkg, keys))]
+    policies += [repo['policy']] if repo else []
+    policies += [catalogue['policy']] if catalogue else []
+    policies += [json.loads((base / t).read_text()) for t in c.get('trust', [])]
+    root_policy = merge_policy(policies)
+    (tree / 'S/SystemPolicy').write_text(root_policy)
     if 'system_source' in c:
         for script, extra, what in (('apkg-update-system', '', 'updates'), ('apkg-repair-system', ' --repair', 'repairs')):
             (tree / 'S' / script).write_text(SYSTEM_COMMAND.format(
@@ -1140,12 +1147,8 @@ def main():
     depends = ['--depends', f'apkg{minimum}'] if tool_pkg else []
     base_pkg = json.loads(run(*common, *excluded, *depends, quiet=True))
 
-    policies = [json.loads((keys / 'policy.json').read_text())]
-    policies += [repo['policy']] if repo else []
-    policies += [catalogue['policy']] if catalogue else []
-    policies += [json.loads((base / t).read_text()) for t in c.get('trust', [])]
     policy = work / 'policy.json'
-    policy.write_text(merge_policy(policies))
+    policy.write_text(root_policy)
     say('registering the system in the tree')
     for pkg in [base_pkg] + ([tool_pkg] if tool_pkg else []):
         run(apkg, 'channel-update', tree, channel, channel_id, pkg['name'], '--policy', policy,

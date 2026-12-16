@@ -12,7 +12,7 @@ If EXISTS SYS:S/apkg-update-system
   Execute SYS:S/apkg-update-system AROS:
 Else
   Echo "by hand, with the maintainer's policy" >RESULTS:how.txt
-  C:apkg >RESULTS:update.txt channel-update AROS: https://example.org/example-aros/system/pc-x86_64 $distchannel aros-base --policy testinput:system-policy.json --yes
+  C:apkg >RESULTS:update.txt *>RESULTS:update-errors.txt channel-update AROS: https://example.org/example-aros/system/pc-x86_64 $distchannel aros-base --policy testinput:system-policy.json --yes
 EndIf
 C:apkg >RESULTS:verify.txt verify AROS: aros-base --strict
 Echo "VERIFY system-updated-to-1.1 verify.txt aros-base 1.1" >>RESULTS:results.txt
