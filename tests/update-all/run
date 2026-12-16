@@ -1,0 +1,138 @@
+; Update all through PkgManager on AROS x86_64 ABIv1, from the snapshot's
+; boot ISO with a network: two repositories over HTTPS (A: alpha, beta and
+; the library lib both need; B: gamma), an applications root in RAM:, apkg
+; and PkgManager of this test (testinput:). PkgManager is driven through
+; its ARexx port (testinput:pmcmd); the test machine publishes new
+; versions when the script asks (RESULTS:hostN) and presses Return in
+; PkgManager's plan window (RESULTS:keysN).
+;  1. several applications from two repositories, with a shared library;
+;  2. a newer version published after the plan was shown;
+;  3. the same version appearing in the earlier repository after the plan
+;     was shown (another source);
+;  4. one repository unreachable: the rest is updated;
+;  5. the user cancels at the plan;
+;  6. the network goes away in the middle of a download.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute testinput:settings
+Execute testinput:startnet example.org
+testinput:apkg >RESULTS:setup.txt init RAM:apps x86_64-aros-v1-native testinput:policy.json --yes
+testinput:apkg >>RESULTS:setup.txt source-add RAM:apps RepoA https://example.org/a $chana --yes
+testinput:apkg >>RESULTS:setup.txt source-add RAM:apps RepoB https://example.org/b $chanb --yes
+testinput:apkg >>RESULTS:setup.txt source-install RAM:apps alpha --yes
+testinput:apkg >>RESULTS:setup.txt source-install RAM:apps beta --yes
+testinput:apkg >>RESULTS:setup.txt source-install RAM:apps gamma --yes
+testinput:apkg >RESULTS:list-0.txt list RAM:apps
+Echo "CONTAINS installed-first alpha list-0.txt alpha 1.0" >>RESULTS:results.txt
+
+; 1. Several applications, two repositories, a shared library.
+Run >NIL: testinput:PkgManager --no-auto --root RAM:apps --yes
+Echo "go" >RESULTS:host1
+Wait 25
+testinput:pmcmd --job UPDATE >RESULTS:s1-refresh.txt
+testinput:pmcmd --job UPGRADEALL >RESULTS:s1.txt
+testinput:apkg >RESULTS:list-1.txt list RAM:apps
+Echo "CONTAINS s1-alpha list-1.txt alpha 2.0" >>RESULTS:results.txt
+Echo "CONTAINS s1-beta list-1.txt beta 2.0" >>RESULTS:results.txt
+Echo "CONTAINS s1-gamma-from-the-other-repository list-1.txt gamma 2.0" >>RESULTS:results.txt
+Echo "CONTAINS s1-shared-library list-1.txt lib 2.0" >>RESULTS:results.txt
+Echo "CONTAINS s1-report-names-the-updates s1.txt updated: alpha, beta" >>RESULTS:results.txt
+testinput:pmcmd QUIT >NIL:
+Wait 3
+
+; 2. A newer alpha published after the plan was shown.
+Run >NIL: testinput:PkgManager --no-auto --root RAM:apps
+Echo "go" >RESULTS:host2
+Wait 25
+testinput:pmcmd --job UPDATE >RESULTS:s2-refresh.txt
+testinput:pmcmd UPGRADEALL >RESULTS:s2-start.txt
+testinput:pmcmd --until confirm >RESULTS:s2-confirm.txt
+Echo "go" >RESULTS:host3
+Wait 25
+Echo "ret" >RESULTS:keys1
+testinput:pmcmd --until done >RESULTS:s2.txt
+testinput:apkg >RESULTS:list-2.txt list RAM:apps
+Echo "CONTAINS s2-alpha-not-installed-unshown list-2.txt alpha 2.0" >>RESULTS:results.txt
+Echo "LACKS s2-no-alpha-3.1 list-2.txt alpha 3.1" >>RESULTS:results.txt
+Echo "CONTAINS s2-report-asks-to-confirm-again s2.txt changed since it was shown" >>RESULTS:results.txt
+
+; 3. The same version of beta appears in the earlier repository after the
+;    plan was shown: another source, so it is not installed unshown.
+Echo "go" >RESULTS:host4
+Wait 25
+testinput:pmcmd --job UPDATE >RESULTS:s3-refresh.txt
+testinput:pmcmd UPGRADEALL >RESULTS:s3-start.txt
+testinput:pmcmd --until confirm >RESULTS:s3-confirm.txt
+Echo "go" >RESULTS:host5
+Wait 25
+Echo "ret" >RESULTS:keys2
+testinput:pmcmd --until done >RESULTS:s3.txt
+testinput:apkg >RESULTS:list-3.txt list RAM:apps
+Echo "LACKS s3-beta-not-from-an-unshown-source list-3.txt beta 4.0" >>RESULTS:results.txt
+Echo "CONTAINS s3-report-asks-to-confirm-again s3.txt changed since it was shown" >>RESULTS:results.txt
+testinput:pmcmd QUIT >NIL:
+Wait 3
+
+; 4. Repository B unreachable: the rest is updated, gamma is to try again.
+Run >NIL: testinput:PkgManager --no-auto --root RAM:apps --yes
+Echo "go" >RESULTS:host6
+Wait 25
+testinput:pmcmd --job UPDATE >RESULTS:s4-refresh.txt
+Echo "go" >RESULTS:host7
+Wait 10
+testinput:pmcmd --job UPGRADEALL >RESULTS:s4.txt
+testinput:apkg >RESULTS:list-4.txt list RAM:apps
+Echo "CONTAINS s4-alpha-updated list-4.txt alpha 5.0" >>RESULTS:results.txt
+Echo "LACKS s4-gamma-not-updated list-4.txt gamma 5.0" >>RESULTS:results.txt
+Echo "CONTAINS s4-report-says-try-again s4.txt not updated, try again: gamma" >>RESULTS:results.txt
+testinput:pmcmd QUIT >NIL:
+Wait 3
+
+; 5. The user cancels at the plan.
+Run >NIL: testinput:PkgManager --no-auto --root RAM:apps
+Echo "go" >RESULTS:host8
+Wait 25
+testinput:pmcmd --job UPDATE >RESULTS:s5-refresh.txt
+testinput:apkg >RESULTS:list-5a.txt list RAM:apps
+testinput:pmcmd UPGRADEALL >RESULTS:s5-start.txt
+testinput:pmcmd --until confirm >RESULTS:s5-confirm.txt
+testinput:pmcmd CANCEL >RESULTS:s5-cancel.txt
+testinput:pmcmd --until declined >RESULTS:s5.txt
+testinput:apkg >RESULTS:list-5.txt list RAM:apps
+Echo "SAME s5-cancel-changes-nothing list-5a.txt list-5.txt" >>RESULTS:results.txt
+Echo "CONTAINS s5-declined s5.txt state declined" >>RESULTS:results.txt
+testinput:pmcmd QUIT >NIL:
+Wait 3
+
+; 6. The network goes away in the middle of a download; then it is back.
+Run >NIL: testinput:PkgManager --no-auto --root RAM:apps --yes
+Echo "go" >RESULTS:host9
+Wait 25
+testinput:pmcmd --job UPDATE >RESULTS:s6-refresh.txt
+testinput:pmcmd UPGRADEALL >RESULTS:s6-start.txt
+testinput:pmcmd --until running download >RESULTS:s6-downloading.txt
+Echo "go" >RESULTS:host10
+testinput:pmcmd --until done >RESULTS:s6.txt
+testinput:apkg >RESULTS:list-6.txt list RAM:apps
+Echo "LACKS s6-beta-not-half-installed list-6.txt beta 7.0" >>RESULTS:results.txt
+Echo "CONTAINS s6-alpha-updated-before list-6.txt alpha 6.0" >>RESULTS:results.txt
+Echo "CONTAINS s6-report-says-try-again s6.txt try again" >>RESULTS:results.txt
+Echo "go" >RESULTS:host11
+Wait 15
+testinput:pmcmd --job UPGRADEALL >RESULTS:s6-again.txt
+testinput:apkg >RESULTS:list-6b.txt list RAM:apps
+Echo "CONTAINS s6-beta-updated-when-back list-6b.txt beta 7.0" >>RESULTS:results.txt
+testinput:apkg >RESULTS:verify-beta.txt verify RAM:apps beta
+Echo "VERIFY s6-beta-verifies verify-beta.txt beta 7.0" >>RESULTS:results.txt
+testinput:pmcmd QUIT >NIL:
+
+; An author's LHA archive from AROS Packages, unpacked by apkg in AROS
+; (an i386 package into a root of its own: only the files are placed).
+testinput:apkg >RESULTS:lha-setup.txt init RAM:lha i386-aros-v0-native testinput:policy-apps.json --yes
+testinput:apkg >>RESULTS:lha-setup.txt source-add RAM:lha "AROS Packages" https://raw.githubusercontent.com/tomaszstaniak/arospkg-index/channel/i386-aros-v0-native 8ae8d6d0bcfed28a6460bf6ce549525b --yes
+testinput:apkg >RESULTS:lha.txt *>RESULTS:lha-errors.txt source-install RAM:lha dirtree --yes
+Echo "STATUS lha-archive-installs lha.txt ok" >>RESULTS:results.txt
+testinput:apkg >RESULTS:lha-verify.txt verify RAM:lha dirtree
+Echo "VERIFY lha-package-verifies lha-verify.txt" >>RESULTS:results.txt
+Echo "done" >RESULTS:done

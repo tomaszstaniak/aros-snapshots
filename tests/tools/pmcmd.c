@@ -10,6 +10,10 @@
  *                                       (INSTALL, UPGRADEALL, UPDATE...):
  *                                       waits for it with WAIT and prints
  *                                       its fields
+ *     pmcmd --until STATE [PHASE]       asks JOB (the latest job) once a
+ *                                       second until its state is STATE (and
+ *                                       its phase PHASE, if given), or it has
+ *                                       ended; up to 10 minutes
  *
  * Waits up to 60 seconds for the port. Returns 0 when the command
  * succeeded (with --job: when the job ended in state done), 5 when the
@@ -77,6 +81,26 @@ int main(int argc, char **argv)
     char command[1024] = "", *answer = NULL, wait[64];
     int i, job = argc > 1 && !strcmp(argv[1], "--job");
     long rc;
+    if (argc > 2 && !strcmp(argv[1], "--until")) {
+        char want[64], phase[64] = "";
+        int tries;
+        snprintf(want, sizeof want, "state %s", argv[2]);
+        if (argc > 3) snprintf(phase, sizeof phase, "phase %s", argv[3]);
+        if (!(RexxSysBase = (struct RxsLib *)OpenLibrary((CONST_STRPTR)"rexxsyslib.library", 0))) return 10;
+        for (tries = 0; tries < 600; tries++) {
+            free(answer); answer = NULL;
+            if (send("JOB", &answer) == 0 && answer) {
+                if (strstr(answer, want) && (!phase[0] || strstr(answer, phase))) break;
+                if (strstr(answer, "state done") || strstr(answer, "state failed") ||
+                    strstr(answer, "state cancelled") || strstr(answer, "state declined")) { tries = 600; break; }
+            }
+            Delay(50);
+        }
+        printf("%s\n", answer ? answer : "");
+        free(answer);
+        CloseLibrary((struct Library *)RexxSysBase);
+        return tries < 600 ? 0 : 5;
+    }
     if (argc < 2 + job) { printf("usage: pmcmd [--job] COMMAND [ARGUMENT...]\n"); return 10; }
     if (!(RexxSysBase = (struct RxsLib *)OpenLibrary((CONST_STRPTR)"rexxsyslib.library", 0))) {
         printf("no rexxsyslib.library\n");

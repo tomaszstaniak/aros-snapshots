@@ -14,6 +14,10 @@ when it has finished.
 
 A script that needs a restart creates RESULTS:reboot1 (then reboot2, and so
 on) and ends; the machine is reset and the script is started again. With
+--host-hook, a script that creates RESULTS:host1 (host2, ...) has the hook
+run on this machine with the number as its argument, while the guest goes
+on; one that creates RESULTS:keys1 (keys2, ...) holding key names (QEMU's,
+separated by spaces, a + joining keys pressed together) has them pressed. With
 --disk the machine gets one more, empty hard disk (ata.device unit 1);
 --attach puts an existing disk image there instead and leaves it in place.
 
@@ -263,6 +267,7 @@ def main():
     ap.add_argument('--nic', help='a network card on QEMU user networking, e.g. rtl8139')
     ap.add_argument('--input-image', help='a disk image in place of the tests CD (it stays; the tests are on it)')
     ap.add_argument('--command', default='execute testinput:run', help='what is typed into the Shell (lower case: capitals may not get through)')
+    ap.add_argument('--host-hook', help='a command run on this machine when the script creates RESULTS:hostN (N is its argument)')
     a = ap.parse_args()
     if not a.iso and not (a.raspi and a.sd):
         ap.error('--iso, or --raspi with --sd, is needed')
@@ -349,6 +354,23 @@ def main():
             q.keys('meta_l', 'v')
         return True
 
+    signals = {'host': 1, 'keys': 1}
+
+    def serve_signals():
+        # The script's requests to this machine: a host hook, or keys.
+        if a.host_hook and results_has(disk, f"host{signals['host']}"):
+            n = signals['host']; signals['host'] += 1
+            subprocess.run(f'{a.host_hook} {n}', shell=True)
+        if results_has(disk, f"keys{signals['keys']}"):
+            n = signals['keys']; time.sleep(1)
+            r = subprocess.run(['mtype', '-i', f'{disk}@@{PART_OFFSET}', f'::keys{n}'], capture_output=True, text=True)
+            names = r.stdout.split()
+            if names:
+                signals['keys'] += 1
+                for name in names:
+                    q.keys(*name.split('+'))
+                    time.sleep(0.5)
+
     def run_script(marker):
         # Returns 'done', 'reboot' or None. The marker is a file the script
         # creates as soon as it runs; typing is repeated once if it is absent.
@@ -359,6 +381,7 @@ def main():
             waited = 0
             while waited < a.run_timeout:
                 time.sleep(0.2); waited += 0.25
+                serve_signals()
                 if results_has(disk, 'done'):
                     return 'done'
                 if results_has(disk, f"reboot{report['restarts'] + 1}"):
