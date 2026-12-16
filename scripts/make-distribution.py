@@ -73,7 +73,7 @@ What it does, in order:
 Needs Python 3.11 or later, xorriso, a C compiler and make for the host
 apkg, and network access for the snapshot and the repositories.
 """
-import argparse, hashlib, json, os, re, secrets, shutil, stat, subprocess, sys, tomllib, urllib.request
+import argparse, hashlib, json, os, re, secrets, shutil, stat, subprocess, sys, time, tomllib, urllib.error, urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -764,9 +764,18 @@ def run(*cmd, quiet=False):
     return done.stdout
 
 
-def fetch(url):
-    with urllib.request.urlopen(url, timeout=60) as r:
-        return r.read()
+def fetch(url, tries=4):
+    """A small file over HTTPS; a server's passing error (5xx, a timeout)
+    is tried again a few times before the build gives up."""
+    for attempt in range(tries):
+        try:
+            with urllib.request.urlopen(url, timeout=60) as r:
+                return r.read()
+        except (urllib.error.URLError, TimeoutError) as e:
+            passing = not isinstance(e, urllib.error.HTTPError) or e.code >= 500
+            if not passing or attempt == tries - 1:
+                raise
+            time.sleep(5 * (attempt + 1))
 
 
 def fetch_iso(tag, cache):
@@ -778,7 +787,7 @@ def fetch_iso(tag, cache):
     iso = cache / name
     sums = cache / f'{tag}-SHA256SUMS'
     if not sums.exists():
-        urllib.request.urlretrieve(f'{RELEASES}/{tag}/SHA256SUMS', sums)
+        sums.write_bytes(fetch(f'{RELEASES}/{tag}/SHA256SUMS'))
     want = next((l.split()[0] for l in sums.read_text().splitlines() if l.endswith(name)), None)
     if not want:
         sys.exit(f'{name} is not listed in the SHA256SUMS of {tag}')
