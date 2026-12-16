@@ -4,18 +4,24 @@ name: Test a maintainer's lifecycle with the published kit
 # downloaded from its release (kit_url) and used on a clean machine, with
 # nothing of this repository on the maintainer's side. The AROS side runs
 # with this repository's QEMU harness (tests/kit-lifecycle).
-#   1. release 1.0 on the older snapshot, with an overlay file that a later
+#   1. release 1.0 on the oldest snapshot, with an overlay file that a later
 #      release drops, published to the maintainer's server (this machine,
 #      HTTPS with a test CA, add-only publishing, current last);
 #   2. installed with InstallAROS; the user installs an application with
-#      PkgManager, adds data and a library, changes a shipped setting;
-#   3. release 1.1 on the newer snapshot: the application changed, a shipped
+#      PkgManager, adds data and a library, changes a shipped setting; the
+#      mainline files are those of the 1.0 snapshot (basefiles.py: files
+#      that differ between the snapshots, by SHA-256), SYS:S/Release names
+#      the release. A copy of this disk is kept for the update that skips 1.1;
+#   3. release 1.1 on a newer snapshot: the application changed, a shipped
 #      setting's default changed, an overlay file removed, one added, one
 #      changed. Its first publication is cut off before current: the
 #      server must still serve 1.0 whole. Then it is published;
-#   4. PkgManager's Update all updates the application;
-#   5. the 1.1 boot ISO updates the system over HTTPS;
-#   6. the updated disk starts; everything is checked.
+#   4. PkgManager's Update all, then the 1.1 boot ISO updates the system;
+#      the started 1.1 holds the 1.1 snapshot's mainline files (changed,
+#      removed, new), the user's files, setting and sources;
+#   5. release 1.2 on the newest snapshot; the 1.1 disk is updated to it,
+#      and the kept 1.0 disk is updated straight to 1.2. Both are checked
+#      as in 4, against the 1.2 snapshot.
 
 on:
   workflow_dispatch:
@@ -28,9 +34,12 @@ on:
         default: ''
       older:
         description: Snapshot of release 1.0
+        default: snapshot-20261204-b8226000
+      middle:
+        description: Snapshot of release 1.1
         default: snapshot-20261212-7cb8a16d
       newer:
-        description: Snapshot of release 1.1
+        description: Snapshot of release 1.2
         default: snapshot-20261213-ac8f8469
 
 env:
@@ -42,7 +51,7 @@ env:
 jobs:
   lifecycle:
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 355
     steps:
       - uses: actions/checkout@v4
 
@@ -67,6 +76,18 @@ jobs:
         run: |
           sudo apt-get update -y
           sudo apt-get install -y qemu-system-x86 mtools xorriso netpbm openssl zlib1g-dev
+
+      - name: The three snapshots' file lists and commits
+        shell: bash
+        run: |
+          mkdir -p "$ROOT/lists"
+          for k in older middle newer; do
+            tag=$(case $k in older) echo "${{ inputs.older }}";; middle) echo "${{ inputs.middle }}";; newer) echo "${{ inputs.newer }}";; esac)
+            gh release download "$tag" --pattern '*-files.sha256' -O "$ROOT/lists/$k.sha256"
+            gh release download "$tag" --pattern '*-manifest.json' -O "$ROOT/lists/$k.json"
+            echo "$tag" > "$ROOT/lists/$k.tag"
+            python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['sources']['commit'])" "$ROOT/lists/$k.json" > "$ROOT/lists/$k.commit"
+          done
 
       - name: The maintainer's server
         shell: bash
@@ -134,21 +155,41 @@ jobs:
           chmod -R u+w "$ROOT/sdk"
           "$ROOT/toolchain/x86_64-aros-gcc" --sysroot="$ROOT/sdk" -O2 -Wall -Werror=implicit-function-declaration tests/tools/pmcmd.c -o "$ROOT/pmcmd" -lrexxsyslib
           cat /etc/ssl/certs/ca-certificates.crt > "$ROOT/ca-all.pem"
-          for s in use apps system after; do
-            i="$ROOT/in-$s"; mkdir -p "$i"; cp tests/kit-lifecycle/$s/* tests/kit-lifecycle/startnet "$ROOT/pmcmd" "$i/"
-            cp "$ROOT/ca-all.pem" "$i/ca.pem"
-          done
+          # stage NAME KIND VERSION SNAPSHOT-KEY [FROM-KEY TO-KEY from|to]: one
+          # input drawer for a guest run, with the version, snapshot and
+          # commit it must find, and the base-file checks.
+          cat > "$ROOT/stage.sh" <<'SH'
+          #!/bin/bash
+          set -e
+          name=$1 kind=$2 ver=$3 key=$4; i="$ROOT/in-$name"; rm -rf "$i"; mkdir -p "$i"
+          cp tests/kit-lifecycle/$kind/* tests/kit-lifecycle/startnet "$ROOT/pmcmd" "$i/"
+          cp "$ROOT/ca-all.pem" "$i/ca.pem"
+          chan=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['channels']['pc-x86_64'])" "$ROOT/offline-keys/identities.json")
+          printf 'SetEnv ver %s\nSetEnv snap %s\nSetEnv commit %s\nSetEnv distchannel %s\n' "$ver" "$(cat $ROOT/lists/$key.tag)" "$(cat $ROOT/lists/$key.commit)" "$chan" > "$i/settings"
+          if [ -n "${5:-}" ]; then
+            python3 tests/kit-lifecycle/basefiles.py "$ROOT/lists/$5.sha256" "$ROOT/lists/$6.sha256" --label "base-$name" --expect "$7" \
+              --script "$i/base" --expected "$i/expected" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "; no base-file checks in this run" > "$i/base"
+          fi
+          [ ! -f "$ROOT/system-policy.json" ] || cp "$ROOT/system-policy.json" "$i/system-policy.json"
+          SH
+          chmod +x "$ROOT/stage.sh"
+          export ROOT
+          "$ROOT/stage.sh" use use 1.0 older older middle from
           s="--summary $GITHUB_STEP_SUMMARY"
           python3 scripts/install-test.py --iso "$(ls "$ROOT"/maintainer/out-1.0/*.iso)" --out "$ROOT/results/install" --accel "$accel" \
             --nic rtl8139 --keep-disk "$ROOT/disk.img" $s
           python3 scripts/install-test.py --run-on-disk "$ROOT/disk.img" --tests-input "$ROOT/in-use" --name use --nic rtl8139 \
             --title "1.0: PkgManager installs an application; the user's data and setting" --out "$ROOT/results/use" --accel "$accel" --run-timeout 900 $s
+          cp --sparse=always "$ROOT/disk.img" "$ROOT/disk-skip.img"
+          echo "- 1.0 disk kept for the update that skips 1.1" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Release 1.1, a publication cut off, then published
         shell: bash
         run: |
           cd "$ROOT/maintainer"; d=my-distribution
-          sed -i "s/^snapshot = .*/snapshot = \"${{ inputs.newer }}\"/; s/^version = \"1.0\"/version = \"1.1\"/" $d/distribution.toml
+          sed -i "s/^snapshot = .*/snapshot = \"${{ inputs.middle }}\"/; s/^version = \"1.0\"/version = \"1.1\"/" $d/distribution.toml
           printf 'Echo "Hello 1.1"\n' > $d/packages/Hello/Hello
           sed -i 's/^version = "1.0"/version = "1.1"/' $d/packages/Hello.arospkg.toml
           printf 'Example AROS 1.1\n' > $d/overlay/S/Distribution
@@ -184,23 +225,60 @@ jobs:
             cp "$ROOT/root-policy.json" "$ROOT/system-policy.json"
             echo "- The kit gave no system policy: taken from the installed system's record." >> "$GITHUB_STEP_SUMMARY"
           fi
-          chan=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['channels']['pc-x86_64'])" "$ROOT/offline-keys/identities.json")
-          printf 'SetEnv distchannel %s\n' "$chan" > "$ROOT/in-system/settings"
-          cp "$ROOT/system-policy.json" "$ROOT/in-system/system-policy.json"
+          export ROOT; cd "$GITHUB_WORKSPACE"
+          "$ROOT/stage.sh" apps-1.1 apps 1.1 middle
+          "$ROOT/stage.sh" system-1.1 system 1.1 middle
+          "$ROOT/stage.sh" after-1.1 after 1.1 middle older middle to
 
-      - name: Update the applications and the system, start, check
+      - name: 1.0 to 1.1, start, check
         shell: bash
         run: |
           accel=tcg
           if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; accel=kvm; fi
           s="--summary $GITHUB_STEP_SUMMARY"
-          python3 scripts/install-test.py --run-on-disk "$ROOT/disk.img" --tests-input "$ROOT/in-apps" --name apps --nic rtl8139 \
-            --title "1.0 running: Update all brings the application of 1.1" --out "$ROOT/results/apps" --accel "$accel" --run-timeout 900 $s
-          python3 scripts/guest-test.py --iso "$(ls "$ROOT"/maintainer/out-1.1/*.iso)" --tests "$ROOT/in-system" --attach "$ROOT/disk.img" --nic rtl8139 \
-            --out "$ROOT/results/system" --accel "$accel" --run-timeout 2400 --title "The 1.1 boot ISO updates the system over HTTPS" $s
-          python3 scripts/install-test.py --run-on-disk "$ROOT/disk.img" --tests-input "$ROOT/in-after" --name after \
-            --title "1.1 started: overlay changes, the user's setting and data, sources, next updates" --out "$ROOT/results/after" --accel "$accel" $s
-          cat "$ROOT"/results/system/files/how.txt >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+          python3 scripts/install-test.py --run-on-disk "$ROOT/disk.img" --tests-input "$ROOT/in-apps-1.1" --name apps --nic rtl8139 \
+            --title "1.0 running: Update all brings the application of 1.1" --out "$ROOT/results/apps-1.1" --accel "$accel" --run-timeout 900 $s
+          python3 scripts/guest-test.py --iso "$(ls "$ROOT"/maintainer/out-1.1/*.iso)" --tests "$ROOT/in-system-1.1" --attach "$ROOT/disk.img" --nic rtl8139 \
+            --out "$ROOT/results/system-1.1" --accel "$accel" --run-timeout 2400 --title "The 1.1 boot ISO updates the system over HTTPS" $s
+          python3 scripts/install-test.py --run-on-disk "$ROOT/disk.img" --tests-input "$ROOT/in-after-1.1" --name after \
+            --title "1.1 started: mainline files of its snapshot, overlay changes, the user's setting and data, sources" --out "$ROOT/results/after-1.1" --accel "$accel" $s
+          cat "$ROOT"/results/system-1.1/files/how.txt >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+
+      - name: Release 1.2 on the newest snapshot
+        shell: bash
+        run: |
+          cd "$ROOT/maintainer"; d=my-distribution
+          sed -i "s/^snapshot = .*/snapshot = \"${{ inputs.newer }}\"/; s/^version = \"1.1\"/version = \"1.2\"/" $d/distribution.toml
+          printf 'Echo "Hello 1.2"\n' > $d/packages/Hello/Hello
+          sed -i 's/^version = "1.1"/version = "1.2"/' $d/packages/Hello.arospkg.toml
+          printf 'Example AROS 1.2\n' > $d/overlay/S/Distribution
+          DISTRIBUTION_KEYS="$DISTRIBUTION_KEYS" "$KIT/build-distribution.sh" $d out-1.2 --previous published --publish "$ROOT/publish.sh"
+          rm -rf published && cp -R out-1.2 published
+          if [ -f out-1.2/system-policy.json ] && ! cmp -s out-1.2/system-policy.json "$ROOT/system-policy.json"; then
+            echo "::error::release 1.2's system policy differs from the one the installed systems hold"; exit 1; fi
+          python3 -c "import json,sys;r=json.load(open(sys.argv[1]))['result'].get('release',{});print('- 1.2 build summary: snapshot',r.get('snapshot'),'commit',r.get('aros_commit'))" out-1.2/BUILD.json >> "$GITHUB_STEP_SUMMARY" || true
+          export ROOT; cd "$GITHUB_WORKSPACE"
+          "$ROOT/stage.sh" apps-1.2 apps 1.2 newer
+          "$ROOT/stage.sh" system-1.2 system 1.2 newer
+          "$ROOT/stage.sh" after-1.2 after 1.2 newer middle newer to
+          "$ROOT/stage.sh" after-skip after 1.2 newer older newer to
+
+      - name: 1.1 to 1.2, and 1.0 straight to 1.2
+        shell: bash
+        run: |
+          accel=tcg
+          if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; accel=kvm; fi
+          s="--summary $GITHUB_STEP_SUMMARY"
+          iso=$(ls "$ROOT"/maintainer/out-1.2/*.iso)
+          for disk in disk disk-skip; do
+            from=$([ $disk = disk ] && echo 1.1 || echo 1.0); after=$([ $disk = disk ] && echo after-1.2 || echo after-skip)
+            python3 scripts/install-test.py --run-on-disk "$ROOT/$disk.img" --tests-input "$ROOT/in-apps-1.2" --name apps --nic rtl8139 \
+              --title "$from running: Update all brings the application of 1.2" --out "$ROOT/results/apps-$disk" --accel "$accel" --run-timeout 900 $s
+            python3 scripts/guest-test.py --iso "$iso" --tests "$ROOT/in-system-1.2" --attach "$ROOT/$disk.img" --nic rtl8139 \
+              --out "$ROOT/results/system-$disk" --accel "$accel" --run-timeout 2400 --title "The 1.2 boot ISO updates $from to 1.2" $s
+            python3 scripts/install-test.py --run-on-disk "$ROOT/$disk.img" --tests-input "$ROOT/in-$after" --name after \
+              --title "1.2 started (from $from): mainline files of its snapshot, the user's files, versions" --out "$ROOT/results/$after" --accel "$accel" $s
+          done
 
       - name: Keep the results
         if: always()

@@ -5,7 +5,12 @@ changed-overlay-file-updated
 new-overlay-file-installed
 overlay-file-removed-by-the-update
 own-repository-kept
-started-as-1.1
+started-as-the-new-release
+release-names-the-version
+release-names-the-snapshot
+release-names-the-aros-commit
+release-names-the-system-channel
+installed-system-is-the-release
 update-source-kept
 user-data-kept
 user-library-kept

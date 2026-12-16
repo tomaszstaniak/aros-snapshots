@@ -6,8 +6,16 @@
 FailAt 21
 Echo "started" >RESULTS:started
 Stack 8388608
+Execute testinput:settings
 C:apkg >RESULTS:verify.txt verify SYS: aros-base --strict
-Echo "VERIFY started-as-1.1 verify.txt aros-base 1.1" >>RESULTS:results.txt
+Echo "VERIFY started-as-the-new-release verify.txt aros-base $ver" >>RESULTS:results.txt
+; The mainline files of the new snapshot: changed, removed, new.
+Execute testinput:base
+Copy SYS:S/Release RESULTS:release.txt
+Echo "CONTAINS release-names-the-version release.txt Version: $ver" >>RESULTS:results.txt
+Echo "CONTAINS release-names-the-snapshot release.txt Base snapshot: $snap" >>RESULTS:results.txt
+Echo "CONTAINS release-names-the-aros-commit release.txt AROS commit: $commit" >>RESULTS:results.txt
+Echo "CONTAINS release-names-the-system-channel release.txt System channel: $distchannel" >>RESULTS:results.txt
 If EXISTS SYS:S/Example-Notes
   Echo "FAIL overlay-file-removed-by-the-update" >>RESULTS:results.txt
 Else
@@ -19,7 +27,7 @@ Else
   Echo "FAIL new-overlay-file-installed" >>RESULTS:results.txt
 EndIf
 Copy SYS:S/Distribution RESULTS:distribution.txt
-Echo "CONTAINS changed-overlay-file-updated distribution.txt Example AROS 1.1" >>RESULTS:results.txt
+Echo "CONTAINS changed-overlay-file-updated distribution.txt Example AROS $ver" >>RESULTS:results.txt
 Copy SYS:Prefs/Env-Archive/SYS/theme.var RESULTS:theme.txt
 Echo "CONTAINS users-setting-kept-over-the-new-default theme.txt user's theme" >>RESULTS:results.txt
 List >RESULTS:theme-drawer.txt SYS:Prefs/Env-Archive/SYS
@@ -34,14 +42,15 @@ Else
   Echo "FAIL user-library-kept" >>RESULTS:results.txt
 EndIf
 C:apkg >RESULTS:verify-hello.txt verify SYS:Packages hello --strict
-Echo "VERIFY application-kept verify-hello.txt hello 1.1" >>RESULTS:results.txt
+Echo "VERIFY application-kept verify-hello.txt hello $ver" >>RESULTS:results.txt
 C:apkg >RESULTS:sources.txt source-list SYS:Packages
 Echo "CONTAINS own-repository-kept sources.txt example.org/example-aros/packages" >>RESULTS:results.txt
 Echo "CONTAINS aros-packages-kept sources.txt raw.githubusercontent.com/tomaszstaniak/arospkg-index" >>RESULTS:results.txt
 C:apkg >RESULTS:system-source.txt system-source SYS:
 Echo "CONTAINS update-source-kept system-source.txt example.org/example-aros/system" >>RESULTS:results.txt
 C:apkg >RESULTS:list.txt list SYS:
-Echo "CONTAINS apkg-is-its-own-package list.txt apkg 1.1" >>RESULTS:results.txt
+Echo "CONTAINS apkg-is-its-own-package list.txt apkg $ver" >>RESULTS:results.txt
+Echo "CONTAINS installed-system-is-the-release list.txt aros-base $ver" >>RESULTS:results.txt
 Copy SYS:.apkg/state RESULTS:system-state.txt
 Copy SYS:Packages/.apkg/state RESULTS:apps-state.txt
 Echo "done" >RESULTS:done

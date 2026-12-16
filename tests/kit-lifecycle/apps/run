@@ -3,11 +3,12 @@
 FailAt 21
 Echo "started" >RESULTS:started
 Stack 8388608
+Execute testinput:settings
 Execute testinput:startnet example.org
 Run >NIL: SYS:Utilities/PkgManager --no-auto --yes
 testinput:pmcmd --job UPDATE >RESULTS:refresh.txt
 testinput:pmcmd --job UPGRADEALL >RESULTS:update-all.txt
 testinput:pmcmd QUIT >NIL:
 C:apkg >RESULTS:verify-hello.txt verify SYS:Packages hello --strict
-Echo "VERIFY hello-updated-to-1.1 verify-hello.txt hello 1.1" >>RESULTS:results.txt
+Echo "VERIFY hello-updated verify-hello.txt hello $ver" >>RESULTS:results.txt
 Echo "done" >RESULTS:done

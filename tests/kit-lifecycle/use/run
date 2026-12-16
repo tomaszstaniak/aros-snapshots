@@ -5,9 +5,18 @@
 FailAt 21
 Echo "started" >RESULTS:started
 Stack 8388608
+Execute testinput:settings
 Execute testinput:startnet example.org
 C:apkg >RESULTS:verify.txt verify SYS: aros-base --strict
-Echo "VERIFY release-1.0-installed verify.txt aros-base 1.0" >>RESULTS:results.txt
+Echo "VERIFY release-1.0-installed verify.txt aros-base $ver" >>RESULTS:results.txt
+; The base files of the snapshot of 1.0, before any update.
+Execute testinput:base
+Copy SYS:S/Release RESULTS:release.txt
+Echo "CONTAINS release-names-the-version release.txt Version: $ver" >>RESULTS:results.txt
+Echo "CONTAINS release-names-the-snapshot release.txt Base snapshot: $snap" >>RESULTS:results.txt
+Echo "CONTAINS release-names-the-aros-commit release.txt AROS commit: $commit" >>RESULTS:results.txt
+Echo "CONTAINS release-names-the-platform release.txt Platform: pc-x86_64 (x86_64, ABIv1)" >>RESULTS:results.txt
+Echo "CONTAINS release-names-the-system-channel release.txt System channel: $distchannel" >>RESULTS:results.txt
 Run >NIL: SYS:Utilities/PkgManager --no-auto --yes
 testinput:pmcmd --job UPDATE >RESULTS:refresh.txt
 testinput:pmcmd --job INSTALL hello >RESULTS:install.txt

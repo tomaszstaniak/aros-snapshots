@@ -15,7 +15,7 @@ Else
   C:apkg >RESULTS:update.txt *>RESULTS:update-errors.txt channel-update AROS: https://example.org/example-aros/system/pc-x86_64 $distchannel aros-base --policy testinput:system-policy.json --yes
 EndIf
 C:apkg >RESULTS:verify.txt verify AROS: aros-base --strict
-Echo "VERIFY system-updated-to-1.1 verify.txt aros-base 1.1" >>RESULTS:results.txt
+Echo "VERIFY system-updated verify.txt aros-base $ver" >>RESULTS:results.txt
 C:apkg >RESULTS:verify-apkg.txt verify AROS: apkg --strict
-Echo "VERIFY apkg-updated-with-it verify-apkg.txt apkg 1.1" >>RESULTS:results.txt
+Echo "VERIFY apkg-updated-with-it verify-apkg.txt apkg $ver" >>RESULTS:results.txt
 Echo "done" >RESULTS:done
