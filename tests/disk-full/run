@@ -42,7 +42,8 @@ testinput:apkg >RESULTS:install-ok.txt *>RESULTS:install-ok-errors.txt source-in
 Echo "STATUS install-succeeds-with-space install-ok.txt ok" >>RESULTS:results.txt
 
 ; 2. Updating it when the new version does not fit.
-testinput:apkg >NIL: source-add Small:apps Next testinput:channel2 $chan --yes
+testinput:apkg >NIL: source-remove Small:apps Test --yes
+testinput:apkg >RESULTS:source-2.txt source-add Small:apps Test testinput:channel2 $chan --yes
 Execute testinput:fill 2
 Copy Small:apps/.apkg/state RESULTS:state-2a.txt
 testinput:apkg >RESULTS:update-full.txt *>RESULTS:update-full-errors.txt source-install Small:apps big --yes
