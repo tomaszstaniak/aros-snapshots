@@ -1,0 +1,123 @@
+; Prototype of an automatic system update on AROS x86_64 ABIv1: the
+; installed older snapshot (DH0), and a second disk made from AROS into the
+; update environment (Update:, device UPD). GRUB starts it once when the
+; running system asks (DH0:boot/grub/apkg-env); it applies the staged
+; update offline and starts the system again.
+;  0. the second disk is partitioned (restart) and formatted;
+;  1. the environment is filled; it takes the installed system over;
+;  2. the running system stages the newer snapshot; the environment applies it;
+;  3. a staged update interrupted by a reboot is finished by the next start;
+;  4. three failed starts lead to the rescue entry, which applies nothing.
+FailAt 21
+Stack 8388608
+Execute testinput:settings
+If EXISTS RESULTS:reboot5
+  Echo "started" >RESULTS:started5
+  Skip after5
+EndIf
+If EXISTS RESULTS:reboot4
+  Echo "started" >RESULTS:started4
+  Skip after4
+EndIf
+If EXISTS RESULTS:reboot3
+  Echo "started" >RESULTS:started3
+  Skip after3
+EndIf
+If EXISTS RESULTS:reboot2
+  Echo "started" >RESULTS:started2
+  Skip after2
+EndIf
+If EXISTS RESULTS:reboot1
+  Echo "started" >RESULTS:started1
+  Skip after1
+EndIf
+Echo "started" >RESULTS:started
+Partition DEVICE=ata.device UNIT=3 SYSNAME=UPD SYSTYPE=SFS WIPE FORCE QUIET >RESULTS:partition.txt
+Echo "reboot" >RESULTS:reboot1
+Wait 300
+Quit
+
+Lab after1
+Format DRIVE=UPD: NAME=Update QUICK NOICONS <NIL: >RESULTS:format.txt
+Copy SYS:C Update:C ALL CLONE QUIET
+Copy SYS:L Update:L ALL CLONE QUIET
+Copy SYS:Libs Update:Libs ALL CLONE QUIET
+Copy SYS:Devs Update:Devs ALL CLONE QUIET
+Copy SYS:S Update:S ALL CLONE QUIET
+Copy SYS:Classes Update:Classes ALL CLONE QUIET
+Copy SYS:Fonts Update:Fonts ALL CLONE QUIET
+Copy SYS:Locale Update:Locale ALL CLONE QUIET
+Copy SYS:Prefs Update:Prefs ALL CLONE QUIET
+Copy SYS:System Update:System ALL CLONE QUIET
+Copy SYS:Storage Update:Storage ALL CLONE QUIET
+Copy TESTINPUT:envstart Update:S/Startup-Sequence QUIET
+Copy TESTINPUT:apkg Update:C/apkg QUIET
+MakeDir Update:Work Update:Work/Stage
+Copy TESTINPUT:settings TESTINPUT:policy.json TESTINPUT:env-normal TESTINPUT:env-update-1 TESTINPUT:env-update-2 TESTINPUT:env-update-3 Update:Work/ QUIET
+Copy TESTINPUT:channel-old Update:Work/channel ALL QUIET
+Copy DH0:boot/grub/grub.cfg RESULTS:grub-before.cfg
+Join DH0:boot/grub/grub.cfg TESTINPUT:grub-add.cfg AS RAM:grub.cfg
+Copy RAM:grub.cfg DH0:boot/grub/grub.cfg
+Copy TESTINPUT:env-update-0 DH0:boot/grub/apkg-env
+Echo "takeover" >Update:Work/takeover
+Info >RESULTS:info-1.txt
+Echo "env" >RESULTS:envwant2
+Echo "reboot" >RESULTS:reboot2
+Wait 300
+Quit
+
+Lab after2
+Copy RESULTS:env2.txt RESULTS:env2-seen.txt
+Echo "CONTAINS environment-took-the-system-over env2.txt rc=0" >>RESULTS:results.txt
+C:apkg >RESULTS:list-2.txt list SYS:
+Echo "CONTAINS system-registered-as-older list-2.txt aros-base $older" >>RESULTS:results.txt
+Echo "mine" >SYS:update-env-user-file
+Copy SYS:.apkg/state RESULTS:state-before-stage.txt
+testinput:apkg >RESULTS:stage.txt *>RESULTS:stage-errors.txt system-stage SYS: Update:Work/Stage $chan aros-base TESTINPUT:channel-new
+Echo "CONTAINS running-system-stages-the-update stage.txt system=staged" >>RESULTS:results.txt
+Copy SYS:.apkg/state RESULTS:state-after-stage.txt
+Echo "SAME staging-leaves-the-running-system state-before-stage.txt state-after-stage.txt" >>RESULTS:results.txt
+Copy TESTINPUT:env-update-0 DH0:boot/grub/apkg-env
+Echo "env" >RESULTS:envwant3
+Echo "reboot" >RESULTS:reboot3
+Wait 300
+Quit
+
+Lab after3
+Echo "CONTAINS environment-applied-the-update env3.txt rc=0" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-3.txt verify SYS: aros-base --strict
+Echo "VERIFY system-is-newer verify-3.txt aros-base $newer" >>RESULTS:results.txt
+If EXISTS SYS:update-env-user-file
+  Echo "PASS user-file-kept" >>RESULTS:results.txt
+Else
+  Echo "FAIL user-file-kept" >>RESULTS:results.txt
+EndIf
+Copy DH0:boot/grub/apkg-env RESULTS:env-after-3.txt
+Echo "CONTAINS normal-start-again env-after-3.txt apkg_mode=normal" >>RESULTS:results.txt
+testinput:apkg >RESULTS:stage-next.txt *>RESULTS:stage-next-errors.txt system-stage SYS: Update:Work/Stage $chan aros-base TESTINPUT:channel-next
+Echo "CONTAINS next-update-staged stage-next.txt system=staged" >>RESULTS:results.txt
+Echo "crash" >Update:Work/crash
+Copy TESTINPUT:env-update-0 DH0:boot/grub/apkg-env
+Echo "env" >RESULTS:envwant4
+Echo "reboot" >RESULTS:reboot4
+Wait 300
+Quit
+
+Lab after4
+Echo "CONTAINS interrupted-update-finished-at-the-next-start env4.txt rc=0" >>RESULTS:results.txt
+Echo "CONTAINS the-update-was-interrupted env4.txt interrupting the update" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-4.txt verify SYS: aros-base --strict
+Echo "VERIFY system-is-next verify-4.txt aros-base $next" >>RESULTS:results.txt
+; Three failed attempts already counted: GRUB starts the rescue entry.
+Copy TESTINPUT:env-update-3 DH0:boot/grub/apkg-env
+Echo "env" >RESULTS:envwant5
+Echo "reboot" >RESULTS:reboot5
+Wait 300
+Quit
+
+Lab after5
+Echo "CONTAINS rescue-applies-nothing env5.txt rescue" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-5.txt verify SYS: aros-base --strict
+Echo "VERIFY system-unchanged-by-rescue verify-5.txt aros-base $next" >>RESULTS:results.txt
+Copy DH0:boot/grub/grub.cfg RESULTS:grub-after.cfg
+Echo "done" >RESULTS:done

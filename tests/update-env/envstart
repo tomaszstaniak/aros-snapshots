@@ -1,0 +1,75 @@
+; Prototype update environment: the Startup-Sequence of the volume Update:
+; (device UPD), which GRUB starts with bootdevice=UPD when
+; DH0:boot/grub/apkg-env asks for it. It needs no network and no boot
+; medium: the staged update, the policy and apkg are on this volume.
+; Each start counts an attempt in apkg-env; after three, GRUB starts the
+; rescue entry instead and nothing is applied.
+FailAt 21
+MakeDir RAM:T RAM:ENV >NIL:
+Assign T: RAM:T
+Assign ENV: RAM:ENV
+Stack 8388608
+Execute Update:Work/settings
+; Which reset announced this start (RESULTS:envwantN without envdoneN).
+Set k 0
+Lab find
+Set k `Eval $k + 1`
+If $k GT 9 VAL
+  Set k 9
+  Skip found
+EndIf
+If EXISTS RESULTS:envdone$k
+  Skip find BACK
+EndIf
+If NOT EXISTS RESULTS:envwant$k
+  Skip find BACK
+EndIf
+Lab found
+Echo "update environment, start for reset $k" >>RESULTS:env$k.txt
+Search >NIL: DH0:boot/grub/apkg-env "apkg_tries=3" QUIET
+If NOT WARN
+  Echo "rescue: three attempts made; nothing applied" >>RESULTS:env$k.txt
+  Copy Update:Work/env-normal DH0:boot/grub/apkg-env QUIET
+  Skip finish
+EndIf
+; Count this attempt before anything is changed.
+Search >NIL: DH0:boot/grub/apkg-env "apkg_tries=2" QUIET
+If NOT WARN
+  Copy Update:Work/env-update-3 DH0:boot/grub/apkg-env QUIET
+Else
+  Search >NIL: DH0:boot/grub/apkg-env "apkg_tries=1" QUIET
+  If NOT WARN
+    Copy Update:Work/env-update-2 DH0:boot/grub/apkg-env QUIET
+  Else
+    Copy Update:Work/env-update-1 DH0:boot/grub/apkg-env QUIET
+  EndIf
+EndIf
+If EXISTS Update:Work/takeover
+  Update:C/apkg >>RESULTS:env$k.txt channel-update DH0: Update:Work/channel $chan aros-base --policy Update:Work/policy.json --target x86_64-aros-v1-native --takeover --yes
+  Set rc $RC
+Else
+  If EXISTS Update:Work/crash
+    ; The prototype's own interruption: a hard reboot while files are placed.
+    Delete Update:Work/crash QUIET
+    Echo "interrupting the update with a reboot" >>RESULTS:env$k.txt
+    Run >NIL: <NIL: Update:C/apkg >NIL: system-boot DH0: Update:Work/Stage $chan aros-base --policy Update:Work/policy.json --yes
+    Lab waiting
+    If NOT EXISTS DH0:.apkg-transaction/decision
+      Skip waiting BACK
+    EndIf
+    C:Reboot
+  EndIf
+  Update:C/apkg >>RESULTS:env$k.txt system-boot DH0: Update:Work/Stage $chan aros-base --policy Update:Work/policy.json --yes
+  Set rc $RC
+EndIf
+Echo "rc=$rc" >>RESULTS:env$k.txt
+If $rc EQ 0 VAL
+  Copy Update:Work/env-normal DH0:boot/grub/apkg-env QUIET
+  If EXISTS Update:Work/takeover
+    Delete Update:Work/takeover QUIET
+  EndIf
+EndIf
+Lab finish
+Echo "done" >RESULTS:envdone$k
+Wait 3
+C:Reboot

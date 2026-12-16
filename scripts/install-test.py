@@ -179,6 +179,13 @@ def run_guest(a, name, tests, hd, checks):
             restarts += 1
             m.q.cmd('system_reset')
             m.shot(f'reset{restarts}')
+            if a.reset_wait and gt.results_has(results, f'envwant{restarts}'):
+                # Something else starts first after this reset (an update
+                # environment) and says when it is done; the system follows.
+                waited = 0
+                while waited < 1800 and not gt.results_has(results, f'{a.reset_wait}{restarts}'):
+                    time.sleep(5); waited += 5
+                m.shot(f'{a.reset_wait}{restarts}')
             if not m.desktop() or not answer_requesters():
                 break
             m.shot(f'after-reset{restarts}')
@@ -223,6 +230,7 @@ def main():
     ap.add_argument('--nic', help='a network card on QEMU user networking, e.g. rtl8139')
     ap.add_argument('--extra-disk', help='with --run-on-disk: a disk image to attach as the fourth disk; made empty if missing')
     ap.add_argument('--extra-disk-mb', type=int, default=512)
+    ap.add_argument('--reset-wait', help='with --run-on-disk: after reset N that the script announced with RESULTS:envwantN, wait for RESULTS:<this>N before the desktop')
     ap.add_argument('--boot-timeout', type=int, default=300)
     ap.add_argument('--install-timeout', type=int, default=1800)
     ap.add_argument('--run-timeout', type=int, default=300)

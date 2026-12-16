@@ -1,0 +1,14 @@
+environment-applied-the-update
+environment-took-the-system-over
+interrupted-update-finished-at-the-next-start
+next-update-staged
+normal-start-again
+rescue-applies-nothing
+running-system-stages-the-update
+staging-leaves-the-running-system
+system-is-newer
+system-is-next
+system-registered-as-older
+system-unchanged-by-rescue
+the-update-was-interrupted
+user-file-kept

@@ -1,0 +1,144 @@
+name: Prototype of an automatic system update
+
+# A prototype, not a product: an update environment on a partition of its
+# own that GRUB starts once when the running system asks, applying a staged
+# update offline with apkg's system-stage and system-boot
+# (tests/update-env). One system package (aros-base as snapshots publish
+# it, C:apkg inside), so it does not need several packages in one staged
+# update. The installed older snapshot is taken over, updated to the newer
+# one, interrupted once and finished, and the rescue entry is reached after
+# three counted attempts.
+
+on:
+  workflow_dispatch:
+    inputs:
+      older:
+        description: Snapshot installed
+        default: snapshot-20261212-7cb8a16d
+      newer:
+        description: Snapshot it is updated to
+        default: snapshot-20261213-ac8f8469
+      apkg_ref:
+        description: Commit of pomaros/apkg-fusion (empty for the one in apkg-ref)
+        default: ''
+
+env:
+  AROS_REPO: https://github.com/aros-development-team/AROS
+  TARGET: pc-x86_64
+  ROOT: /home/runner/aros
+  APKG_REPO: https://github.com/pomaros/apkg-fusion
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  env:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch the snapshots
+        id: src
+        run: |
+          for s in older newer; do
+            tag=$([ $s = older ] && echo "${{ inputs.older }}" || echo "${{ inputs.newer }}")
+            mkdir -p "$ROOT/$s"
+            gh release download "$tag" --pattern '*.iso' --pattern '*-files.sha256' --dir "$ROOT/$s"
+          done
+          short=$(echo "${{ inputs.newer }}" | cut -d- -f3)
+          sha=$(gh api "repos/aros-development-team/AROS/commits/$short" -q .sha)
+          git init -q "$ROOT/src" && cd "$ROOT/src"
+          git fetch -q --depth 1 "$AROS_REPO" "$sha" && git checkout -q FETCH_HEAD
+          key=$(git ls-tree -r HEAD tools/crosstools configure | sha256sum | cut -c1-16)
+          echo "key=toolchain-$TARGET-$key" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the toolchain
+        uses: actions/cache/restore@v4
+        with:
+          path: /home/runner/aros/toolchain
+          key: ${{ steps.src.outputs.key }}
+          fail-on-cache-miss: true
+
+      - name: Install tools
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y qemu-system-x86 mtools xorriso netpbm
+
+      - name: apkg, the three releases, the GRUB pieces
+        shell: bash
+        run: |
+          ref="${{ inputs.apkg_ref }}"; ref="${ref:-$(cat .github/apkg-ref)}"
+          git init -q "$ROOT/apkg" && cd "$ROOT/apkg"
+          git fetch -q --depth 1 "$APKG_REPO" "$ref" && git checkout -q FETCH_HEAD
+          echo "apkg-fusion $(git rev-parse --short HEAD)" >> "$GITHUB_STEP_SUMMARY"
+          make -s build/apkg
+          for s in older newer; do
+            xorriso -osirrox on -indev "$ROOT"/$s/*.iso -extract / "$ROOT/tree-$s" >/dev/null 2>&1; chmod -R u+w "$ROOT/tree-$s"
+            sed -E 's/^[0-9a-f]+ +(\.\/)?//' "$ROOT"/$s/*-files.sha256 > "$ROOT/files-$s.lst"
+          done
+          AROS_V1_TC="$ROOT/toolchain" AROS_V1_SDK="$ROOT/tree-newer/Developer" OUT="$ROOT/aros-bin" sh tools/build-pkgmanager-mainline.sh >/dev/null
+          cd "$GITHUB_WORKSPACE"
+          old=$(echo "${{ inputs.older }}" | cut -d- -f2); new=$(echo "${{ inputs.newer }}" | cut -d- -f2); next=$((new + 1))
+          K="$ROOT/keys"; C="$ROOT/channel"; i="$ROOT/input"; mkdir -p "$i"
+          pub() { python3 scripts/make-system-channel.py --apkg-source "$ROOT/apkg" --keys "$K" --channel "$C" --platform pc-x86_64 "$@" >/dev/null; }
+          scripts/make-channel-keys.sh "$ROOT/apkg" "$K" pc-x86_64 >/dev/null
+          pub --tree "$ROOT/tree-older" --version "$old" --files "$ROOT/files-older.lst"; cp -R "$C" "$i/channel-old"
+          pub --tree "$ROOT/tree-newer" --version "$new" --files "$ROOT/files-newer.lst"; cp -R "$C" "$i/channel-new"
+          pub --tree "$ROOT/tree-newer" --version "$next" --files "$ROOT/files-newer.lst"; cp -R "$C" "$i/channel-next"
+          chan=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['channels']['pc-x86_64'])" "$K/identities.json")
+          cp "$K/policy.json" "$i/policy.json"; rm -rf "$K"
+          printf 'SetEnv chan %s\nSetEnv older %s\nSetEnv newer %s\nSetEnv next %s\n' "$chan" "$old" "$new" "$next" > "$i/settings"
+          # GRUB's environment block: exactly 1024 bytes.
+          python3 - "$i" <<'PY'
+          import sys
+          d = sys.argv[1]
+          def block(name, text):
+              b = ('# GRUB Environment Block\n' + text).encode()
+              open(f'{d}/{name}', 'wb').write(b + b'#' * (1024 - len(b)))
+          block('env-normal', 'apkg_mode=normal\n')
+          for t in range(4):
+              block(f'env-update-{t}', f'apkg_mode=update\napkg_tries={t}\n')
+          PY
+          # The two entries, with the modules of the installed system's first entry.
+          mods=$(awk '/^menuentry/{n++} n==1 && /module2/' "$ROOT/tree-older/boot/grub/grub.cfg")
+          boot=$(awk '/^menuentry/{n++} n==1 && /multiboot2/{print $2; exit}' "$ROOT/tree-older/boot/grub/grub.cfg")
+          {
+            echo ''
+            echo '# apkg: a one-time start of the update environment (Update:, device UPD).'
+            echo 'load_env -f /boot/grub/apkg-env'
+            echo 'if [ "$apkg_mode" = "update" ]; then'
+            echo '  if [ "$apkg_tries" = "3" ]; then set default="AROS rescue environment"; else set default="AROS update environment"; fi'
+            echo '  set timeout=1'
+            echo 'fi'
+            for e in update rescue; do
+              echo "menuentry \"AROS $e environment\" {"
+              echo "    multiboot2 $boot ATA=32bit bootdevice=UPD \$bootstrap_flags"
+              echo "$mods"
+              echo '}'
+            done
+          } > "$i/grub-add.cfg"
+          cat "$i/grub-add.cfg"
+          cp "$ROOT/aros-bin/apkg" tests/update-env/run tests/update-env/expected tests/update-env/envstart "$i/"
+
+      - name: Install, then the update environment at work
+        shell: bash
+        run: |
+          accel=tcg
+          if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; accel=kvm; fi
+          s="--summary $GITHUB_STEP_SUMMARY"
+          python3 scripts/install-test.py --iso "$(ls "$ROOT"/older/*.iso)" --out "$ROOT/results/install" --accel "$accel" --keep-disk "$ROOT/disk.img" $s
+          python3 scripts/install-test.py --run-on-disk "$ROOT/disk.img" --tests-input "$ROOT/input" --name env \
+            --extra-disk "$ROOT/update.img" --extra-disk-mb 1024 --reset-wait envdone --max-restarts 5 \
+            --title "Update environment prototype: takeover, update, interrupted update, rescue" \
+            --out "$ROOT/results/env" --accel "$accel" --run-timeout 2400 $s
+          { echo "### The update environment's logs"; echo '```'; cat "$ROOT"/results/env/env/env*.txt 2>/dev/null | cut -c1-160; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the results
+        if: always()
+        run: find /home/runner/aros/results -name '*.ppm' | while read -r f; do pnmtopng "$f" > "${f%.ppm}.png" && rm "$f"; done
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: update-env
+          retention-days: 7
+          path: /home/runner/aros/results
