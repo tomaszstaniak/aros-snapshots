@@ -55,6 +55,7 @@ auth=$(cat keys/authority); sys_chan=$(cat keys/system-channel); app_chan=$(cat 
 
 # 3. The snapshot's files, the maintainer's over them, the release record.
 rm -rf tree; xorriso -osirrox on:auto_chmod_on -indev "$stem.iso" -extract / tree >/dev/null 2>&1; chmod -R u+w tree
+[ -f tree/C/apkg ] || { echo "$snap has no C:apkg (snapshots from 20261210 have it); ship your own AROS build of apkg" >&2; exit 1; }
 cp -R "$overlay/." tree/
 cat > tree/S/Release <<EOF
 Distribution: My AROS

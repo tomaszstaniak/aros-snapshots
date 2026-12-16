@@ -21,8 +21,8 @@ on:
   workflow_dispatch:
     inputs:
       older:
-        description: Snapshot of release 1.0 (20261208 or later ships C:apkg)
-        default: snapshot-20261208-c3cce363
+        description: Snapshot of release 1.0 (20261210 or later ships C:apkg)
+        default: snapshot-20261210-4c877d05
       newer:
         description: Snapshot of release 1.1
         default: snapshot-20261213-ac8f8469

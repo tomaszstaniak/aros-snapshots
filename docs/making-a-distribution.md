@@ -12,7 +12,7 @@ From the [releases of AROS Snapshots](https://github.com/tomaszstaniak/aros-snap
 Each one is a mainline AROS build of one commit, tested in QEMU, with its
 ISO, SDK, sources, file list, manifest and checksums. PC releases are
 called `snapshot-YYYYMMDD-commit`, Raspberry Pi releases
-`raspi-snapshot-YYYYMMDD-commit`. Since 20261208 the PC ISO contains
+`raspi-snapshot-YYYYMMDD-commit`. Since 20261210 the PC ISO contains
 `C:apkg`.
 
 You can also use an AROS you built yourself. apkg does not need our

@@ -12,7 +12,7 @@ installs, registers and updates the result in AROS.
 
 1. **The snapshot.** Download a PC ISO and its `SHA256SUMS` from a release
    and check it (`sha256sum -c`). Its `-manifest.json` names the full AROS
-   commit. Use a snapshot from 20261208 on: earlier ones have no `C:apkg`.
+   commit. Use a snapshot from 20261210 on: earlier ones have no `C:apkg`.
 
 2. **Keys, once.** An author key that signs your packages and a channel
    key that signs your channels, and a random 128-bit identity for your
