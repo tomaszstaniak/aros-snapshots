@@ -97,7 +97,7 @@ installs, registers and updates the result in AROS.
 | Keys, policy | `keygen`, `key-public` | `make-keys.sh`; the policy is written for you | a command that writes a policy |
 | System package, channels | `apkg-build`, `apkg-channel` | splits `apkg` from `aros-base`, with `apkg >= version` | |
 | The ISO | (xorriso) | the snapshot's boot records, `S:apkg-update-system`, `S:SystemPolicy`, `S:Release` | |
-| Registration | `channel-update --takeover`, once, from the boot medium | the system registered on the ISO and moved into place by `SYS:System/apkg/Finish` right after InstallAROS | registering an installed system in place without a takeover |
+| Registration | `channel-update --takeover`, once, from the boot medium (`apkg adopt` registers a single bundle in place) | the system registered on the ISO and moved into place by `SYS:System/apkg/Finish` right after InstallAROS | |
 | Applications | `init`, `source-add`, `source-install` | the applications root, your repository and AROS Packages set up, applications preinstalled | |
 | Updates | `channel-update` from the boot medium | the update and repair commands on the ISO | updating a running system |
 | Trust changes | `policy` (by hand on each system) | | a policy change carried by an update |
