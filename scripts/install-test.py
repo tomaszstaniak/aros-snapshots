@@ -130,8 +130,11 @@ def run_guest(a, name, tests, hd, checks):
     cd = os.path.join(a.out, 'input.iso')
     gt.make_results_disk(results)
     gt.make_input_iso(tests, cd)
-    m = Machine(a, name, [drive(a, hd, 0), drive(a, results, 1),
-                          drive(a, cd, 2, ',media=cdrom,readonly=on')], 'c')
+    drives = [drive(a, hd, 0), drive(a, results, 1), drive(a, cd, 2, ',media=cdrom,readonly=on')]
+    if a.extra_disk:
+        # A fourth disk that stays from run to run (secondary slave).
+        drives.append(drive(a, os.path.abspath(a.extra_disk), 3))
+    m = Machine(a, name, drives, 'c')
     started = finished = False
     restarts = 0
 
@@ -218,6 +221,8 @@ def main():
     ap.add_argument('--disk-bus', choices=('ide', 'sata'), default='ide')
     ap.add_argument('--memory', type=int, default=2048)
     ap.add_argument('--nic', help='a network card on QEMU user networking, e.g. rtl8139')
+    ap.add_argument('--extra-disk', help='with --run-on-disk: a disk image to attach as the fourth disk; made empty if missing')
+    ap.add_argument('--extra-disk-mb', type=int, default=512)
     ap.add_argument('--boot-timeout', type=int, default=300)
     ap.add_argument('--install-timeout', type=int, default=1800)
     ap.add_argument('--run-timeout', type=int, default=300)
@@ -232,6 +237,9 @@ def main():
     a = ap.parse_args()
 
     os.makedirs(a.out, exist_ok=True)
+    if a.extra_disk and not os.path.exists(a.extra_disk):
+        with open(a.extra_disk, 'wb') as f:
+            f.truncate(a.extra_disk_mb * 1024 * 1024)
     if a.run_on_disk:
         checks = []
         run_guest(a, a.name, a.tests_input, a.run_on_disk, checks)

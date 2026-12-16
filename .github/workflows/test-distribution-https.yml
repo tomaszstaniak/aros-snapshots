@@ -147,7 +147,7 @@ jobs:
           else
             echo "- The published address was not found in the software sources (check the format)." >> "$GITHUB_STEP_SUMMARY"
           fi
-          rm -rf "$ROOT/iso-1.0" "$ROOT/iso-snapshot"
+          chmod -R u+w "$ROOT/iso-1.0" "$ROOT/iso-snapshot"; rm -rf "$ROOT/iso-1.0" "$ROOT/iso-snapshot"
           sed -i 's/^version = "1.0"/version = "1.1"/' "$d/distribution.toml"
           printf 'Example AROS 1.1\n' > "$d/overlay/S/Distribution"
           mkdir -p "$d/example-1.1-work" && cp -R "$d/example-1.0-work/cache" "$d/example-1.1-work/"

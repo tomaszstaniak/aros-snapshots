@@ -1,0 +1,5 @@
+stage-succeeds
+stage-says-staged
+running-system-state-unchanged
+running-system-still-1.0
+pending-request-written

@@ -1,0 +1,28 @@
+; System staging, step 0: the installed 1.0 disk with an empty fourth disk.
+; Partition makes one SFS partition on it (STG:), a restart mounts it, and
+; Format names it Staging. The work drawer of the update lives there,
+; outside the system's volume, on a filesystem with ACTION_FLUSH.
+FailAt 21
+If EXISTS RESULTS:reboot1
+  Echo "started" >RESULTS:started1
+  Skip formatted
+EndIf
+Echo "started" >RESULTS:started
+Partition DEVICE=ata.device UNIT=3 SYSNAME=STG SYSTYPE=SFS WIPE FORCE QUIET >RESULTS:partition.txt
+Echo "rc=$RC" >>RESULTS:partition.txt
+Echo "reboot" >RESULTS:reboot1
+Wait 300
+Lab formatted
+Format DRIVE=STG: NAME=Staging QUICK NOICONS <NIL: >RESULTS:format.txt
+Echo "rc=$RC" >>RESULTS:format.txt
+If EXISTS Staging:
+  Echo "PASS staging-volume-made" >>RESULTS:results.txt
+  MakeDir Staging:Update Staging:tests
+  Copy TESTINPUT:boot Staging:tests/boot ALL QUIET
+  Copy TESTINPUT:boot2 Staging:tests/boot2 ALL QUIET
+  Copy TESTINPUT:settings TESTINPUT:policy.json Staging:tests/ QUIET
+Else
+  Echo "FAIL staging-volume-made" >>RESULTS:results.txt
+EndIf
+Info >RESULTS:info.txt
+Echo "done" >RESULTS:done

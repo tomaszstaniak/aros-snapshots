@@ -1,0 +1,5 @@
+; Started with Run by boot/run: the system-boot that gets interrupted.
+Stack 8388608
+Execute Staging:tests/settings
+C:apkg >RAM:apply.txt system-boot AROS: Staging:Update $distchannel aros-base --policy Staging:tests/policy.json --yes
+Echo "finished" >RAM:apply-finished

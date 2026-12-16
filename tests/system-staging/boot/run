@@ -1,0 +1,80 @@
+; System staging, step 2: the boot ISO of 1.1, without a network, its
+; tests on Staging:tests (the fourth disk), the installed disk as AROS:.
+; system-boot applies the staged update offline. The machine is reset as
+; soon as apkg has decided to place files; the next run hides Pending, so
+; only the root journal says what to do, and is reset again while it
+; recovers; the run after that must finish, report what it did, and
+; clear the request when Pending is back. Each run's return code and
+; system= line go to the results.
+FailAt 21
+Stack 8388608
+Execute Staging:tests/settings
+If EXISTS RESULTS:reboot2
+  Skip pass3
+EndIf
+If EXISTS RESULTS:reboot1
+  Skip pass2
+EndIf
+Echo "started" >RESULTS:started
+Copy Staging:Update/Pending RESULTS:pending-before.txt
+C:apkg >RESULTS:verify-before.txt verify AROS: aros-base
+Echo "VERIFY installed-is-1.0-before-boot verify-before.txt aros-base 1.0" >>RESULTS:results.txt
+Run >NIL: <NIL: Execute Staging:tests/boot/apply-in-background
+Lab waiting
+If EXISTS RAM:apply-finished
+  Copy RAM:apply.txt RESULTS:apply-not-interrupted.txt
+  Echo "FAIL reset-during-placement (it finished first)" >>RESULTS:results.txt
+  Skip pass3
+EndIf
+If NOT EXISTS AROS:.apkg-transaction/decision
+  Skip waiting BACK
+EndIf
+Echo "reboot" >RESULTS:reboot1
+Wait 600
+Quit
+
+Lab pass2
+Echo "started" >RESULTS:started1
+If EXISTS AROS:.apkg-transaction/decision
+  Echo "PASS reset-during-placement" >>RESULTS:results.txt
+Else
+  Echo "FAIL reset-during-placement" >>RESULTS:results.txt
+EndIf
+; Only the journal: Pending is moved away.
+Rename Staging:Update/Pending Staging:Update/Pending.aside
+Run >NIL: <NIL: Execute Staging:tests/boot/apply-in-background
+Wait 2
+Echo "reboot" >RESULTS:reboot2
+Wait 600
+Quit
+
+Lab pass3
+Echo "started" >RESULTS:started2
+C:apkg >RESULTS:boot-recover.txt *>RESULTS:boot-recover-errors.txt system-boot AROS: Staging:Update $distchannel aros-base --policy Staging:tests/policy.json --yes
+Echo "rc=$RC" >>RESULTS:boot-recover.txt
+Echo "STATUS recovery-without-pending-completes boot-recover.txt ok" >>RESULTS:results.txt
+If EXISTS Staging:Update/Pending.aside
+  Rename Staging:Update/Pending.aside Staging:Update/Pending
+EndIf
+C:apkg >RESULTS:boot-again.txt *>RESULTS:boot-again-errors.txt system-boot AROS: Staging:Update $distchannel aros-base --policy Staging:tests/policy.json --yes
+Echo "rc=$RC" >>RESULTS:boot-again.txt
+Echo "STATUS request-finished-after-recovery boot-again.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:boot-idle.txt *>RESULTS:boot-idle-errors.txt system-boot AROS: Staging:Update $distchannel aros-base --policy Staging:tests/policy.json --yes
+Echo "rc=$RC" >>RESULTS:boot-idle.txt
+Echo "CONTAINS idle-after-completion boot-idle.txt system=idle" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-base.txt verify AROS: aros-base --strict
+Echo "VERIFY installed-is-1.1 verify-base.txt aros-base 1.1" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-apkg.txt verify AROS: apkg
+Copy AROS:Prefs/Env-Archive/staging-test-setting RESULTS:setting.txt
+Echo "CONTAINS setting-kept setting.txt changed by the user" >>RESULTS:results.txt
+If EXISTS AROS:staging-test-file
+  Echo "PASS user-file-kept" >>RESULTS:results.txt
+Else
+  Echo "FAIL user-file-kept" >>RESULTS:results.txt
+EndIf
+; Another root may not use this work drawer.
+C:apkg >NIL: init RAM:foreign x86_64-aros-v1-native Staging:tests/policy.json --yes
+C:apkg >RESULTS:foreign.txt *>RESULTS:foreign-errors.txt system-boot RAM:foreign Staging:Update $distchannel aros-base --policy Staging:tests/policy.json --yes
+Echo "rc=$RC" >>RESULTS:foreign.txt
+Echo "STATUS foreign-root-refused foreign.txt refused" >>RESULTS:results.txt
+Echo "done" >RESULTS:done

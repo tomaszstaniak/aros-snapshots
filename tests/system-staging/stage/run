@@ -1,0 +1,28 @@
+; System staging, step 1: the installed system 1.0 started from its disk,
+; with a network. The user edits a setting and adds a file. apkg stages
+; the update to 1.1 from the distribution's system channel over HTTPS into
+; Staging:Update. The running SYS: must not change.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute TESTINPUT:settings
+Execute TESTINPUT:startnet example.org
+Echo "changed by the user" >SYS:Prefs/Env-Archive/staging-test-setting
+Echo "a user's file" >SYS:staging-test-file
+Copy SYS:.apkg/state RESULTS:state-before.txt
+C:apkg >RESULTS:stage.txt *>RESULTS:stage-errors.txt system-stage SYS: Staging:Update $distchannel aros-base https://example.org/example-aros/system/pc-x86_64
+Echo "rc=$RC" >>RESULTS:stage.txt
+Echo "STATUS stage-succeeds stage.txt ok" >>RESULTS:results.txt
+Echo "CONTAINS stage-says-staged stage.txt system=staged" >>RESULTS:results.txt
+Copy SYS:.apkg/state RESULTS:state-after.txt
+Echo "SAME running-system-state-unchanged state-before.txt state-after.txt" >>RESULTS:results.txt
+C:apkg >RESULTS:verify.txt verify SYS: aros-base --strict
+Echo "VERIFY running-system-still-1.0 verify.txt aros-base 1.0" >>RESULTS:results.txt
+List >RESULTS:staging-list.txt Staging:Update ALL
+If EXISTS Staging:Update/Pending
+  Echo "PASS pending-request-written" >>RESULTS:results.txt
+  Copy Staging:Update/Pending RESULTS:pending.txt
+Else
+  Echo "FAIL pending-request-written" >>RESULTS:results.txt
+EndIf
+Echo "done" >RESULTS:done

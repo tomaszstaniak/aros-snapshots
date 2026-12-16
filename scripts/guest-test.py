@@ -261,6 +261,8 @@ def main():
     ap.add_argument('--attach', help='an existing disk image to use as the second hard disk')
     ap.add_argument('--memory', type=int, default=2048)
     ap.add_argument('--nic', help='a network card on QEMU user networking, e.g. rtl8139')
+    ap.add_argument('--input-image', help='a disk image in place of the tests CD (it stays; the tests are on it)')
+    ap.add_argument('--command', default='execute testinput:run', help='what is typed into the Shell')
     a = ap.parse_args()
     if not a.iso and not (a.raspi and a.sd):
         ap.error('--iso, or --raspi with --sd, is needed')
@@ -271,7 +273,9 @@ def main():
     sockdir = tempfile.mkdtemp(prefix='qmp')     # socket paths must stay short
     sock = os.path.join(sockdir, 's')
     make_results_disk(disk)
-    if a.raspi:
+    if a.input_image:
+        cd = os.path.abspath(a.input_image)
+    elif a.raspi:
         make_input_fat(a.tests, cd)
     else:
         make_input_iso(a.tests, cd)
@@ -305,7 +309,8 @@ def main():
                 '-qmp', f'unix:{sock},server=on,wait=off',
                 '-drive', f'file={a.iso},format=raw,if=ide,index=2,media=cdrom,readonly=on',
                 '-drive', f'file={disk},format=raw,if=ide,index=0',
-                '-drive', f'file={cd},format=raw,if=ide,index=3,media=cdrom,readonly=on',
+                '-drive', (f'file={cd},format=raw,if=ide,index=3' if a.input_image
+                           else f'file={cd},format=raw,if=ide,index=3,media=cdrom,readonly=on'),
                 '-boot', 'd'] + extra
         if a.nic:
             args += ['-nic', f'user,model={a.nic}']   # QEMU's user network, 10.0.2.2 is this machine
@@ -350,7 +355,7 @@ def main():
         for attempt in (1, 2):
             q.keys('meta_r', 'w')              # Wanderer: open a Shell
             time.sleep(6)
-            q.type('execute testinput:run\n')
+            q.type(a.command + '\n')
             waited = 0
             while waited < a.run_timeout:
                 time.sleep(0.2); waited += 0.25
@@ -420,7 +425,7 @@ def main():
             report['checks'].append({'result': 'FAIL', 'name': f'{name} (did not report)'})
     if a.desktop_only or desktop_checks:
         report['checks'][:0] = [{'result': 'PASS' if report['booted'] else 'FAIL', 'name': 'desktop reached'}] + desktop_checks
-    for name in ('results.img', 'input.iso', 'target.img'):
+    for name in ('results.img', 'target.img') + (() if a.input_image else ('input.iso',)):
         try: os.remove(os.path.join(a.out, name))
         except OSError: pass
     with open(os.path.join(a.out, 'report.json'), 'w') as f:

@@ -6,10 +6,16 @@
 # published/ with what you published last time (published/channel and
 # published/repository), which a new release is added to.
 #
+# publish.sh at the top of your repository publishes a drawer at its
+# address (see the kit's README.md): `publish.sh repository DIR` before the
+# ISO is built, `publish.sh channel DIR` after.
+#
 # Secrets (Settings > Secrets and variables > Actions):
 #   DISTRIBUTION_KEYS  the line kit/make-keys.sh printed when you made your
 #                      keys. Nothing else needs it; it is never written to
 #                      the results.
+#   PUBLISH_SSH_KEY    what publish.sh needs to reach your server, if it
+#                      uses SSH (change or remove it to suit publish.sh).
 #
 # Results, as the workflow's artifact: the ISO, repository/ and channel/ to
 # publish at the addresses distribution.toml names, the build's log and
@@ -36,7 +42,7 @@ jobs:
       - name: Tools
         run: |
           sudo apt-get update -y
-          sudo apt-get install -y xorriso zlib1g-dev
+          sudo apt-get install -y xorriso zlib1g-dev rsync
 
       - name: The kit
         run: |
@@ -46,13 +52,18 @@ jobs:
           tar -xzf "$RUNNER_TEMP/kit.tar.gz" -C "$RUNNER_TEMP"
           echo "KIT=$RUNNER_TEMP/aros-distribution-kit-$KIT_VERSION" >> "$GITHUB_ENV"
 
-      - name: Build
+      - name: Build and publish
         env:
           DISTRIBUTION_KEYS: ${{ secrets.DISTRIBUTION_KEYS }}
+          PUBLISH_SSH_KEY: ${{ secrets.PUBLISH_SSH_KEY }}
         run: |
+          if [ -n "$PUBLISH_SSH_KEY" ]; then
+            install -m 700 -d ~/.ssh && printf '%s\n' "$PUBLISH_SSH_KEY" > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
+          fi
           previous=()
           [ -d published ] && previous=(--previous published)
-          "$KIT/build-distribution.sh" "$DRAWER" "$RUNNER_TEMP/out" "${previous[@]}"
+          "$KIT/build-distribution.sh" "$DRAWER" "$RUNNER_TEMP/out" "${previous[@]}" --publish "$GITHUB_WORKSPACE/publish.sh"
+          rm -f ~/.ssh/id_ed25519
 
       - uses: actions/upload-artifact@v4
         with:

@@ -168,10 +168,11 @@ adds the sources and installs `packages.install` into `SYS:Packages`, all
 with apkg. The ISO boots like the snapshot's, on BIOS and UEFI. The last
 line shows its size and SHA-256, the root ids and the installed versions.
 
-With `--local-repository` the build reads your repository from its drawer
-instead of from `endpoint`, so you can build before you publish. The image
-still lists the repository at `endpoint`: publish `repository` there before
-you offer the ISO.
+With `--local-repository` the image lists your repository by its local
+drawer instead of `endpoint`. That is for test builds only: such an ISO
+cannot reach your repository on another machine. apkg checks a source
+against what its address serves, so build the repository with
+`--repository-only`, publish it, and then build the ISO.
 
 ## 5. Building it again
 

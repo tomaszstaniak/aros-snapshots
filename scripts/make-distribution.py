@@ -1113,11 +1113,13 @@ def main():
     # apkg use by default; the system root above holds only the system.
     sources = []
     if repo:
-        # Read from its drawer with --local-repository, but listed with the
-        # address it is published at: no path of this machine in the image.
+        # --local-repository reads it from its drawer and lists it there: a
+        # source is checked against what its address serves, so the address
+        # can only be listed once it is published. For test builds only.
+        if a.local_repository:
+            say(f"test build: the image lists {repo['name']} at {repo['directory']}, not at {repo['endpoint']}")
         sources.append({'name': repo['name'], 'channel': repo['channel'],
-                        'endpoint': str(repo['directory']) if a.local_repository else repo['endpoint'],
-                        'final': repo['endpoint']})
+                        'endpoint': str(repo['directory']) if a.local_repository else repo['endpoint']})
     sources += [dict(s) for s in c.get('sources', [])]
     if catalogue and not any(s['name'] == catalogue['name'] for s in sources):
         sources.append({'name': catalogue['name'], 'channel': catalogue['channel'],

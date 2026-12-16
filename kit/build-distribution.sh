@@ -4,7 +4,7 @@
 # with the tools of this kit. Runs on Linux (and macOS) with Python 3.11 or
 # later, xorriso, curl, a C compiler, make and zlib.
 #
-#   build-distribution.sh DRAWER OUT [--previous DIR]
+#   build-distribution.sh DRAWER OUT [--previous DIR] [--publish COMMAND | --test-build]
 #
 # DRAWER  your distribution drawer, with distribution.toml. Its paths for
 #         apkg (apkg-fusion), apkg_aros and pkgmanager_aros may be left out
@@ -16,6 +16,13 @@
 #         DIR/repository): a new release is added to them, so systems
 #         installed from an older ISO find it. Without it, the channel and
 #         repository start empty (a first release).
+# --publish COMMAND  publishes a drawer: run as `COMMAND repository DIR`
+#         once the repository is built, before the ISO (apkg checks the
+#         repository at its published address while it builds the ISO),
+#         and as `COMMAND channel DIR` at the end. For example a script
+#         that copies DIR to your server with rsync.
+# --test-build  without publishing: the ISO lists your repository by the
+#         build machine's drawer. For trying things out only.
 #
 # Keys: DRAWER/keys (made once with make-keys.sh), or, in CI, the
 # environment variable DISTRIBUTION_KEYS holding what make-keys.sh printed.
@@ -25,10 +32,12 @@ set -euo pipefail
 kit=$(cd "$(dirname "$0")" && pwd)
 [ $# -ge 2 ] || { sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 drawer=$(cd "$1" && pwd); out=$2; shift 2
-previous=
+previous= publish= test_build=
 while [ $# -gt 0 ]; do
   case $1 in
     --previous) previous=$(cd "$2" && pwd); shift 2;;
+    --publish) publish=$2; shift 2;;
+    --test-build) test_build=1; shift;;
     *) echo "unknown option $1" >&2; exit 2;;
   esac
 done
@@ -72,8 +81,15 @@ fi
 
 version=$(python3 -c "import tomllib,sys;print(tomllib.load(open(sys.argv[1],'rb'))['version'])" "$d/distribution.toml")
 iso="$work/$(python3 -c "import tomllib,sys,re;c=tomllib.load(open(sys.argv[1],'rb'));print(re.sub(r'[^A-Za-z0-9._-]+','-',c['name']).strip('-').lower())" "$d/distribution.toml")-$version.iso"
+[ -n "$publish" ] || [ -n "$test_build" ] || { echo "give --publish COMMAND (or --test-build to try without publishing)" >&2; exit 2; }
+repodir=$(python3 -c "import tomllib,sys;print(tomllib.load(open(sys.argv[1],'rb')).get('repository',{}).get('directory',''))" "$d/distribution.toml")
 python3 "$kit/scripts/make-distribution.py" "$d/distribution.toml" "$iso" --repository-only
-python3 "$kit/scripts/make-distribution.py" "$d/distribution.toml" "$iso" --local-repository | tee "$work/make.log"
+if [ -n "$publish" ]; then
+  if [ -n "$repodir" ]; then $publish repository "$d/$repodir"; fi
+  python3 "$kit/scripts/make-distribution.py" "$d/distribution.toml" "$iso" | tee "$work/make.log"
+else
+  python3 "$kit/scripts/make-distribution.py" "$d/distribution.toml" "$iso" --local-repository | tee "$work/make.log"
+fi
 
 # The results, and nothing private: the keys stay in $work.
 mkdir -p "$out"
@@ -119,4 +135,5 @@ with open(os.path.join(out, 'SHA256SUMS'), 'w') as f:
     for n in names:
         f.write(f"{hashlib.sha256(open(os.path.join(out, n), 'rb').read()).hexdigest()}  {n}\n")
 PY
+if [ -n "$publish" ]; then $publish channel "$out/channel"; fi
 echo "done: $out"

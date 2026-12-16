@@ -1,0 +1,13 @@
+; System staging, step 5: the disk started on its own as 1.2.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute TESTINPUT:settings
+C:apkg >RESULTS:verify.txt verify SYS: aros-base --strict
+Echo "VERIFY started-system-is-1.2 verify.txt aros-base 1.2" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-apkg.txt verify SYS: apkg
+Copy SYS:Prefs/Env-Archive/staging-test-setting RESULTS:setting.txt
+Echo "CONTAINS setting-kept-to-the-end setting.txt changed by the user" >>RESULTS:results.txt
+C:apkg >RESULTS:running.txt *>RESULTS:running-errors.txt system-boot SYS: Staging:Update $distchannel aros-base --policy TESTINPUT:policy.json --yes
+Echo "STATUS boot-refuses-the-running-system running.txt refused" >>RESULTS:results.txt
+Echo "done" >RESULTS:done

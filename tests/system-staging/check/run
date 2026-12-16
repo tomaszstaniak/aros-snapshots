@@ -1,0 +1,23 @@
+; System staging, step 3: the updated disk started on its own as 1.1. Its
+; root gets a new identity with the work drawer taken along
+; (root-renew --stage-work); then 1.2 is staged into the same drawer,
+; which must still serve this root, and a renewal while that request
+; waits is refused.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute TESTINPUT:settings
+Execute TESTINPUT:startnet example.org
+C:apkg >RESULTS:verify.txt verify SYS: aros-base --strict
+Echo "VERIFY started-system-is-1.1 verify.txt aros-base 1.1" >>RESULTS:results.txt
+Copy SYS:.apkg/state RESULTS:state-before-renew.txt
+C:apkg >RESULTS:renew.txt *>RESULTS:renew-errors.txt root-renew SYS: --stage-work Staging:Update --yes
+Echo "STATUS renewal-takes-the-work-drawer-along renew.txt ok" >>RESULTS:results.txt
+Copy SYS:.apkg/state RESULTS:state-after-renew.txt
+Echo "ROOTID differ renewal-gives-a-new-identity state-before-renew.txt state-after-renew.txt" >>RESULTS:results.txt
+C:apkg >RESULTS:stage.txt *>RESULTS:stage-errors.txt system-stage SYS: Staging:Update $distchannel aros-base https://example.org/example-aros/system/pc-x86_64
+Echo "rc=$RC" >>RESULTS:stage.txt
+Echo "CONTAINS renewed-root-stages-1.2 stage.txt system=staged" >>RESULTS:results.txt
+C:apkg >RESULTS:renew-pending.txt *>RESULTS:renew-pending-errors.txt root-renew SYS: --stage-work Staging:Update --yes
+Echo "STATUS renewal-refused-while-a-request-waits renew-pending.txt refused" >>RESULTS:results.txt
+Echo "done" >RESULTS:done

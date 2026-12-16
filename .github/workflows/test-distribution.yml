@@ -115,15 +115,15 @@ jobs:
             echo "second: \`$(tail -n 1 "$ROOT/make-1.0-again.log")\`"
           } >> "$GITHUB_STEP_SUMMARY"
           python3 scripts/compare-distributions.py "$ROOT/first/example-1.0.iso.contents.json" "$d/example-1.0.iso.contents.json" > /dev/null
-          # Read with --local-repository, the repository is still listed with
-          # its published address, and no binary names this machine.
-          for part in Packages.apkg-sources System/apkg C/apkg Utilities/PkgManager; do
+          # No program in the image names this machine. (This test build
+          # lists its repository by its drawer, --local-repository; the
+          # HTTPS workflow builds from the published address.)
+          for part in C/apkg Utilities/PkgManager; do
             xorriso -osirrox on -indev "$ROOT/first/example-1.0.iso" -extract "/$part" "$ROOT/scan/$part" >/dev/null 2>&1
           done
-          if grep -rl -e /home/runner -e "$GITHUB_WORKSPACE" "$ROOT/scan"; then echo "build machine paths in the ISO" >&2; exit 1; fi
-          grep -rlq "example.org/example-aros/packages" "$ROOT/scan/Packages.apkg-sources"
-          echo "- The ISO lists the repository at its published address and names no build machine path." >> "$GITHUB_STEP_SUMMARY"
-          rm -rf "$ROOT/scan"
+          if grep -rl -e /home/runner "$ROOT/scan"; then echo "build machine paths in the ISO's programs" >&2; exit 1; fi
+          echo "- apkg and PkgManager in the ISO name no build machine path." >> "$GITHUB_STEP_SUMMARY"
+          chmod -R u+w "$ROOT/scan"; rm -rf "$ROOT/scan"
           # The same from its own copy of the drawer, with InstallAROS's
           # post-install script as the snapshot has it.
           n="$ROOT/example-nopost"
