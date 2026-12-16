@@ -1,0 +1,138 @@
+name: Test signed ZIPs (apkg-fusion native-signed-zip) on AROS
+
+# Jonx's experimental signed ZIP profile on AROS x86_64 ABIv1, separately
+# from the RC1 line (tests/signed-zip): installation through the CLI, the
+# protection bits, an empty drawer, a name with spaces and an icon; an
+# update from a channel of ZIPs and a rollback without them; damaged ZIPs
+# refused; a system package as a ZIP; unpacking by hand where the system
+# has UnZip; time and memory of an installation; and a reset during the
+# installation of a large ZIP, taken up after the restart.
+
+on:
+  workflow_dispatch:
+    inputs:
+      apkg_ref:
+        description: Commit or branch of pomaros/apkg-fusion
+        default: 2d2c0c995bebc82e7db679afeba303a9bd7d1dd2
+      snapshot:
+        description: Tag of the snapshot
+        default: snapshot-20261213-ac8f8469
+
+env:
+  AROS_REPO: https://github.com/aros-development-team/AROS
+  TARGET: pc-x86_64
+  ROOT: /home/runner/aros
+  APKG_REPO: https://github.com/pomaros/apkg-fusion
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  zip:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch the snapshot
+        id: src
+        run: |
+          mkdir -p "$ROOT/snapshot"
+          gh release download "${{ inputs.snapshot }}" --pattern '*.iso' --dir "$ROOT/snapshot"
+          short=$(echo "${{ inputs.snapshot }}" | cut -d- -f3)
+          sha=$(gh api "repos/aros-development-team/AROS/commits/$short" -q .sha)
+          git init -q "$ROOT/src" && cd "$ROOT/src"
+          git fetch -q --depth 1 "$AROS_REPO" "$sha" && git checkout -q FETCH_HEAD
+          key=$(git ls-tree -r HEAD tools/crosstools configure | sha256sum | cut -c1-16)
+          echo "key=toolchain-$TARGET-$key" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the toolchain
+        uses: actions/cache/restore@v4
+        with:
+          path: /home/runner/aros/toolchain
+          key: ${{ steps.src.outputs.key }}
+          fail-on-cache-miss: true
+
+      - name: Install tools
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y qemu-system-x86 mtools xorriso netpbm unzip
+
+      - name: Build apkg and the ZIPs
+        shell: bash
+        run: |
+          git init -q "$ROOT/apkg" && cd "$ROOT/apkg"
+          git fetch -q --depth 1 "$APKG_REPO" "${{ inputs.apkg_ref }}" && git checkout -q FETCH_HEAD
+          echo "apkg-fusion $(git rev-parse --short HEAD)" >> "$GITHUB_STEP_SUMMARY"
+          make -s build/apkg
+          make -s test-signed-zip > "$ROOT/host-signed-zip.log" 2>&1 && echo "- host: make test-signed-zip passed" >> "$GITHUB_STEP_SUMMARY"
+          xorriso -osirrox on:auto_chmod_on -indev "$ROOT"/snapshot/*.iso -extract /Developer "$ROOT/sdk" >/dev/null 2>&1
+          xorriso -osirrox on:auto_chmod_on -indev "$ROOT"/snapshot/*.iso -extract /Utilities/Clock.info "$ROOT/Clock.info" >/dev/null 2>&1
+          chmod -R u+w "$ROOT/sdk"
+          AROS_V1_TC="$ROOT/toolchain" AROS_V1_SDK="$ROOT/sdk" OUT="$ROOT/aros-bin" sh tools/build-pkgmanager-mainline.sh >/dev/null
+          A="$ROOT/apkg/build/apkg"; T="$ROOT/apkg/tools"; w="$ROOT/work"; i="$ROOT/input"; mkdir -p "$w" "$i"
+          "$A" keygen "$w/author.key" >/dev/null; "$A" keygen "$w/channel.key" >/dev/null
+          auth=$(python3 -c "import secrets;print(secrets.token_hex(16))"); chan=$(python3 -c "import secrets;print(secrets.token_hex(16))")
+          app() {  # app VERSION OUT [FORMAT]
+            local d="$w/app-$1"; rm -rf "$d"; mkdir -p "$d/ZipDemo/Empty"
+            printf 'Echo "ZipDemo %s"\n' "$1" > "$d/ZipDemo/Program"; chmod 755 "$d/ZipDemo/Program"
+            cp "$ROOT/Clock.info" "$d/ZipDemo/Program.info"
+            printf 'spaces\n' > "$d/ZipDemo/name with spaces.txt"
+            printf 'default\n' > "$d/ZipDemo/Settings.prefs"
+            printf 'id = "zipdemo"\nversion = "%s"\nrevision = 1\nsummary = "A signed ZIP test"\ncategory = "Utilities"\nlicense = "MIT"\nkind = "app"\nsubdir = "ZipDemo"\narch = "x86_64"\nabi = "v1"\ndepends_checked = true\nconfig = ["Settings.prefs"]\n' "$1" > "$d/ZipDemo.arospkg.toml"
+            python3 "$T/apkg-build" "$d/ZipDemo" --format zip --output "$2" --sign "$w/author.key" --authority "$auth" --runtime native --engine "$A" >/dev/null
+          }
+          app 1.0 "$i/app-1.zip"; app 2.0 "$w/app-2.zip"
+          unzip -l "$i/app-1.zip" | tee -a "$GITHUB_STEP_SUMMARY" | tail -n 3
+          python3 "$T/apkg-channel" "$i/app-1.zip" --directory "$i/channel" --id "$chan" --sign "$w/channel.key" --engine "$A" >/dev/null
+          python3 "$T/apkg-channel" "$w/app-2.zip" --directory "$i/channel" --id "$chan" --sign "$w/channel.key" --engine "$A" >/dev/null
+          # Damaged copies: one byte of the signed descriptor, one of a file.
+          python3 - "$i/app-1.zip" "$i/bad-signature.zip" "$i/bad-data.zip" <<'PY'
+          import sys
+          src, sig, data = sys.argv[1:]
+          b = bytearray(open(src, 'rb').read())
+          at = b.find(b'"version"'); s = bytearray(b); s[at + 1] ^= 0x20; open(sig, 'wb').write(s)
+          at = b.find(b'Echo "ZipDemo'); d = bytearray(b); d[at] ^= 0x01; open(data, 'wb').write(d)
+          PY
+          # A system package as a ZIP, and a large application for the reset.
+          s="$w/system"; mkdir -p "$s/Sys/Libs" "$s/Sys/S"
+          printf 'library\n' > "$s/Sys/Libs/zipsystem.library"; printf '; zipsystem\n' > "$s/Sys/S/ZipSystem-Startup"
+          printf 'id = "zipsystem"\nversion = "1.0"\nrevision = 1\nsummary = "A system ZIP test"\ncategory = "System"\nlicense = "MIT"\nkind = "system"\narch = "x86_64"\nabi = "v1"\ndepends_checked = true\n' > "$s/Sys.arospkg.toml"
+          python3 "$T/apkg-build" "$s/Sys" --format zip --output "$i/system-1.zip" --sign "$w/author.key" --authority "$auth" --runtime native --engine "$A" >/dev/null \
+            || echo "- the builder made no system package as a ZIP" >> "$GITHUB_STEP_SUMMARY"
+          b="$w/big"; mkdir -p "$b/BigZip"
+          for n in $(seq 1 24); do head -c 4194304 /dev/urandom > "$b/BigZip/part-$n"; done
+          printf 'id = "bigzip"\nversion = "1.0"\nrevision = 1\nsummary = "A large signed ZIP"\ncategory = "Utilities"\nlicense = "MIT"\nkind = "data"\nsubdir = "BigZip"\narch = "x86_64"\nabi = "v1"\ndepends_checked = true\n' > "$b/BigZip.arospkg.toml"
+          python3 "$T/apkg-build" "$b/BigZip" --format zip --output "$i/big-1.zip" --sign "$w/author.key" --authority "$auth" --runtime native --engine "$A" >/dev/null
+          python3 - "$A" "$w" "$auth" "$chan" > "$i/policy.json" <<'PY'
+          import json, subprocess, sys
+          a, w, auth, chan = sys.argv[1:]
+          pk = lambda k: json.loads(subprocess.run([a, 'key-public', f'{w}/{k}'], capture_output=True, text=True).stdout)['public_key']
+          print(json.dumps({'body': {'authorities': [{'id': auth, 'keys': [{'algorithm': 'ed25519', 'public_key': pk('author.key')}], 'permissions': ['system']}],
+                                     'channels': [{'id': chan, 'keys': [{'algorithm': 'ed25519', 'public_key': pk('channel.key')}]}]},
+                            'format': 'apkg-json-1', 'requires': [], 'schema': '1', 'type': 'policy'}, sort_keys=True, separators=(',', ':')), end='')
+          PY
+          printf 'SetEnv zipchannel %s\n' "$chan" > "$i/settings"
+          cp "$ROOT/aros-bin/apkg" "$i/apkg"; cp tests/signed-zip/* "$i/"
+          ls -l "$i"
+
+      - name: On AROS
+        shell: bash
+        run: |
+          accel=tcg
+          if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; accel=kvm; fi
+          truncate -s 512M "$ROOT/zip-disk.img"
+          python3 scripts/guest-test.py --iso "$(ls "$ROOT"/snapshot/*.iso)" --tests "$ROOT/input" --attach "$ROOT/zip-disk.img" \
+            --out "$ROOT/results/zip" --accel "$accel" --run-timeout 1800 \
+            --title "Signed ZIPs on AROS x86_64 ABIv1" --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the results
+        if: always()
+        run: |
+          find /home/runner/aros/results -name '*.ppm' | while read -r f; do pnmtopng "$f" > "${f%.ppm}.png" && rm "$f"; done
+          cp /home/runner/aros/host-signed-zip.log /home/runner/aros/results/ 2>/dev/null || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: signed-zip
+          retention-days: 7
+          path: /home/runner/aros/results

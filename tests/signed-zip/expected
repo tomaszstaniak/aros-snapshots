@@ -1,0 +1,17 @@
+root-made
+signed-zip-installs
+installed-zip-verifies-with-protection-bits
+empty-drawer-spaces-and-icon-installed
+update-from-a-channel-of-zips
+updated-to-2
+update-keeps-the-edit
+rollback-offline
+rolled-back-to-1
+user-file-kept-through-update-and-rollback
+bad-signature-refused
+bad-data-refused
+refusals-change-nothing
+system-package-zip-installs
+system-package-zip-verifies
+interrupted-zip-install-recovers
+root-consistent-after-recovery

@@ -1,0 +1,125 @@
+; Signed ZIP (apkg-fusion native-signed-zip) on AROS x86_64 ABIv1, from the
+; snapshot's boot ISO with an empty disk beside it. The disk gets an SFS
+; volume (ZipTest:) for the roots, so an interrupted installation can be
+; taken up after a reset. apkg, the ZIPs, the channel and the policy are
+; on testinput:.
+FailAt 21
+Stack 8388608
+If EXISTS RESULTS:reboot2
+  Skip after2
+EndIf
+If EXISTS RESULTS:reboot1
+  Skip after1
+EndIf
+Echo "started" >RESULTS:started
+Partition DEVICE=ata.device UNIT=1 SYSNAME=ZIPT SYSTYPE=SFS WIPE FORCE QUIET >RESULTS:partition.txt
+Echo "reboot" >RESULTS:reboot1
+Wait 300
+Quit
+
+Lab after1
+Echo "started" >RESULTS:started1
+Execute testinput:settings
+Format DRIVE=ZIPT: NAME=ZipTest QUICK NOICONS <NIL: >RESULTS:format.txt
+testinput:apkg >RESULTS:init.txt init ZipTest:apps x86_64-aros-v1-native testinput:policy.json --yes
+Echo "STATUS root-made init.txt ok" >>RESULTS:results.txt
+
+; Install the signed ZIP with the CLI; time and memory.
+Avail TOTAL >RESULTS:avail-before.txt
+Date >RESULTS:time.txt
+rx testinput:confirm.rexx RESULTS:install.txt install ZipTest:apps testinput:app-1.zip
+Date >>RESULTS:time.txt
+Avail TOTAL >RESULTS:avail-after.txt
+Echo "STATUS signed-zip-installs install.txt ok" >>RESULTS:results.txt
+testinput:apkg >RESULTS:verify-1.txt verify ZipTest:apps zipdemo --strict
+Echo "VERIFY installed-zip-verifies-with-protection-bits verify-1.txt zipdemo 1.0" >>RESULTS:results.txt
+List >RESULTS:installed.txt ZipTest:apps/zipdemo ALL
+Set ok PASS
+If NOT EXISTS ZipTest:apps/zipdemo/ZipDemo/Empty
+  Set ok FAIL
+EndIf
+If NOT EXISTS "ZipTest:apps/zipdemo/ZipDemo/name with spaces.txt"
+  Set ok FAIL
+EndIf
+If NOT EXISTS ZipTest:apps/zipdemo/ZipDemo/Program.info
+  Set ok FAIL
+EndIf
+If EXISTS ZipTest:apps/zipdemo/.apkg
+  Set ok FAIL
+EndIf
+Echo "$ok empty-drawer-spaces-and-icon-installed" >>RESULTS:results.txt
+
+; The user's edit and file; the update comes from a channel that streams
+; the ZIP; rollback without the network or the archives.
+Echo "edited by the user" >ZipTest:apps/zipdemo/ZipDemo/Settings.prefs
+Echo "mine" >ZipTest:apps/zipdemo/ZipDemo/my-file
+testinput:apkg >RESULTS:source-add.txt source-add ZipTest:apps Test testinput:channel $zipchannel --yes
+testinput:apkg >RESULTS:update.txt *>RESULTS:update-errors.txt source-install ZipTest:apps zipdemo --yes
+Echo "STATUS update-from-a-channel-of-zips update.txt ok" >>RESULTS:results.txt
+testinput:apkg >RESULTS:verify-2.txt verify ZipTest:apps zipdemo
+Echo "CONTAINS updated-to-2 verify-2.txt zipdemo 2.0" >>RESULTS:results.txt
+Copy ZipTest:apps/zipdemo/ZipDemo/Settings.prefs RESULTS:settings-after-update.txt
+Echo "CONTAINS update-keeps-the-edit settings-after-update.txt edited by the user" >>RESULTS:results.txt
+rx testinput:confirm.rexx RESULTS:rollback.txt rollback-last ZipTest:apps zipdemo
+Echo "STATUS rollback-offline rollback.txt ok" >>RESULTS:results.txt
+testinput:apkg >RESULTS:verify-3.txt verify ZipTest:apps zipdemo
+Echo "CONTAINS rolled-back-to-1 verify-3.txt zipdemo 1.0" >>RESULTS:results.txt
+If EXISTS ZipTest:apps/zipdemo/ZipDemo/my-file
+  Echo "PASS user-file-kept-through-update-and-rollback" >>RESULTS:results.txt
+Else
+  Echo "FAIL user-file-kept-through-update-and-rollback" >>RESULTS:results.txt
+EndIf
+
+; Damaged ZIPs are refused, with nothing changed and no unsigned fallback.
+Copy ZipTest:apps/.apkg/state RESULTS:state-before-bad.txt
+rx testinput:confirm.rexx RESULTS:bad-signature.txt install ZipTest:apps testinput:bad-signature.zip
+Echo "STATUS bad-signature-refused bad-signature.txt refused" >>RESULTS:results.txt
+rx testinput:confirm.rexx RESULTS:bad-data.txt install ZipTest:apps testinput:bad-data.zip
+Echo "STATUS bad-data-refused bad-data.txt refused" >>RESULTS:results.txt
+Copy ZipTest:apps/.apkg/state RESULTS:state-after-bad.txt
+Echo "SAME refusals-change-nothing state-before-bad.txt state-after-bad.txt" >>RESULTS:results.txt
+
+; A system package as a signed ZIP, placed per file into its root.
+testinput:apkg >RESULTS:init-sys.txt init ZipTest:sys x86_64-aros-v1-native testinput:policy.json --yes
+rx testinput:confirm.rexx RESULTS:install-sys.txt install ZipTest:sys testinput:system-1.zip
+Echo "STATUS system-package-zip-installs install-sys.txt ok" >>RESULTS:results.txt
+testinput:apkg >RESULTS:verify-sys.txt verify ZipTest:sys zipsystem --strict
+Echo "VERIFY system-package-zip-verifies verify-sys.txt zipsystem 1.0" >>RESULTS:results.txt
+
+; Unpacked by hand, as a user without apkg would.
+If EXISTS C:UnZip
+  UnZip -o testinput:app-1.zip -d RAM:manual >RESULTS:unzip.txt
+  If EXISTS "RAM:manual/ZipDemo/name with spaces.txt"
+    Echo "PASS unpacked-by-hand" >>RESULTS:results.txt
+  Else
+    Echo "FAIL unpacked-by-hand" >>RESULTS:results.txt
+  EndIf
+Else
+  Echo "no C:UnZip on this system" >RESULTS:unzip.txt
+EndIf
+
+; Reset in the middle of installing a large signed ZIP.
+testinput:apkg >NIL: init ZipTest:big x86_64-aros-v1-native testinput:policy.json --yes
+Run >NIL: <NIL: rx testinput:confirm.rexx RAM:big.txt install ZipTest:big testinput:big-1.zip
+Lab waiting
+If EXISTS ZipTest:big.apkg-transaction/decision
+  Skip reset
+EndIf
+If EXISTS ZipTest:big/.apkg-transaction/decision
+  Skip reset
+EndIf
+Skip waiting BACK
+Lab reset
+Echo "reboot" >RESULTS:reboot2
+Wait 300
+Quit
+
+Lab after2
+Echo "started" >RESULTS:started2
+Execute testinput:settings
+testinput:apkg >RESULTS:recover.txt *>RESULTS:recover-errors.txt recover ZipTest:big
+Echo "STATUS interrupted-zip-install-recovers recover.txt ok" >>RESULTS:results.txt
+testinput:apkg >RESULTS:list-big.txt list ZipTest:big
+testinput:apkg >RESULTS:inspect-big.txt inspect ZipTest:big
+Echo "STATUS root-consistent-after-recovery inspect-big.txt ok" >>RESULTS:results.txt
+Echo "done" >RESULTS:done
