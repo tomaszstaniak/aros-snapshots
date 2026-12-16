@@ -546,11 +546,12 @@ def link_tree(src, dst):
             os.link(Path(root) / n, dst / rel / n)
 
 
-def has_root_renew(apkg_src):
-    """Whether this apkg has `root-renew ROOT ... --yes`, which gives a copied
-    root an identity of its own."""
-    main = (apkg_src / 'src/apkg/main.c').read_text(errors='replace')
-    return bool(re.search(r'root-renew ROOT[^"]*--yes', main))
+def has_root_renew(tree):
+    """Whether the apkg this ISO ships as C:apkg has `root-renew`, which gives
+    a copied root an identity of its own. The installed system runs that
+    binary, not the build machine's, so the binary is what is asked."""
+    binary = tree / 'C/apkg'
+    return binary.is_file() and b'root-renew' in binary.read_bytes()
 
 
 def make_seed(tree, c, apkg_src, has_apkg_package):
@@ -575,7 +576,7 @@ def make_seed(tree, c, apkg_src, has_apkg_package):
         if (tree / 'Packages.apkg-sources').exists():
             link_tree(tree / 'Packages.apkg-sources', seed / 'apps-sources')
     fill = dict(name=c['name'], version=c['version'], drawer=SETUP_DRAWER, variable=SETUP_VARIABLE)
-    renew = has_root_renew(apkg_src)
+    renew = has_root_renew(tree)
     identity = (IDENTITY_STEP if renew else NO_IDENTITY_STEP).format(**fill)
     verify_apkg = VERIFY_APKG.format(**fill) if has_apkg_package else ''
     (drawer / 'S').mkdir(parents=True)
