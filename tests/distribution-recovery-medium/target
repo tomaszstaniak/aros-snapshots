@@ -1,15 +1,6 @@
-; TGT: names the installed disk beside the boot ISO: the first DH volume
-; with a finished or started installation of apkg.
+; TGT: names the installed disk beside the boot ISO. InstallAROS names its
+; system volume AROS (the acceptance test reaches it the same way); the
+; boot ISO's own volume has another name. A device name that does not
+; exist would stop the script with a requester, so none is tried.
 Assign TGT: DISMOUNT >NIL:
-If EXISTS DH0:System/apkg/seed
-  Assign TGT: DH0:
-EndIf
-If EXISTS DH1:System/apkg/seed
-  Assign TGT: DH1:
-EndIf
-If EXISTS DH2:System/apkg/seed
-  Assign TGT: DH2:
-EndIf
-If EXISTS DH3:System/apkg/seed
-  Assign TGT: DH3:
-EndIf
+Assign TGT: AROS:
