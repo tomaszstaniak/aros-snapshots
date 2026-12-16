@@ -54,7 +54,7 @@ on:
         default: ''
       next_apkg_ref:
         description: Commit of pomaros/apkg-fusion of distribution 1.2 (empty for apkg_ref)
-        default: 5d8b8c32172c5cea3987cc9ab1a745f53f255822
+        default: d0e7329f79917f4f9f13e42e1fb65608ceea7be3
 
 env:
   AROS_REPO: https://github.com/aros-development-team/AROS
