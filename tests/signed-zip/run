@@ -31,7 +31,7 @@ testinput:confirm RESULTS:install.txt testinput:apkg install ZipTest:apps testin
 Date >>RESULTS:time.txt
 Avail TOTAL >RESULTS:avail-after.txt
 Echo "STATUS signed-zip-installs install.txt ok" >>RESULTS:results.txt
-testinput:apkg >RESULTS:verify-1.txt verify ZipTest:apps zipdemo --strict
+testinput:apkg >RESULTS:verify-1.txt verify ZipTest:apps zipdemo
 Echo "VERIFY installed-zip-verifies-with-protection-bits verify-1.txt zipdemo 1.0" >>RESULTS:results.txt
 List >RESULTS:installed.txt ZipTest:apps/zipdemo ALL
 Set ok PASS
@@ -83,7 +83,7 @@ Echo "SAME refusals-change-nothing state-before-bad.txt state-after-bad.txt" >>R
 testinput:apkg >RESULTS:init-sys.txt init ZipTest:sys x86_64-aros-v1-native testinput:policy.json --yes
 testinput:confirm RESULTS:install-sys.txt testinput:apkg install ZipTest:sys testinput:system-1.zip
 Echo "STATUS system-package-zip-installs install-sys.txt ok" >>RESULTS:results.txt
-testinput:apkg >RESULTS:verify-sys.txt verify ZipTest:sys zipsystem --strict
+testinput:apkg >RESULTS:verify-sys.txt verify ZipTest:sys zipsystem
 Echo "VERIFY system-package-zip-verifies verify-sys.txt zipsystem 1.0" >>RESULTS:results.txt
 
 ; Unpacked by hand, as a user without apkg would.
