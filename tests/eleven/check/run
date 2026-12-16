@@ -1,0 +1,21 @@
+; Eleven, step 2: the installed system started from its disk. Its package
+; startups made the assigns; apkg refuses to change the running SYS:; the
+; user edits Eleven's configuration and adds a file of their own.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute testinput:settings
+testinput:apkg >RESULTS:verify.txt *>RESULTS:verify-errors.txt verify SYS: eleven
+Echo "VERIFY eleven-verifies-after-start verify.txt eleven 0.7" >>RESULTS:results.txt
+Assign >RESULTS:assigns.txt
+Echo "CONTAINS emuv0-assign-made assigns.txt EmuV0" >>RESULTS:results.txt
+Echo "CONTAINS emuv11-assign-made assigns.txt EmuV11" >>RESULTS:results.txt
+testinput:apkg >RESULTS:running.txt *>RESULTS:running-errors.txt channel-update SYS: testinput:channel-r2 $elevenchannel eleven --policy testinput:policy.json --yes
+Echo "STATUS running-system-refused running.txt refused" >>RESULTS:results.txt
+testinput:apkg >RESULTS:info.txt *>RESULTS:info-errors.txt info SYS: eleven installedrevision
+Echo "CONTAINS still-revision-1 info.txt 1" >>RESULTS:results.txt
+Echo "my own file" >SYS:System/EmuV11/my-own-file.txt
+Copy SYS:Prefs/Env-Archive/SYS/Packages/EmuV0 RAM:emuv0
+Echo "; edited by the user" >>RAM:emuv0
+Copy RAM:emuv0 SYS:Prefs/Env-Archive/SYS/Packages/EmuV0
+Echo "done" >RESULTS:done

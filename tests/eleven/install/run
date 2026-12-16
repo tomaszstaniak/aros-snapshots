@@ -1,0 +1,18 @@
+; Eleven, step 1: from the boot ISO, with the installed disk attached
+; (AROS:), apkg installs the system package eleven from a local channel
+; signed with test keys. The installed system is not running, so apkg may
+; change it.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute testinput:settings
+testinput:apkg >RESULTS:install.txt *>RESULTS:install-errors.txt channel-update AROS: testinput:channel-r1 $elevenchannel eleven --policy testinput:policy.json --target x86_64-aros-v1-native --yes
+Echo "STATUS eleven-installed-offline install.txt ok" >>RESULTS:results.txt
+testinput:apkg >RESULTS:verify.txt *>RESULTS:verify-errors.txt verify AROS: eleven
+Echo "VERIFY eleven-verifies verify.txt eleven 0.7" >>RESULTS:results.txt
+If EXISTS AROS:Prefs/Env-Archive/SYS/Packages/EmuV0
+  Echo "PASS package-startup-variable-installed" >>RESULTS:results.txt
+Else
+  Echo "FAIL package-startup-variable-installed" >>RESULTS:results.txt
+EndIf
+Echo "done" >RESULTS:done

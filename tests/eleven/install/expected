@@ -1,0 +1,4 @@
+# The checks install/run must report.
+eleven-installed-offline
+eleven-verifies
+package-startup-variable-installed

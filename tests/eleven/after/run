@@ -1,0 +1,10 @@
+; Eleven, step 4: the updated system started from its disk.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute testinput:settings
+testinput:apkg >RESULTS:verify.txt *>RESULTS:verify-errors.txt verify SYS: eleven
+Echo "TOTALS updated-eleven-verifies verify.txt 0 0" >>RESULTS:results.txt
+Assign >RESULTS:assigns.txt
+Echo "CONTAINS assigns-after-update assigns.txt EmuV11" >>RESULTS:results.txt
+Echo "done" >RESULTS:done

@@ -1,0 +1,146 @@
+name: Test a system package from an author's archive (Eleven)
+
+# A system package that puts files into SYS: (deadwood's Eleven), from the
+# author's own test archive, which is downloaded here and never published:
+#   1. the snapshot is installed with InstallAROS;
+#   2. from the boot ISO, apkg installs eleven revision 1 into the installed
+#      disk from a channel signed with throwaway keys (tests/eleven/install);
+#   3. started from its disk: the package startups made Eleven's assigns,
+#      apkg refuses to change the running SYS:, the user edits Eleven's
+#      configuration and adds a file (tests/eleven/check);
+#   4. from the boot ISO, apkg updates eleven to a revision 2 made here by
+#      changing one file (tests/eleven/update);
+#   5. the updated disk starts and verifies (tests/eleven/after).
+
+on:
+  workflow_dispatch:
+    inputs:
+      snapshot:
+        description: Tag of the snapshot
+        default: snapshot-20261213-ac8f8469
+      archive:
+        description: The author's test archive
+        default: https://axrt.org/development/eleven/eleven.x86_64-aros-202612.zip
+      apkg_ref:
+        description: Branch or commit of pomaros/apkg-fusion
+        default: integration-0.9.0
+
+env:
+  AROS_REPO: https://github.com/aros-development-team/AROS
+  TARGET: pc-x86_64
+  ROOT: /home/runner/aros
+  APKG_REPO: https://github.com/pomaros/apkg-fusion
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  eleven:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch the snapshot
+        id: src
+        run: |
+          mkdir -p "$ROOT/snapshot"
+          gh release download "${{ inputs.snapshot }}" --pattern '*.iso' --dir "$ROOT/snapshot"
+          short=$(echo "${{ inputs.snapshot }}" | cut -d- -f3)
+          sha=$(gh api "repos/aros-development-team/AROS/commits/$short" -q .sha)
+          git init -q "$ROOT/src" && cd "$ROOT/src"
+          git fetch -q --depth 1 "$AROS_REPO" "$sha" && git checkout -q FETCH_HEAD
+          key=$(git ls-tree -r HEAD tools/crosstools configure | sha256sum | cut -c1-16)
+          echo "key=toolchain-$TARGET-$key" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the toolchain
+        uses: actions/cache/restore@v4
+        with:
+          path: /home/runner/aros/toolchain
+          key: ${{ steps.src.outputs.key }}
+          fail-on-cache-miss: true
+
+      - name: Install tools
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y qemu-system-x86 mtools xorriso netpbm unzip
+
+      - name: Build apkg
+        shell: bash
+        run: |
+          git init -q "$ROOT/apkg" && cd "$ROOT/apkg"
+          git fetch -q --depth 1 "$APKG_REPO" "${{ inputs.apkg_ref }}" && git checkout -q FETCH_HEAD
+          echo "apkg-fusion $(git rev-parse --short HEAD)" >> "$GITHUB_STEP_SUMMARY"
+          make -s build/apkg
+          xorriso -osirrox on:auto_chmod_on -indev "$ROOT"/snapshot/*.iso -extract /Developer "$ROOT/sdk" >/dev/null 2>&1
+          chmod -R u+w "$ROOT/sdk"
+          AROS_V1_TC="$ROOT/toolchain" AROS_V1_SDK="$ROOT/sdk" OUT="$ROOT/aros-bin" sh tools/build-pkgmanager-mainline.sh >/dev/null
+          ls -l "$ROOT/aros-bin/apkg"
+
+      - name: Pack the author's archive as two revisions in a test channel
+        shell: bash
+        run: |
+          A="$ROOT/apkg/build/apkg"; T="$ROOT/apkg/tools"; w="$ROOT/work"; mkdir -p "$w"
+          curl -fsSL --retry 3 -o "$w/eleven.zip" "${{ inputs.archive }}"
+          echo "- author's archive: ${{ inputs.archive }}, SHA-256 $(sha256sum "$w/eleven.zip" | cut -c1-64)" >> "$GITHUB_STEP_SUMMARY"
+          "$A" keygen "$w/author.key" >/dev/null; "$A" keygen "$w/channel.key" >/dev/null
+          auth=$(python3 -c "import secrets;print(secrets.token_hex(16))")
+          chan=$(python3 -c "import secrets;print(secrets.token_hex(16))")
+          for r in 1 2; do
+            d="$w/r$r" && mkdir -p "$d/Sys" && unzip -q "$w/eleven.zip" -d "$d/Sys"
+            if [ $r = 2 ]; then
+              printf '; revision 2\n' >> "$d/Sys/System/EmuV11/S/Package-Startup"
+            fi
+            printf 'id = "eleven"\nversion = "0.7"\nrevision = %s\nsummary = "Run ABIv0/ABIv11 software on mainline AROS"\ncategory = "emulation"\nlicense = "test"\nkind = "system"\narch = "x86_64"\nabi = "v1"\ndepends_checked = true\nconfig = ["Prefs/Env-Archive/SYS/Packages/EmuV0", "Prefs/Env-Archive/SYS/Packages/EmuV11"]\n' "$r" > "$d/Sys.arospkg.toml"
+            python3 "$T/apkg-build" "$d/Sys" --output "$w/eleven-r$r.pkg" --sign "$w/author.key" --authority "$auth" \
+              --runtime native --engine "$A" > /dev/null
+          done
+          python3 "$T/apkg-channel" "$w/eleven-r1.pkg" --directory "$w/channel-r1" --id "$chan" --sign "$w/channel.key" --engine "$A" >/dev/null
+          cp -R "$w/channel-r1" "$w/channel-r2"
+          python3 "$T/apkg-channel" "$w/eleven-r2.pkg" --directory "$w/channel-r2" --id "$chan" --sign "$w/channel.key" --engine "$A" >/dev/null
+          python3 - "$A" "$w" "$auth" "$chan" <<'PY'
+          import json, subprocess, sys
+          a, w, auth, chan = sys.argv[1:]
+          pk = lambda k: json.loads(subprocess.run([a, 'key-public', f'{w}/{k}'], capture_output=True, text=True).stdout)['public_key']
+          policy = {'body': {'authorities': [{'id': auth, 'permissions': ['system'],
+                                              'keys': [{'algorithm': 'ed25519', 'public_key': pk('author.key')}]}],
+                             'channels': [{'id': chan, 'keys': [{'algorithm': 'ed25519', 'public_key': pk('channel.key')}]}]},
+                    'format': 'apkg-json-1', 'requires': [], 'schema': '1', 'type': 'policy'}
+          open(f'{w}/policy.json', 'w').write(json.dumps(policy, sort_keys=True, separators=(',', ':')))
+          PY
+          echo "ELEVEN_CHANNEL=$chan" >> "$GITHUB_ENV"
+
+      - name: Install the snapshot, then Eleven, check, update, start
+        shell: bash
+        run: |
+          w="$ROOT/work"; r="$ROOT/results"; mkdir -p "$r"
+          accel=tcg
+          if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; accel=kvm; fi
+          printf 'SetEnv elevenchannel %s\n' "$ELEVEN_CHANNEL" > "$w/settings"
+          for s in install check update after; do
+            mkdir -p "$w/$s-input"
+            cp tests/eleven/$s/* "$w/settings" "$ROOT/aros-bin/apkg" "$w/policy.json" "$w/$s-input/"
+            cp -R "$w/channel-r1" "$w/channel-r2" "$w/$s-input/"
+          done
+          iso=$(ls "$ROOT"/snapshot/*.iso)
+          s="--summary $GITHUB_STEP_SUMMARY"
+          set -x
+          python3 scripts/install-test.py --iso "$iso" --out "$r/install-snapshot" --accel "$accel" --keep-disk "$w/disk.img" $s
+          python3 scripts/guest-test.py --iso "$iso" --tests "$w/install-input" --attach "$w/disk.img" \
+            --out "$r/install" --accel "$accel" --run-timeout 900 --title "Eleven installed from the boot ISO" $s
+          python3 scripts/install-test.py --run-on-disk "$w/disk.img" --tests-input "$w/check-input" --name check \
+            --title "The installed system with Eleven" --out "$r/check" --accel "$accel" --run-timeout 600 $s
+          python3 scripts/guest-test.py --iso "$iso" --tests "$w/update-input" --attach "$w/disk.img" \
+            --out "$r/update" --accel "$accel" --run-timeout 900 --title "Eleven updated from the boot ISO" $s
+          python3 scripts/install-test.py --run-on-disk "$w/disk.img" --tests-input "$w/after-input" --name after \
+            --title "The updated system started from its disk" --out "$r/after" --accel "$accel" $s
+
+      - name: Pictures
+        if: always()
+        run: find /home/runner/aros/results -name '*.ppm' | while read -r f; do pnmtopng "$f" > "${f%.ppm}.png" && rm "$f"; done
+
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eleven-${{ inputs.snapshot }}
+          retention-days: 7
+          path: /home/runner/aros/results

@@ -1,0 +1,20 @@
+; Eleven, step 3: from the boot ISO again, apkg updates eleven to its
+; revision 2, without touching anything else.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute testinput:settings
+testinput:apkg >RESULTS:update.txt *>RESULTS:update-errors.txt channel-update AROS: testinput:channel-r2 $elevenchannel eleven --policy testinput:policy.json --yes
+Echo "STATUS eleven-updated update.txt ok" >>RESULTS:results.txt
+testinput:apkg >RESULTS:info.txt *>RESULTS:info-errors.txt info AROS: eleven installedrevision
+Echo "CONTAINS now-revision-2 info.txt 2" >>RESULTS:results.txt
+Copy AROS:Prefs/Env-Archive/SYS/Packages/EmuV0 RESULTS:emuv0.txt
+Echo "CONTAINS edited-configuration-kept emuv0.txt edited by the user" >>RESULTS:results.txt
+If EXISTS AROS:System/EmuV11/my-own-file.txt
+  Echo "PASS own-file-kept" >>RESULTS:results.txt
+Else
+  Echo "FAIL own-file-kept" >>RESULTS:results.txt
+EndIf
+Copy AROS:System/EmuV11/S/Package-Startup RESULTS:startup.txt
+Echo "CONTAINS changed-file-updated startup.txt revision 2" >>RESULTS:results.txt
+Echo "done" >RESULTS:done
