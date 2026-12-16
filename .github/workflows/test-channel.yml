@@ -16,13 +16,15 @@ on:
 
 env:
   APKG_REPO: https://github.com/pomaros/apkg-fusion
-  APKG_REF: 20406a665e67b478ea33f36e6d83dffe78ca4ccf
 
 jobs:
   publish:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+
+      - name: The apkg-fusion commit snapshots ship (.github/apkg-ref-nightly)
+        run: echo "APKG_REF=$(cat .github/apkg-ref-nightly)" >> "$GITHUB_ENV"
       - name: Build the host apkg
         run: |
           git init -q "$RUNNER_TEMP/apkg" && cd "$RUNNER_TEMP/apkg"

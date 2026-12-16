@@ -21,7 +21,6 @@ env:
   TARGET: pc-x86_64
   ROOT: /home/runner/aros
   APKG_REPO: https://github.com/pomaros/apkg-fusion
-  APKG_REF: 20406a665e67b478ea33f36e6d83dffe78ca4ccf
   GH_TOKEN: ${{ github.token }}
 
 jobs:
@@ -30,6 +29,9 @@ jobs:
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
+
+      - name: The apkg-fusion commit snapshots ship (.github/apkg-ref-nightly)
+        run: echo "APKG_REF=$(cat .github/apkg-ref-nightly)" >> "$GITHUB_ENV"
 
       - name: Fetch the snapshots
         id: src

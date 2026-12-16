@@ -35,7 +35,6 @@ env:
 
   # apkg with system packages; the same pinned commit as the PC build.
   APKG_REPO: https://github.com/pomaros/apkg-fusion
-  APKG_REF: 20406a665e67b478ea33f36e6d83dffe78ca4ccf
 
 jobs:
   toolchain:
@@ -46,6 +45,9 @@ jobs:
       key: ${{ steps.src.outputs.key }}
     steps:
       - uses: actions/checkout@v4
+
+      - name: The apkg-fusion commit snapshots ship (.github/apkg-ref-nightly)
+        run: echo "APKG_REF=$(cat .github/apkg-ref-nightly)" >> "$GITHUB_ENV"
 
       - name: Fetch sources
         id: src
@@ -117,6 +119,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: The apkg-fusion commit snapshots ship (.github/apkg-ref-nightly)
+        run: echo "APKG_REF=$(cat .github/apkg-ref-nightly)" >> "$GITHUB_ENV"
+
       - name: Fetch and pack the sources
         env:
           SHA: ${{ needs.toolchain.outputs.sha }}
@@ -151,6 +156,9 @@ jobs:
         variant: [plain, smp]
     steps:
       - uses: actions/checkout@v4
+
+      - name: The apkg-fusion commit snapshots ship (.github/apkg-ref-nightly)
+        run: echo "APKG_REF=$(cat .github/apkg-ref-nightly)" >> "$GITHUB_ENV"
 
       - name: Free disk space
         run: |
@@ -314,6 +322,9 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+
+      - name: The apkg-fusion commit snapshots ship (.github/apkg-ref-nightly)
+        run: echo "APKG_REF=$(cat .github/apkg-ref-nightly)" >> "$GITHUB_ENV"
 
       - name: Fetch the variants that passed
         uses: actions/download-artifact@v4

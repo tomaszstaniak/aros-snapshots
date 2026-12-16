@@ -28,7 +28,6 @@ env:
   ROOT: /home/runner/aros
   # apkg with system packages; the commit is pinned.
   APKG_REPO: https://github.com/pomaros/apkg-fusion
-  APKG_REF: 20406a665e67b478ea33f36e6d83dffe78ca4ccf
   APT_PACKAGES: >-
     libpng-dev zlib1g-dev libxcursor-dev libgl1-mesa-dev libasound2-dev
     gawk bison flex netpbm automake cmake genisoimage meson ninja-build
@@ -45,6 +44,9 @@ jobs:
       key: ${{ steps.src.outputs.key }}
     steps:
       - uses: actions/checkout@v4
+
+      - name: The apkg-fusion commit snapshots ship (.github/apkg-ref-nightly)
+        run: echo "APKG_REF=$(cat .github/apkg-ref-nightly)" >> "$GITHUB_ENV"
 
       - name: Fetch sources
         id: src
@@ -108,6 +110,9 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+
+      - name: The apkg-fusion commit snapshots ship (.github/apkg-ref-nightly)
+        run: echo "APKG_REF=$(cat .github/apkg-ref-nightly)" >> "$GITHUB_ENV"
 
       - name: Free disk space
         run: |
@@ -430,6 +435,9 @@ jobs:
             categories: archive devel filetool library network scientific shell
     steps:
       - uses: actions/checkout@v4
+
+      - name: The apkg-fusion commit snapshots ship (.github/apkg-ref-nightly)
+        run: echo "APKG_REF=$(cat .github/apkg-ref-nightly)" >> "$GITHUB_ENV"
 
       - name: Free disk space
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
