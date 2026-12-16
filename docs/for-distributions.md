@@ -63,6 +63,7 @@ System fixes go into [AROS mainline](https://github.com/aros-development-team/AR
   manifest before you submit.
 - **Distribution maintainers**: [build the ISO, your repository and your
   system channel](making-a-distribution.md), with or without the
-  distribution kit, which brings apkg and PkgManager ready built.
+  distribution kit, which brings apkg and PkgManager ready built; or
+  [your own way, with apkg's tools only](distribution-by-hand.md).
 - **Users of a distribution**: [installing, applications, system updates
   and rescue](using-a-distribution.md).
