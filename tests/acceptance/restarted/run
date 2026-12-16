@@ -5,8 +5,8 @@ Stack 8388608
 Execute testinput:settings
 C:apkg >RESULTS:verify.txt verify SYS: aros-base --strict
 Echo "STATUS repaired-system-starts-and-verifies verify.txt ok" >>RESULTS:results.txt
-Version SYS:C/LoadWB >RESULTS:loadwb.txt
-Echo "LACKS loadwb-is-not-the-damage loadwb.txt damaged by the acceptance test" >>RESULTS:results.txt
+Type SYS:System/Wanderer/Wanderer >RESULTS:wanderer.txt
+Echo "LACKS wanderer-is-not-the-damage wanderer.txt damaged by the acceptance test" >>RESULTS:results.txt
 Copy SYS:.apkg/state RESULTS:system-state.txt
 Echo "CONTAINS identity-kept-after-the-rescue system-state.txt $sysrootid" >>RESULTS:results.txt
 Echo "done" >RESULTS:done

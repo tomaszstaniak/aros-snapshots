@@ -28,7 +28,7 @@ name: Acceptance test of apkg with a distribution
 #   6. the 1.2 boot ISO (third build, next_apkg_ref) updates the system
 #      again in the same way, and 7. the disk starts as 1.2 and its apkg
 #      updates the application to 1.3, with the same checks;
-#   8. an update gone wrong is made on purpose (C:LoadWB damaged), and the
+#   8. an update gone wrong is made on purpose (the Wanderer program damaged), and the
 #      disk no longer starts to a desktop; 9. the 1.2 boot ISO is the
 #      rescue system: its apkg repairs aros-base from the channel, offline;
 #      10. the disk starts again and verifies.

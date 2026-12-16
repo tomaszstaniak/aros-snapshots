@@ -1,15 +1,17 @@
-; Runs one PkgManager job (pm.rexx) with the window open and --yes (it
-; confirms its own plans: a test has nobody at the window), writes its
-; output to RESULTS:NAME.txt and its outcome as a check.
+; Runs one PkgManager job through its ARexx port (testinput:pmcmd, which
+; sends the command as an ARexx message: mainline AROS has no rx), with
+; the window open and --yes (it confirms its own plans: a test has nobody
+; at the window). Its output goes to RESULTS:NAME.txt, its outcome is a
+; check.
 .KEY name/A,cmd/A,package
 .BRA {
 .KET }
 Run >NIL: SYS:Utilities/PkgManager --yes
-rx TESTINPUT:pm.rexx {cmd} {package} >RESULTS:{name}.txt
+testinput:pmcmd --job {cmd} {package} >RESULTS:{name}.txt
 If WARN
   Echo "FAIL {name}" >>RESULTS:results.txt
 Else
   Echo "PASS {name}" >>RESULTS:results.txt
 EndIf
-rx "ADDRESS PKGMANAGER 'QUIT'" >NIL:
+testinput:pmcmd QUIT >NIL:
 Wait 3

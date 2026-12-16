@@ -108,7 +108,10 @@ jobs:
           DISTRIBUTION_KEYS="$keys" "$kit/build-distribution.sh" my-distribution out-1.1 --previous published --publish "$ROOT/publish.sh"
           (cd out-1.1 && sha256sum -c --quiet SHA256SUMS)
           test ! -e my-distribution/keys
-          ! grep -rl -e "Pkg-Secret-Key" out-1.0 out-1.1
+          for k in "$ROOT"/offline-keys/*.key; do
+            seed=$(sed -n 's/^Seed: //p' "$k")
+            ! grep -rl "$seed" out-1.0 out-1.1 my-distribution
+          done
           python3 - out-1.1 <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
           import json, sys
           b = json.load(open(f'{sys.argv[1]}/BUILD.json'))

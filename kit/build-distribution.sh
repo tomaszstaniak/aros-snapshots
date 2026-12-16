@@ -109,13 +109,17 @@ import hashlib, json, os, sys
 out, kit, log = sys.argv[1:]
 kitinfo = json.load(open(os.path.join(kit, 'KIT.json')))
 last = open(log).read().strip().splitlines()[-1]
-json.dump({'kit': kitinfo, 'result': json.loads(last)}, open(os.path.join(out, 'BUILD.json'), 'w'), indent=1, sort_keys=True)
+result = json.loads(last)
+result['channel'] = 'channel'   # the build's temporary drawer means nothing here
+json.dump({'kit': kitinfo, 'result': result}, open(os.path.join(out, 'BUILD.json'), 'w'), indent=1, sort_keys=True)
 PY
-# No private key in what is published: neither a key file nor its seed.
+# No private key in what is published: the seed of each key, as text or
+# as bytes. (C:apkg itself names the key file format, so the format's
+# header is no sign of a key.)
 python3 - "$out" "$d/$keys" <<'PY'
 import os, sys
 out, keys = sys.argv[1:]
-secrets = [b'Pkg-Secret-Key']
+secrets = []
 for n in os.listdir(keys):
     for line in open(os.path.join(keys, n), 'rb').read().splitlines():
         if line.startswith(b'Seed: '):

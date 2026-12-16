@@ -8,7 +8,7 @@ Stack 8388608
 Execute testinput:settings
 C:apkg >RESULTS:verify-before.txt verify AROS: aros-base --strict
 Echo "STATUS rescue-sees-the-damage verify-before.txt refused" >>RESULTS:results.txt
-Echo "CONTAINS rescue-names-the-file verify-before.txt changed C/LoadWB" >>RESULTS:results.txt
+Echo "CONTAINS rescue-names-the-file verify-before.txt changed System/Wanderer/Wanderer" >>RESULTS:results.txt
 C:apkg >RESULTS:repair.txt *>RESULTS:repair-errors.txt channel-update AROS: testinput:channel $distchannel aros-base --policy testinput:policy.json --repair --yes
 Echo "STATUS rescue-repairs-the-system repair.txt ok" >>RESULTS:results.txt
 C:apkg >RESULTS:verify-after.txt verify AROS: aros-base --strict

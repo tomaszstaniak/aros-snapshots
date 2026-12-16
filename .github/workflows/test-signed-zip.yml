@@ -111,6 +111,9 @@ jobs:
                             'format': 'apkg-json-1', 'requires': [], 'schema': '1', 'type': 'policy'}, sort_keys=True, separators=(',', ':')), end='')
           PY
           printf 'SetEnv zipchannel %s\n' "$chan" > "$i/settings"
+          cd "$GITHUB_WORKSPACE"
+          "$ROOT/toolchain/x86_64-aros-gcc" --sysroot="$ROOT/sdk" -O2 -Wall -Werror=implicit-function-declaration \
+            tests/tools/confirm.c -o "$i/confirm"
           cp "$ROOT/aros-bin/apkg" "$i/apkg"; cp tests/signed-zip/* "$i/"
           ls -l "$i"
 
