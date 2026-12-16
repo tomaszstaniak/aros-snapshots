@@ -1,0 +1,60 @@
+# Builds your distribution on GitHub Actions with the AROS distribution kit.
+# Copy this file into your repository as .github/workflows/build.yml.
+#
+# Your repository holds your distribution drawer (distribution.toml, the
+# overlay, your packages) at the top, or in the drawer named below, and
+# published/ with what you published last time (published/channel and
+# published/repository), which a new release is added to.
+#
+# Secrets (Settings > Secrets and variables > Actions):
+#   DISTRIBUTION_KEYS  the line kit/make-keys.sh printed when you made your
+#                      keys. Nothing else needs it; it is never written to
+#                      the results.
+#
+# Results, as the workflow's artifact: the ISO, repository/ and channel/ to
+# publish at the addresses distribution.toml names, the build's log and
+# manifest, and SHA256SUMS. Publish repository/ and channel/ before you
+# announce the ISO; then commit them into published/ for the next release.
+name: Build the distribution
+
+on:
+  workflow_dispatch:
+
+env:
+  # The kit release you build with, and the drawer with distribution.toml.
+  KIT_VERSION: "@KIT_VERSION@"
+  KIT_URL: "@KIT_URL@"
+  DRAWER: .
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y xorriso zlib1g-dev
+
+      - name: The kit
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/kit.tar.gz" "$KIT_URL"
+          curl -fsSL -o "$RUNNER_TEMP/kit.tar.gz.sha256" "$KIT_URL.sha256"
+          (cd "$RUNNER_TEMP" && echo "$(cut -d' ' -f1 kit.tar.gz.sha256)  kit.tar.gz" | sha256sum -c -)
+          tar -xzf "$RUNNER_TEMP/kit.tar.gz" -C "$RUNNER_TEMP"
+          echo "KIT=$RUNNER_TEMP/aros-distribution-kit-$KIT_VERSION" >> "$GITHUB_ENV"
+
+      - name: Build
+        env:
+          DISTRIBUTION_KEYS: ${{ secrets.DISTRIBUTION_KEYS }}
+        run: |
+          previous=()
+          [ -d published ] && previous=(--previous published)
+          "$KIT/build-distribution.sh" "$DRAWER" "$RUNNER_TEMP/out" "${previous[@]}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: distribution
+          path: ${{ runner.temp }}/out

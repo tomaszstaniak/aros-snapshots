@@ -1,0 +1,21 @@
+; The distribution a maintainer built with the kit (release 1.1, added to
+; the channel and repository of 1.0), installed with InstallAROS and
+; started from its disk.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+If EXISTS SYS:System/apkg/finished
+  Echo "PASS kit-installation-finished" >>RESULTS:results.txt
+Else
+  Echo "FAIL kit-installation-finished" >>RESULTS:results.txt
+EndIf
+C:apkg >RESULTS:verify.txt verify SYS: aros-base --strict
+Echo "VERIFY kit-system-is-1.1 verify.txt aros-base 1.1" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-apkg.txt verify SYS: apkg --strict
+Echo "VERIFY kit-package-manager-verifies verify-apkg.txt" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-welcome.txt verify SYS:Packages welcome --strict
+Echo "VERIFY kit-own-package-verifies verify-welcome.txt" >>RESULTS:results.txt
+C:apkg >RESULTS:sources.txt source-list SYS:Packages
+Echo "CONTAINS kit-repository-at-its-address sources.txt https://example.org/example-aros/packages/x86_64-aros-v1-native" >>RESULTS:results.txt
+Echo "LACKS kit-no-build-machine-path sources.txt /home/runner" >>RESULTS:results.txt
+Echo "done" >RESULTS:done

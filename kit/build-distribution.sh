@@ -1,0 +1,122 @@
+#!/bin/bash
+# Builds a distribution's boot ISO, its software repository and its system
+# channel from a distribution drawer (distribution.toml and what it names),
+# with the tools of this kit. Runs on Linux (and macOS) with Python 3.11 or
+# later, xorriso, curl, a C compiler, make and zlib.
+#
+#   build-distribution.sh DRAWER OUT [--previous DIR]
+#
+# DRAWER  your distribution drawer, with distribution.toml. Its paths for
+#         apkg (apkg-fusion), apkg_aros and pkgmanager_aros may be left out
+#         of the drawer: the kit's are used.
+# OUT     where the results go: the ISO, repository/, channel/, the build's
+#         log and manifest (BUILD.json) and SHA256SUMS. Everything in OUT
+#         can be published; no private key is ever written there.
+# --previous DIR  what you published last time (DIR/channel and
+#         DIR/repository): a new release is added to them, so systems
+#         installed from an older ISO find it. Without it, the channel and
+#         repository start empty (a first release).
+#
+# Keys: DRAWER/keys (made once with make-keys.sh), or, in CI, the
+# environment variable DISTRIBUTION_KEYS holding what make-keys.sh printed.
+# They are unpacked into a private temporary drawer outside DRAWER and OUT
+# and removed when the build ends.
+set -euo pipefail
+kit=$(cd "$(dirname "$0")" && pwd)
+[ $# -ge 2 ] || { sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+drawer=$(cd "$1" && pwd); out=$2; shift 2
+previous=
+while [ $# -gt 0 ]; do
+  case $1 in
+    --previous) previous=$(cd "$2" && pwd); shift 2;;
+    *) echo "unknown option $1" >&2; exit 2;;
+  esac
+done
+for tool in python3 xorriso curl make cc; do
+  command -v $tool >/dev/null || { echo "$tool is needed" >&2; exit 1; }
+done
+python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' || { echo "Python 3.11 or later is needed" >&2; exit 1; }
+[ -f "$drawer/distribution.toml" ] || { echo "$drawer has no distribution.toml" >&2; exit 1; }
+
+work=$(mktemp -d "${TMPDIR:-/tmp}/distribution.XXXXXX")
+chmod 700 "$work"
+trap 'rm -rf "$work"' EXIT
+# A copy of the drawer to build in, with the kit's tools where the drawer
+# has none, and the keys from the drawer or the environment.
+cp -R "$drawer" "$work/d"
+d="$work/d"
+python3 - "$d/distribution.toml" "$kit" "$d" <<'PY'
+import sys, tomllib, os
+cfg, kit, d = sys.argv[1:]
+c = tomllib.load(open(cfg, 'rb'))
+for key, ours in (('apkg', 'apkg-fusion'), ('apkg_aros', 'bin/apkg'), ('pkgmanager_aros', 'bin/PkgManager')):
+    name = c.get(key)
+    if name and not os.path.exists(os.path.join(d, name)):
+        os.makedirs(os.path.dirname(os.path.join(d, name)) or d, exist_ok=True)
+        os.symlink(os.path.join(kit, ours), os.path.join(d, name))
+        print(f'{key}: the kit\'s {ours}')
+PY
+keys=$(python3 -c "import tomllib,sys;print(tomllib.load(open(sys.argv[1],'rb'))['keys'])" "$d/distribution.toml")
+if [ -n "${DISTRIBUTION_KEYS:-}" ]; then
+  rm -rf "$d/$keys"; mkdir -m 700 "$d/$keys"
+  printf '%s' "$DISTRIBUTION_KEYS" | base64 -d | tar -xzf - -C "$d/$keys"
+  echo "keys: from DISTRIBUTION_KEYS"
+fi
+[ -f "$d/$keys/channel.key" ] || { echo "no keys: make them once with $kit/make-keys.sh" >&2; exit 1; }
+if [ -n "$previous" ]; then
+  for part in channel repository; do
+    name=$(python3 -c "import tomllib,sys;c=tomllib.load(open(sys.argv[1],'rb'));print(c['channel'] if sys.argv[2]=='channel' else c.get('repository',{}).get('directory',''))" "$d/distribution.toml" $part)
+    if [ -n "$name" ] && [ -d "$previous/$part" ]; then rm -rf "$d/$name"; cp -R "$previous/$part" "$d/$name"; echo "$part: continued from $previous/$part"; fi
+  done
+fi
+
+version=$(python3 -c "import tomllib,sys;print(tomllib.load(open(sys.argv[1],'rb'))['version'])" "$d/distribution.toml")
+iso="$work/$(python3 -c "import tomllib,sys,re;c=tomllib.load(open(sys.argv[1],'rb'));print(re.sub(r'[^A-Za-z0-9._-]+','-',c['name']).strip('-').lower())" "$d/distribution.toml")-$version.iso"
+python3 "$kit/scripts/make-distribution.py" "$d/distribution.toml" "$iso" --repository-only
+python3 "$kit/scripts/make-distribution.py" "$d/distribution.toml" "$iso" --local-repository | tee "$work/make.log"
+
+# The results, and nothing private: the keys stay in $work.
+mkdir -p "$out"
+cp "$iso" "$iso.contents.json" "$out/"
+cp "$work/make.log" "$out/build.log"
+python3 - "$d/distribution.toml" "$d" "$out" <<'PY'
+import json, shutil, sys, tomllib, os
+cfg, d, out = sys.argv[1:]
+c = tomllib.load(open(cfg, 'rb'))
+for name, part in ((c['channel'], 'channel'), (c.get('repository', {}).get('directory'), 'repository')):
+    if name and os.path.isdir(os.path.join(d, name)):
+        shutil.rmtree(os.path.join(out, part), ignore_errors=True)
+        shutil.copytree(os.path.join(d, name), os.path.join(out, part))
+PY
+python3 - "$out" "$kit" "$work/make.log" <<'PY'
+import hashlib, json, os, sys
+out, kit, log = sys.argv[1:]
+kitinfo = json.load(open(os.path.join(kit, 'KIT.json')))
+last = open(log).read().strip().splitlines()[-1]
+json.dump({'kit': kitinfo, 'result': json.loads(last)}, open(os.path.join(out, 'BUILD.json'), 'w'), indent=1, sort_keys=True)
+PY
+# No private key in what is published: neither a key file nor its seed.
+python3 - "$out" "$d/$keys" <<'PY'
+import os, sys
+out, keys = sys.argv[1:]
+secrets = [b'Pkg-Secret-Key']
+for n in os.listdir(keys):
+    for line in open(os.path.join(keys, n), 'rb').read().splitlines():
+        if line.startswith(b'Seed: '):
+            seed = line[6:].strip()
+            secrets += [seed, bytes.fromhex(seed.decode())]
+for root, _, files in os.walk(out):
+    for n in files:
+        data = open(os.path.join(root, n), 'rb').read()
+        if any(s in data for s in secrets):
+            sys.exit(f'{os.path.join(root, n)} holds a private key; nothing may be published')
+PY
+python3 - "$out" <<'PY'
+import hashlib, os, sys
+out = sys.argv[1]
+names = sorted(os.path.relpath(os.path.join(r, n), out) for r, _, fs in os.walk(out) for n in fs if n != 'SHA256SUMS')
+with open(os.path.join(out, 'SHA256SUMS'), 'w') as f:
+    for n in names:
+        f.write(f"{hashlib.sha256(open(os.path.join(out, n), 'rb').read()).hexdigest()}  {n}\n")
+PY
+echo "done: $out"

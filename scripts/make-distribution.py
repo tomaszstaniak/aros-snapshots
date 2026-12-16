@@ -1113,8 +1113,11 @@ def main():
     # apkg use by default; the system root above holds only the system.
     sources = []
     if repo:
+        # Read from its drawer with --local-repository, but listed with the
+        # address it is published at: no path of this machine in the image.
         sources.append({'name': repo['name'], 'channel': repo['channel'],
-                        'endpoint': str(repo['directory']) if a.local_repository else repo['endpoint']})
+                        'endpoint': str(repo['directory']) if a.local_repository else repo['endpoint'],
+                        'final': repo['endpoint']})
     sources += [dict(s) for s in c.get('sources', [])]
     if catalogue and not any(s['name'] == catalogue['name'] for s in sources):
         sources.append({'name': catalogue['name'], 'channel': catalogue['channel'],

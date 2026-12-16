@@ -1,0 +1,66 @@
+# Using a distribution built on a snapshot
+
+This page is for people who install and use a distribution built on an AROS
+snapshot. The distribution's own pages come first: they say where to
+download it, which applications it brings and where its updates are
+published.
+
+## Installing
+
+Start the distribution's boot ISO and install with InstallAROS as usual.
+Nothing else needs to be run. InstallAROS copies the system, and the
+installation of the package manager apkg is finished on the new disk
+before its first start. If the installer could not finish it, the first
+start of the installed system does, and every later start tries again
+until it succeeds. A reset or a power cut in the middle does no harm: the
+next start goes on where it stopped.
+
+If a requester says the installation of the package manager could not be
+finished, `SYS:System/apkg/finish.log` says why. Most often something is
+in the way, such as a full disk or a drawer of your own with a name the
+installation uses (`SYS:Packages.apkg-new` or `SYS:Packages.apkg-old`).
+Move it away and start again, or type in a Shell:
+
+```text
+Execute SYS:System/apkg/Finish SYS:
+```
+
+## Installing and updating applications
+
+Open **PkgManager** (`SYS:Utilities/PkgManager`). It shows the applications
+of every software source the distribution set up on one list: its own
+repository and AROS Packages, the shared catalogue. **Install** adds an
+application, **Update all** updates every installed application that has a
+newer version. PkgManager first shows what it is going to do and waits for
+you to confirm it.
+
+After Update all, the status line names what was updated and what was
+not, with the reason. An application whose download broke off, or whose
+source could not be reached, is listed to try again. One whose source
+offered something different after you confirmed is listed to confirm
+again: PkgManager never installs what it did not show you.
+
+Your own files stay where you put them. A setting you changed in an
+application's configuration is kept when the application is updated.
+
+If a source cannot be reached, PkgManager keeps offering what it last
+fetched from it and checked, and fetches it again next time.
+
+## Updating the system
+
+The system itself, together with apkg and PkgManager, is updated from the
+boot ISO of the distribution's newer version. Start it with your installed
+disk attached and follow the distribution's instructions; if the machine
+stops in the middle, run the same update again and it finishes. Your
+settings, your software sources, your own files and libraries, and the
+applications you installed stay.
+
+**Settings > Preferences > System Updates** in PkgManager shows where the
+system's updates come from.
+
+## When the system does not start
+
+Start the boot ISO with the installed disk attached. Its apkg can show
+which system files are not as the distribution published them, and put
+them back. Your distribution's instructions name the command, with its
+channel address and identity.

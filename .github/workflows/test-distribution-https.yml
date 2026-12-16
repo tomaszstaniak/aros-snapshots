@@ -120,7 +120,13 @@ jobs:
           python3 - "$ROOT/iso-1.0" "$ROOT/iso-snapshot" "$GITHUB_WORKSPACE" <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
           import hashlib, os, sys
           new, old, ws = sys.argv[1:]
-          bad = [b'/home/runner', ws.encode(), b'localhost', b'127.0.0.1', b'10.0.2.2', b'apkg https test CA']
+          # Anywhere: this machine's directories and the test's addresses.
+          # In the distribution's own records and settings also loopback; an
+          # application's own files may name localhost for their own reasons.
+          bad = [b'/home/runner', ws.encode(), b'10.0.2.2', b'apkg https test CA']
+          loop = [b'localhost', b'127.0.0.1']
+          own = ('.apkg', 'Packages.apkg-sources', 'Packages/.apkg', 'Prefs/', 'S/', 'System/apkg/seed/system',
+                 'System/apkg/seed/apps/', 'System/apkg/seed/apps-sources', 'System/apkg/seed/system-sources', 'System/apkg/Finish')
           def digest(p):
               with open(p, 'rb') as f: return hashlib.sha256(f.read()).hexdigest()
           found, checked = [], 0
@@ -131,7 +137,7 @@ jobs:
                   if os.path.exists(o) and digest(o) == digest(p): continue
                   checked += 1
                   data = open(p, 'rb').read()
-                  found += [f'{rel}: {b.decode()}' for b in bad if b in data]
+                  found += [f'{rel}: {b.decode()}' for b in bad + (loop if rel.startswith(own) else []) if b in data]
           print(f'### The ISO\n- {checked} files added or changed over the snapshot, scanned for build machine paths, loopback and test addresses: {len(found)} found')
           for f in found: print(f'  - {f}')
           sys.exit(1 if found else 0)

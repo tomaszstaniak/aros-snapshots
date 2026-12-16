@@ -1,0 +1,120 @@
+name: Make and test the distribution kit
+
+# Makes the AROS distribution kit (scripts/make-kit.py, kit/README.md) from
+# an apkg-fusion commit: the AROS builds of apkg and PkgManager, the apkg
+# source, the scripts and the example. Then uses it as a maintainer would,
+# on a clean machine and without this repository: a distribution drawer
+# copied from the kit's example, keys made with make-keys.sh and given only
+# as the environment variable DISTRIBUTION_KEYS (as a CI secret), release
+# 1.0, then 1.1 added to what 1.0 published, and the 1.1 ISO installed
+# with InstallAROS and started.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version of the kit
+        default: 0.9.0-rc1
+      apkg_ref:
+        description: Commit of pomaros/apkg-fusion
+        required: true
+
+env:
+  AROS_REPO: https://github.com/aros-development-team/AROS
+  TARGET: pc-x86_64
+  ROOT: /home/runner/aros
+  APKG_REPO: https://github.com/pomaros/apkg-fusion
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  kit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch the example's snapshot
+        id: src
+        run: |
+          tag=$(python3 -c "import tomllib;print(tomllib.load(open('examples/distribution/distribution.toml','rb'))['snapshot'])")
+          mkdir -p "$ROOT/snapshot"
+          gh release download "$tag" --pattern '*.iso' --dir "$ROOT/snapshot"
+          short=$(echo "$tag" | cut -d- -f3)
+          sha=$(gh api "repos/aros-development-team/AROS/commits/$short" -q .sha)
+          git init -q "$ROOT/src" && cd "$ROOT/src"
+          git fetch -q --depth 1 "$AROS_REPO" "$sha" && git checkout -q FETCH_HEAD
+          key=$(git ls-tree -r HEAD tools/crosstools configure | sha256sum | cut -c1-16)
+          echo "key=toolchain-$TARGET-$key" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the toolchain
+        uses: actions/cache/restore@v4
+        with:
+          path: /home/runner/aros/toolchain
+          key: ${{ steps.src.outputs.key }}
+          fail-on-cache-miss: true
+
+      - name: Install tools
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y qemu-system-x86 mtools xorriso netpbm zlib1g-dev
+
+      - name: Make the kit
+        shell: bash
+        run: |
+          git init -q "$ROOT/apkg" && cd "$ROOT/apkg"
+          git fetch -q --depth 1 "$APKG_REPO" "${{ inputs.apkg_ref }}" && git checkout -q FETCH_HEAD
+          xorriso -osirrox on:auto_chmod_on -indev "$ROOT"/snapshot/*.iso -extract /Developer "$ROOT/sdk" >/dev/null 2>&1
+          chmod -R u+w "$ROOT/sdk"
+          AROS_V1_TC="$ROOT/toolchain" AROS_V1_SDK="$ROOT/sdk" OUT="$ROOT/aros-bin" sh tools/build-pkgmanager-mainline.sh >/dev/null
+          cd "$GITHUB_WORKSPACE"
+          python3 scripts/make-kit.py --version "${{ inputs.version }}" --apkg-source "$ROOT/apkg" \
+            --aros-bin "$ROOT/aros-bin" --out "$ROOT/kit" | tee -a "$GITHUB_STEP_SUMMARY"
+          ls -l "$ROOT/kit"
+
+      - name: Use it as a maintainer, on a clean machine
+        shell: bash
+        run: |
+          # Nothing of this repository from here on: the kit archive only.
+          m="$ROOT/maintainer"; mkdir -p "$m" && cd "$m"
+          tar -xzf "$ROOT"/kit/aros-distribution-kit-*.tar.gz
+          kit=$(echo "$m"/aros-distribution-kit-*)
+          (cd "$kit" && sha256sum -c --quiet SHA256SUMS)
+          cp -R "$kit/example" my-distribution
+          keys=$("$kit/make-keys.sh" "$ROOT/offline-keys" | tail -n 1)
+          echo "::add-mask::$keys"
+          DISTRIBUTION_KEYS="$keys" "$kit/build-distribution.sh" my-distribution out-1.0
+          cp -R out-1.0 published
+          sed -i 's/^version = "1.0"/version = "1.1"/' my-distribution/distribution.toml
+          DISTRIBUTION_KEYS="$keys" "$kit/build-distribution.sh" my-distribution out-1.1 --previous published
+          (cd out-1.1 && sha256sum -c --quiet SHA256SUMS)
+          test ! -e my-distribution/keys
+          ! grep -rl -e "Pkg-Secret-Key" out-1.0 out-1.1
+          python3 - out-1.1 <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import json, sys
+          b = json.load(open(f'{sys.argv[1]}/BUILD.json'))
+          print(f"### The kit's 1.1 build\n- aros-base {b['result']['aros-base']}, apkg-fusion {b['kit']['apkg_fusion'][:12]}")
+          assert b['result']['aros-base'] == '1.1', b
+          PY
+          ls out-1.1/channel out-1.1/repository | head -20
+
+      - name: Install the 1.1 ISO and start it
+        shell: bash
+        run: |
+          accel=tcg
+          if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; accel=kvm; fi
+          iso=$(ls "$ROOT"/maintainer/out-1.1/*.iso)
+          python3 scripts/install-test.py --iso "$iso" --out "$ROOT/results/install" --accel "$accel" \
+            --keep-disk "$ROOT/disk.img" --summary "$GITHUB_STEP_SUMMARY"
+          python3 scripts/install-test.py --run-on-disk "$ROOT/disk.img" --tests-input tests/kit --name kit \
+            --title "The distribution built with the kit, installed and started" \
+            --out "$ROOT/results/kit" --accel "$accel" --run-timeout 600 --summary "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: aros-distribution-kit-${{ inputs.version }}
+          retention-days: 14
+          path: |
+            /home/runner/aros/kit/*.tar.gz
+            /home/runner/aros/kit/*.sha256
+            /home/runner/aros/results

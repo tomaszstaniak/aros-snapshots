@@ -1,59 +1,68 @@
-# Building a distribution on a snapshot
+# Building a distribution on an AROS snapshot
 
-The [README](../README.md#from-mainline-to-a-distribution) shows the proposed release process. The installation and apkg tests below run on PC x86_64. Raspberry Pi testing covers startup in QEMU and a check that apkg runs.
+Suppose you want to ship Limpet with your distribution and let users install eza later. You can get both from AROS Packages. You only need to add Limpet to the list of applications on your ISO.
 
-## Who does what
+Start with a [PC snapshot](https://github.com/tomaszstaniak/aros-snapshots/releases) you’ve tested with your software. Keep your settings, artwork and package list in your own repository. When a later snapshot fixes a bug you care about, change the snapshot tag, rebuild and test the result before offering it to users.
 
+The [ISO build guide](making-a-distribution.md) covers **AROS x86_64 ABIv1 on PC**. We test Raspberry Pi SD images in QEMU too, but the installer and disk update procedure here are specific to PC.
+
+## Where updates come from
+
+An apkg **channel** is a signed list of packages and versions that a publisher offers at a particular address. One channel can carry hundreds of applications. Names like *nightly* and *stable* tell users how you choose which versions to publish. Each channel has its own ID. The trust policy tells apkg which keys can sign the channel and its packages.
+
+A distribution can use several channels at once.
+
+| Channel | Who publishes it | What it provides |
+| --- | --- | --- |
+| [Snapshots nightly](../channels/nightly/channels.json) | AROS Snapshots | A tested mainline system packaged as `aros-base` for each target |
+| Your distribution’s system channel | You | Your build of `aros-base`, including your settings, and the `apkg` package |
+| [AROS Packages](https://github.com/tomaszstaniak/arospkg-index/tree/channel) | Catalogue maintainers | Applications that users can install and update through PkgManager |
+
+You can host your system channel on your own HTTPS server. A new nightly leaves your users on the system version you published. Meanwhile, they can update applications from AROS Packages without waiting for your next ISO.
+
+## Choosing applications for the ISO
+
+In your `distribution.toml`, the top-level `channel` setting names the local drawer where the build writes **your system updates**. Each `[[sources]]` entry describes a repository that apkg **reads applications from**. Within that entry, `endpoint` is the address and `channel` is the publisher’s channel ID.
+
+The [AROS Packages channel directory](https://github.com/tomaszstaniak/arospkg-index/tree/channel) lists the address and ID for each target. For a PC snapshot, use `x86_64-aros-v1-native`. The `policy-apps.json` file lets you trust the catalogue for applications without granting permission to replace system files.
+
+With AROS Packages enabled, put this section in your file to ship Limpet.
+
+```toml
+[packages]
+install = ["limpet"]
 ```
-mainline AROS → snapshot (this repository) → your distribution → your users
-```
 
-- Mainline decides what is in the code.
-- This repository builds the commit of each official nightly, tests it, and publishes it if it passes. It picks nothing and changes nothing in the sources.
-- Your distribution picks a snapshot, adds its own software and settings, and decides when its users get a newer system.
-- Your users pick a distribution and decide when to install an update.
+The build installs Limpet in `SYS:Packages` and records it in apkg’s database. Users can find eza in PkgManager after refreshing the catalogue. To include both on the next ISO, change the same line to `install = ["limpet", "eza"]`. Use the package IDs from the [catalogue](https://github.com/tomaszstaniak/arospkg-index/tree/main/manifests).
 
-## What a snapshot gives you
+## Adding an application to the catalogue
 
-Choose a build from [Releases](https://github.com/tomaszstaniak/aros-snapshots/releases). Current workflows produce a PC boot ISO or a Raspberry Pi SD image, plus the SDK, source archive, manifest and checksums. Check the release notes for the upstream commit and available variants.
+If you already publish a ZIP on Aminet, AROS Archives or your own server, you can keep it there. [Submit a package manifest](https://github.com/tomaszstaniak/arospkg-index#submitting-a-package) with the archive URL, target architecture, ABI and installation details. Once the submission passes review and appears in the channel for your target, any distribution using that channel can include the application by ID.
 
-The system on the PC ISO and on the Raspberry Pi SD image includes apkg, the package manager, as `C:apkg`. The apkg version is fixed for each snapshot and tested with it. apkg comes with no channel set up: where updates come from is your decision.
+When someone installs the application, apkg downloads the archive from the author’s server and checks the package it reconstructs against the signed catalogue. Neither the author nor the distribution maintainer needs to run a separate channel for that application.
 
-The whole system is also an apkg package called `aros-base`. This is what lets apkg check the system, repair damaged system files and update it to a newer snapshot. Two parts of the ISO are not in it: `Developer`, the SDK, and the boot loader. How a disk starts is set up by the installer, so an update does not touch GRUB's `core.img`, and keeps a changed `grub.cfg`. On the Raspberry Pi a changed `config.txt` is kept too.
+## Adding software that only your distribution ships
 
-## Proposed distribution workflow
+Suppose you maintain a game launcher and want to update it between system releases. Publish it in your own signed application repository. Once you’ve added that source to the distribution, include the launcher’s ID in `packages.install` alongside Limpet. Users can then update the launcher through PkgManager while keeping their current system.
 
-1. **A channel.** A channel is a drawer of files: a signed index and the package archives. It can sit on any web server, on GitHub Pages, or on a CD or a disk. Your channel is signed with your own key, and your users' systems trust that key.
-2. **The system package.** You take `aros-base` of the snapshot you picked and publish it on your channel.
-3. **Your own software**, packed as apkg packages and published on the same channel.
-4. **Your ISO.** The snapshot's ISO plus your channel settings, your public key and your software.
+Use `overlay` for files you want to maintain as part of the system, such as a theme or default settings. Software that writes to system drawers such as `C:` or `LIBS:` needs a separately reviewed system package. The application list above installs into `SYS:Packages`.
 
-To move your users to a newer snapshot, you publish its `aros-base` on your channel. Nothing reaches your users until you do that.
+## Shipping a system update
 
-## How an update would reach users
+Build the new ISO with the same signing keys, a newer snapshot tag and a higher distribution version. Publish the new channel files first and the `current` pointer last. That way, users can fetch every file the new index refers to as soon as they see it.
 
-1. apkg sees a newer `aros-base` on your channel.
-2. It replaces only the system files that changed. Files that belong to your other packages, and files the user made, stay as they are. Settings under `Prefs/Env-Archive` that the user changed are kept.
-3. After an interruption, boot the update environment again so apkg can finish the transaction.
+For a PC system update, boot the newer distribution ISO and [update the installed disk](making-a-distribution.md). If the update is interrupted, boot the ISO again and resume it. apkg refuses to replace the running system’s files.
 
-A system cannot replace its own files while it is running. For now the update is done from a started boot ISO of the newer snapshot, with the installed disk beside it. The `Test installing a snapshot and updating it to a newer one` workflow does exactly this.
+System fixes go into [AROS mainline](https://github.com/aros-development-team/AROS). To pick up a fix, choose a snapshot that includes it. Older snapshots receive no backports.
 
-## Ready and not ready
+## Guides for each reader
 
-Ready and tested every night:
-
-- apkg on the ISO, reading channels from drawers (a CD, a disk, a network share) and over HTTPS, with the certificate checked;
-- packing the system as `aros-base`;
-- taking over a system, verifying it and repairing damaged files;
-- updating from the previous snapshot, with a power cut in the middle.
-
-Not ready yet:
-
-- **Our own channel.** Snapshots are not yet published as a channel, and the keys used in tests are thrown away after each run. A channel with a kept key comes next.
-- **A template for your channel.** There is no ready script yet for taking `aros-base` into your channel under your key.
-- **Packages outside `SYS:Packages/`.** An ordinary package installs into its own drawer under `SYS:Packages/`. Software that has to go into the system, such as libraries or an SDK, can be a second system package beside `aros-base`, as long as no file belongs to both. What it cannot do yet: be removed, add an assign or a line to `S:User-Startup` without owning the whole file, or keep protection bits and comments.
-- **Updating the running system.** It is not possible today, because files in use cannot be replaced. Updating from a started boot ISO is the supported way for now.
-
-## Fixes
-
-There are no backports. A fix reaches a snapshot once it is in mainline and the nightly with it passes the tests. You take it by moving to that snapshot.
+- **Application authors**: keep your archive where it is and
+  [submit a manifest](https://github.com/tomaszstaniak/arospkg-index#submitting-a-package)
+  to AROS Packages. The author tool apkg-pack checks your archive and
+  manifest before you submit.
+- **Distribution maintainers**: [build the ISO, your repository and your
+  system channel](making-a-distribution.md), with or without the
+  distribution kit, which brings apkg and PkgManager ready built.
+- **Users of a distribution**: [installing, applications, system updates
+  and rescue](using-a-distribution.md).

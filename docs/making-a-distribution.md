@@ -129,9 +129,9 @@ reviewed system packages. Application sources never supply a system package
 either way; such a package is installed with `apkg channel-update`, and only
 when the policy allows it.
 
-The script refuses temporary addresses. The nightly snapshot channel on
-`apkg-snapshots.on-forge.com` is one of them: it is for testing snapshots and
-is never written into an image meant for users.
+The script refuses temporary addresses, such as the test hosts of the
+nightly snapshot channel: an image meant for users names only addresses
+that stay.
 
 `arospkg`, the apkg 0.8 client from AROS Packages, cannot be installed into a
 distribution. Its own registry in `SYS:Packages/db` stops apkg 0.9 from
@@ -168,9 +168,10 @@ adds the sources and installs `packages.install` into `SYS:Packages`, all
 with apkg. The ISO boots like the snapshot's, on BIOS and UEFI. The last
 line shows its size and SHA-256, the root ids and the installed versions.
 
-With `--local-repository` the image lists your repository by its local
-drawer instead of `endpoint`. That is for test builds only: such an ISO
-cannot reach your repository on another machine.
+With `--local-repository` the build reads your repository from its drawer
+instead of from `endpoint`, so you can build before you publish. The image
+still lists the repository at `endpoint`: publish `repository` there before
+you offer the ISO.
 
 ## 5. Building it again
 
@@ -241,9 +242,21 @@ the variable `ENVARC:SYS/Packages/apkg-setup`.
 What happened is in `SYS:System/apkg/finish.log`. Each step moves only
 what is still in the copy, and `SYS:System/apkg/progress` records that a
 run began, so a run cut off by a reset or a power cut goes on at the next
-start where it stopped. If a step fails, what came from the copy goes back
-into it, a requester tells the user at the first start, and it is tried
-again at the next start. It can also be run by hand:
+start where it stopped. Those records reach the disk before anything they
+describe moves. `finished` is written only when everything verifies, and
+only after that is anything cleaned up.
+
+Finish deletes nothing it did not make. It records the drawers it makes
+for itself (`Packages.apkg-new` while it copies from the boot medium,
+`Packages.apkg-old` while it takes that copy back) before they exist, and
+only a recorded one is ever deleted. A drawer of the user's by one of those
+names stops Finish before it touches anything, and the log says so.
+
+If a step fails, what came from the copy goes back into it, a requester
+tells the user at the start, and it is tried again at the next start. If
+even that cannot be done, Finish stops: nothing more is moved or deleted,
+`progress` stays, and the log lists where apkg's records are. It can also
+be run by hand:
 
 ```text
 Execute SYS:System/apkg/Finish SYS:
@@ -279,36 +292,35 @@ the middle, the same command finishes the update. Applications are updated
 from the running system with PkgManager or
 `C:apkg source-install SYS:Packages <name> --yes`.
 
-## What is tested
+## 8. When an installed system does not start
 
-The `Test building a distribution from a snapshot` workflow builds
-`examples/distribution` twice and compares the two images, builds its
-version 1.1, and installs 1.0 with InstallAROS. It checks that InstallAROS
-finished the installation of apkg, puts the records back, and checks that
-the next start finishes it by itself; then the system verified, the
-applications, sources, trust policy and update source, apkg and PkgManager.
+The boot ISO of the same or a newer version is the rescue system. Start it
+with the installed disk attached (here `DH0:`). `apkg verify` names every
+file of the system that is not as your channel published it, and
+`--repair` puts those files back from the channel:
 
-The `Acceptance test of apkg with a distribution` workflow goes through the
-whole cycle with two different builds of apkg and PkgManager: install 1.0,
-update an application, update the system and the package manager to 1.1
-with a reset in the middle, check the SHA-256 of both programs on the disk,
-and update the application once more with the new apkg. Settings, sources,
-the update source, trust policies, registries and the user's files have to
-survive.
+```text
+C:apkg verify DH0: aros-base --strict
+C:apkg channel-update DH0: <your channel> <channel id> aros-base --policy <your policy> --repair --yes
+```
+
+The channel can be a drawer on the medium, so this works offline.
+
+## Without building apkg yourself
+
+The AROS distribution kit holds everything above ready to use: the AROS
+builds of apkg and PkgManager, the apkg source for the host tool, these
+scripts, the example, a script that builds a release
+(`build-distribution.sh`) and a GitHub Actions workflow for your own
+repository, in which your keys stay a CI secret. Its `README.md` walks
+through the first build and the next release.
 
 ## Limits of this release
 
 - A running system cannot be updated. System updates are made from the boot
   ISO of the newer version.
-- Every installation from one ISO keeps the apkg root identity (`root_id`)
-  of the ISO. apkg-fusion at `259379e` has no command to give a copied root
-  a new one; `SYS:System/apkg/Finish` notes this in its log, and uses
-  `apkg root-renew` once the apkg it is built with has it.
-- InstallAROS copies files without their protection bits. After
-  InstallAROS, Finish therefore copies the applications from the boot
-  medium with their protection bits. When only the first start finishes
-  the installation, the applications keep InstallAROS's copy: `apkg verify`
-  then lists their files as changed, and an update keeps the old files.
-  Reinstalling such an application with PkgManager sets them right.
+- This guide and the kit cover PC (x86_64). Raspberry Pi images are built
+  and tested by AROS Snapshots, but installing and updating a Pi system
+  with a distribution's channel is not covered yet.
 - apkg installs the newest version a source offers. Exact versions come from
   pinning AROS Packages to a commit; the script checks them.

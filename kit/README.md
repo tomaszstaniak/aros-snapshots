@@ -1,0 +1,89 @@
+# AROS distribution kit
+
+This kit builds an installable AROS distribution for x86_64 PCs (mainline
+AROS, ABIv1) without building AROS, apkg or PkgManager yourself. You bring a
+`distribution.toml`, your own files and packages, and your signing keys. The
+kit takes a system snapshot from aros-snapshots and builds three things:
+
+- a boot ISO that installs your system with InstallAROS,
+- your software repository (`repository/`), signed with your keys,
+- your system channel (`channel/`), from which installed systems take
+  their updates.
+
+`KIT.json` names the exact versions inside: the apkg-fusion commit, the
+AROS builds of `C:apkg` and `Utilities/PkgManager` with their SHA-256, and
+the aros-snapshots commit of the scripts. `SHA256SUMS` covers every file.
+
+## What is in the kit
+
+| Path | What it is |
+|---|---|
+| `bin/apkg`, `bin/PkgManager` | apkg and PkgManager for AROS x86_64 ABIv1, shipped in your ISO |
+| `apkg-fusion/` | the apkg source; the build makes the host `apkg` from it with `make` |
+| `scripts/` | `make-distribution.py` and the scripts it uses |
+| `example/` | a working distribution drawer: `distribution.toml`, an overlay, one package of your own |
+| `make-keys.sh` | makes your keys, once |
+| `build-distribution.sh` | builds a release |
+| `build-distribution.yml` | the same as a GitHub Actions workflow for your own repository |
+
+## Your first build
+
+You need Linux or macOS with Python 3.11 or later, xorriso, curl, a C
+compiler, make and zlib (on Debian or Ubuntu:
+`apt install python3 xorriso curl build-essential zlib1g-dev`).
+
+1. Copy `example/` to a drawer of your own and edit `distribution.toml`:
+   your distribution's name and version, the snapshot, and the two
+   addresses where you will publish `channel/` (`system_source`) and
+   `repository/` (`[repository] endpoint`). Put your files into `overlay/`
+   and your own packages into `packages/`. Every key is explained in
+   `docs/making-a-distribution.md` of aros-snapshots.
+2. Make your keys once:
+
+       ./make-keys.sh my-distribution/keys
+
+   Keep a copy of that drawer offline and never commit it. If you lose the
+   channel key, every installed system has to be told to trust a new one.
+   The line the script prints is the same keys in one string, for CI
+   secrets.
+3. Build:
+
+       ./build-distribution.sh my-distribution out
+
+   `out/` then holds the ISO, `repository/`, `channel/`, `build.log`,
+   `BUILD.json` and `SHA256SUMS`.
+4. Publish `out/repository/` and `out/channel/` at the two addresses in
+   `distribution.toml`, then offer the ISO for download.
+
+## The next release
+
+Raise `version` in `distribution.toml`, change what you want, and build
+with what you published last time, so the new release is added to it:
+
+    ./build-distribution.sh my-distribution out --previous published
+
+`published/` holds your last `channel/` and `repository/`. Publish the new
+ones at the same addresses. Installed systems update from the boot ISO of
+the new release (section 7 of `docs/making-a-distribution.md` in
+aros-snapshots), and the new and updated applications appear in
+PkgManager. Users of an older ISO install from it and then update.
+
+## On GitHub Actions
+
+Copy `build-distribution.yml` into your repository as
+`.github/workflows/build.yml`, add the secret `DISTRIBUTION_KEYS` (the line
+`make-keys.sh` printed), and keep your last published `channel/` and
+`repository/` in `published/`. Running the workflow gives the same `out/`
+as an artifact. The keys are unpacked into a private temporary drawer and
+removed after the build. The build fails if any of their bytes reach the
+results.
+
+## What the kit depends on
+
+The kit downloads only two things. It fetches the system snapshot you name
+from the releases of github.com/tomaszstaniak/aros-snapshots, checked
+against their SHA256SUMS. It fetches the applications you install from
+AROS Packages, the shared catalogue, at the state `[aros_packages] pin`
+names. Leave AROS Packages out (`enabled = false`) and install only from
+your own repository if you want nothing else. Your repository, your
+channel and your keys stay with you, on your own servers.

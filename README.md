@@ -4,7 +4,7 @@ The same AROS build can fix a network problem and break a graphics driver. Distr
 
 **AROS Snapshots** gives distributions a tested starting point. **apkg** handles the upgrade from one snapshot to the next. Together they let [AROS mainline](https://github.com/aros-development-team/AROS) (ABIv1) move quickly while each distribution sets its own release schedule.
 
-[Download snapshots](https://github.com/tomaszstaniak/aros-snapshots/releases) · [View test runs](https://github.com/tomaszstaniak/aros-snapshots/actions) · [Explore the distribution guide](docs/for-distributions.md)
+[Download snapshots](https://github.com/tomaszstaniak/aros-snapshots/releases) · [View test runs](https://github.com/tomaszstaniak/aros-snapshots/actions) · [Explore the distribution guide](docs/for-distributions.md) · [Use a distribution](docs/using-a-distribution.md)
 
 ## Why share a snapshot?
 
@@ -22,7 +22,7 @@ We keep the image, sources and SDK available for at least 12 months. A later sna
 
 A fresh image works for a new installation. An existing machine already has the distribution's software, the user's settings and their files. apkg tracks which files belong to the base system, packaged as `aros-base`, so it can update those files while preserving the rest. If an update is interrupted, apkg can resume it.
 
-We test this on **PC** in QEMU by booting the newer ISO and updating an older installation on disk. The PC ISO includes `C:apkg`. Our tests use temporary signing keys. Public update channels are still in development. The Raspberry Pi SD image includes `C:apkg` too, and the same system tests run on it in QEMU, but updating an installed Pi system is not tested yet.
+We test this on **PC** in QEMU by booting the newer ISO and updating an older installation on disk. The PC ISO includes `C:apkg`. The update tests use temporary signing keys. We sign [nightly system channels](channels/nightly/channels.json) separately. Applications are available from [AROS Packages](https://github.com/tomaszstaniak/arospkg-index/tree/channel). The Raspberry Pi SD image includes `C:apkg` too, and the same system tests run on it in QEMU, but updating an installed Pi system is not tested yet.
 
 ## From mainline to a distribution
 
