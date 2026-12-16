@@ -111,7 +111,7 @@ jobs:
             echo 'fi'
             for e in update rescue; do
               echo "menuentry \"AROS $e environment\" {"
-              echo "    multiboot2 $boot ATA=32bit bootdevice=UPD \$bootstrap_flags"
+              echo "    multiboot2 $boot ATA=32bit bootdevice=UPD debug=serial \$bootstrap_flags"
               echo "$mods"
               echo '}'
             done
@@ -127,7 +127,7 @@ jobs:
           s="--summary $GITHUB_STEP_SUMMARY"
           python3 scripts/install-test.py --iso "$(ls "$ROOT"/older/*.iso)" --out "$ROOT/results/install" --accel "$accel" --keep-disk "$ROOT/disk.img" $s
           python3 scripts/install-test.py --run-on-disk "$ROOT/disk.img" --tests-input "$ROOT/input" --name env \
-            --extra-disk "$ROOT/update.img" --extra-disk-mb 1024 --reset-wait envdone --max-restarts 5 \
+            --extra-disk "$ROOT/update.img" --extra-disk-mb 1024 --reset-wait envdone --max-restarts 6 \
             --title "Update environment prototype: takeover, update, interrupted update, rescue" \
             --out "$ROOT/results/env" --accel "$accel" --run-timeout 2400 $s
           { echo "### The update environment's logs"; echo '```'; cat "$ROOT"/results/env/env/env*.txt 2>/dev/null | cut -c1-160; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

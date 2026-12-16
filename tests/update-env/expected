@@ -12,3 +12,4 @@ system-registered-as-older
 system-unchanged-by-rescue
 the-update-was-interrupted
 user-file-kept
+update-volume-survives-a-restart
