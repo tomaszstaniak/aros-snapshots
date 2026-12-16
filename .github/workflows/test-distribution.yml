@@ -219,7 +219,7 @@ jobs:
             python3 scripts/check-root-ids.py \
               --iso "ISO" "$ROOT/make-1.0.log" --iso "ISO without post-install" "$ROOT/make-1.0-nopost.log" \
               --disk "installation 1" "$ROOT/results/installer/installer" ISO \
-              --disk "installation 1 after the cut-off runs" "$ROOT/results/disk/distribution" ISO \
+              --again "installation 1 after the cut-off runs" "$ROOT/results/disk/distribution" "installation 1" \
               --disk "installation 2" "$ROOT/results/identity/identity" ISO \
               --disk "installation 3, no post-install" "$ROOT/results/first-start/first-start" "ISO without post-install" \
               >> "$GITHUB_STEP_SUMMARY" || rc=$?
