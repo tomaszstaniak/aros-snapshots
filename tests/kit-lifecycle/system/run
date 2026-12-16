@@ -1,0 +1,21 @@
+; Lifecycle, step 5: the boot ISO of 1.1 with the installed disk (AROS:)
+; and a network updates the system from the distribution's channel. With
+; a kit that puts S:apkg-update-system on the ISO, that command does it;
+; otherwise the maintainer's system policy is given by hand.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute testinput:settings
+Execute testinput:startnet example.org
+If EXISTS SYS:S/apkg-update-system
+  Echo "the ISO's S:apkg-update-system" >RESULTS:how.txt
+  Execute SYS:S/apkg-update-system AROS:
+Else
+  Echo "by hand, with the maintainer's policy" >RESULTS:how.txt
+  C:apkg >RESULTS:update.txt channel-update AROS: https://example.org/example-aros/system/pc-x86_64 $distchannel aros-base --policy testinput:system-policy.json --yes
+EndIf
+C:apkg >RESULTS:verify.txt verify AROS: aros-base --strict
+Echo "VERIFY system-updated-to-1.1 verify.txt aros-base 1.1" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-apkg.txt verify AROS: apkg --strict
+Echo "VERIFY apkg-updated-with-it verify-apkg.txt apkg 1.1" >>RESULTS:results.txt
+Echo "done" >RESULTS:done

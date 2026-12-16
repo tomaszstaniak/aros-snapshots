@@ -1,0 +1,217 @@
+name: Test a maintainer's lifecycle with the published kit
+
+# A distribution's life with the distribution kit as published: the kit is
+# downloaded from its release (kit_url) and used on a clean machine, with
+# nothing of this repository on the maintainer's side. The AROS side runs
+# with this repository's QEMU harness (tests/kit-lifecycle).
+#   1. release 1.0 on the older snapshot, with an overlay file that a later
+#      release drops, published to the maintainer's server (this machine,
+#      HTTPS with a test CA, add-only publishing, current last);
+#   2. installed with InstallAROS; the user installs an application with
+#      PkgManager, adds data and a library, changes a shipped setting;
+#   3. release 1.1 on the newer snapshot: the application changed, a shipped
+#      setting's default changed, an overlay file removed, one added, one
+#      changed. Its first publication is cut off before current: the
+#      server must still serve 1.0 whole. Then it is published;
+#   4. PkgManager's Update all updates the application;
+#   5. the 1.1 boot ISO updates the system over HTTPS;
+#   6. the updated disk starts; everything is checked.
+
+on:
+  workflow_dispatch:
+    inputs:
+      kit_url:
+        description: The kit archive (its .sha256 beside it)
+        default: https://github.com/tomaszstaniak/aros-snapshots/releases/download/kit-0.9.0-rc1/aros-distribution-kit-0.9.0-rc1.tar.gz
+      kit_run:
+        description: Instead, the id of a kit workflow run whose artifact to use (a candidate)
+        default: ''
+      older:
+        description: Snapshot of release 1.0
+        default: snapshot-20261212-7cb8a16d
+      newer:
+        description: Snapshot of release 1.1
+        default: snapshot-20261213-ac8f8469
+
+env:
+  AROS_REPO: https://github.com/aros-development-team/AROS
+  TARGET: pc-x86_64
+  ROOT: /home/runner/aros
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  lifecycle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The snapshot's toolchain (for the test helper only)
+        id: src
+        run: |
+          short=$(echo "${{ inputs.newer }}" | cut -d- -f3)
+          sha=$(gh api "repos/aros-development-team/AROS/commits/$short" -q .sha)
+          git init -q "$ROOT/src" && cd "$ROOT/src"
+          git fetch -q --depth 1 "$AROS_REPO" "$sha" && git checkout -q FETCH_HEAD
+          key=$(git ls-tree -r HEAD tools/crosstools configure | sha256sum | cut -c1-16)
+          echo "key=toolchain-$TARGET-$key" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the toolchain
+        uses: actions/cache/restore@v4
+        with:
+          path: /home/runner/aros/toolchain
+          key: ${{ steps.src.outputs.key }}
+          fail-on-cache-miss: true
+
+      - name: Install tools
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y qemu-system-x86 mtools xorriso netpbm openssl zlib1g-dev
+
+      - name: The maintainer's server
+        shell: bash
+        run: |
+          c="$ROOT/https"; mkdir -p "$c" "$ROOT/www/packages" "$ROOT/www/system"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=lifecycle test CA" -keyout "$c/ca.key" -out "$c/ca.pem" 2>/dev/null
+          openssl req -newkey rsa:2048 -nodes -subj "/CN=example.org" -keyout "$c/server.key" -out "$c/server.csr" 2>/dev/null
+          printf 'subjectAltName=DNS:example.org\n' > "$c/san.ext"
+          openssl x509 -req -in "$c/server.csr" -CA "$c/ca.pem" -CAkey "$c/ca.key" -CAcreateserial -days 2 -extfile "$c/san.ext" -out "$c/server.pem" 2>/dev/null
+          sudo cp "$c/ca.pem" /usr/local/share/ca-certificates/lifecycle.crt && sudo update-ca-certificates >/dev/null
+          echo "127.0.0.1 example.org" | sudo tee -a /etc/hosts >/dev/null
+          sudo nohup python3 scripts/https-serve.py --cert "$c/server.pem" --key "$c/server.key" --port 443 \
+            --map "/example-aros/packages/x86_64-aros-v1-native=$ROOT/www/packages" \
+            --map "/example-aros/system/pc-x86_64=$ROOT/www/system" --log "$c/requests.log" > "$c/server.out" 2>&1 &
+          sleep 2
+          # The maintainer's publish script: adds files, never deletes; with
+          # CUT set it stops at the first call holding current.
+          cat > "$ROOT/publish.sh" <<SH
+          #!/bin/sh
+          case \$1 in repository) to=$ROOT/www/packages ;; channel) to=$ROOT/www/system ;; esac
+          if [ -n "\${CUT:-}" ] && [ -f "\$2/current" ]; then echo "cut off before \$1 current" >> $ROOT/publish.log; exit 1; fi
+          echo "\$1: \$(cd "\$2" && find . -type f | wc -l) files" >> $ROOT/publish.log
+          mkdir -p "\$to" && cp -R "\$2/." "\$to/"
+          SH
+          chmod +x "$ROOT/publish.sh"
+
+      - name: The kit, on a clean machine
+        shell: bash
+        run: |
+          m="$ROOT/maintainer"; mkdir -p "$m"; cd "$m"
+          if [ -n "${{ inputs.kit_run }}" ]; then
+            gh run download "${{ inputs.kit_run }}" -R "$GITHUB_REPOSITORY" -p "aros-distribution-kit-*" -D dl
+            find dl -name "aros-distribution-kit-*.tar.gz*" -exec cp {} . ;
+            echo "- kit: the artifact of run ${{ inputs.kit_run }} (a candidate)" >> "$GITHUB_STEP_SUMMARY"
+          else
+            curl -fsSL -o kit.tar.gz "${{ inputs.kit_url }}"; curl -fsSL -o kit.tar.gz.sha256 "${{ inputs.kit_url }}.sha256"
+            echo "$(cut -d' ' -f1 kit.tar.gz.sha256)  kit.tar.gz" | sha256sum -c -
+            echo "- kit: ${{ inputs.kit_url }}" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          tar -xzf aros-distribution-kit-*.tar.gz 2>/dev/null || tar -xzf kit.tar.gz
+          kit=$(echo "$m"/aros-distribution-kit-*/ | sed 's#/$##'); echo "KIT=$kit" >> "$GITHUB_ENV"
+          (cd "$kit" && sha256sum -c --quiet SHA256SUMS)
+          cp -R "$kit/example" my-distribution
+          d=my-distribution
+          sed -i "s/^snapshot = .*/snapshot = \"${{ inputs.older }}\"/" $d/distribution.toml
+          printf 'Notes that release 1.1 drops.\n' > $d/overlay/S/Example-Notes
+          mkdir -p $d/packages/Hello
+          printf 'Echo "Hello 1.0"\n' > $d/packages/Hello/Hello
+          sed -e 's/"welcome"/"hello"/' -e 's/^summary = .*/summary = "A test program"/' -e 's/"Welcome"/"Hello"/' \
+            $d/packages/Welcome.arospkg.toml > $d/packages/Hello.arospkg.toml
+          sed -i 's#packages = \["packages/Welcome"\]#packages = ["packages/Welcome", "packages/Hello"]#' $d/distribution.toml
+          keys=$("$kit/make-keys.sh" "$ROOT/offline-keys" | tail -n 1)
+          echo "::add-mask::$keys"; echo "DISTRIBUTION_KEYS=$keys" >> "$GITHUB_ENV"
+          DISTRIBUTION_KEYS="$keys" "$kit/build-distribution.sh" $d out-1.0 --publish "$ROOT/publish.sh"
+          cp -R out-1.0 published
+          ls out-1.0
+
+      - name: Install 1.0 and use it
+        shell: bash
+        run: |
+          accel=tcg
+          if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; accel=kvm; fi
+
+          xorriso -osirrox on:auto_chmod_on -indev "$(ls "$ROOT"/maintainer/out-1.0/*.iso)" -extract /Developer "$ROOT/sdk" >/dev/null 2>&1
+          chmod -R u+w "$ROOT/sdk"
+          "$ROOT/toolchain/x86_64-aros-gcc" --sysroot="$ROOT/sdk" -O2 -Wall -Werror=implicit-function-declaration tests/tools/pmcmd.c -o "$ROOT/pmcmd" -lrexxsyslib
+          cat /etc/ssl/certs/ca-certificates.crt > "$ROOT/ca-all.pem"
+          for s in use apps system after; do
+            i="$ROOT/in-$s"; mkdir -p "$i"; cp tests/kit-lifecycle/$s/* tests/kit-lifecycle/startnet "$ROOT/pmcmd" "$i/"
+            cp "$ROOT/ca-all.pem" "$i/ca.pem"
+          done
+          s="--summary $GITHUB_STEP_SUMMARY"
+          python3 scripts/install-test.py --iso "$(ls "$ROOT"/maintainer/out-1.0/*.iso)" --out "$ROOT/results/install" --accel "$accel" \
+            --nic rtl8139 --keep-disk "$ROOT/disk.img" $s
+          python3 scripts/install-test.py --run-on-disk "$ROOT/disk.img" --tests-input "$ROOT/in-use" --name use --nic rtl8139 \
+            --title "1.0: PkgManager installs an application; the user's data and setting" --out "$ROOT/results/use" --accel "$accel" --run-timeout 900 $s
+
+      - name: Release 1.1, a publication cut off, then published
+        shell: bash
+        run: |
+          cd "$ROOT/maintainer"; d=my-distribution
+          sed -i "s/^snapshot = .*/snapshot = \"${{ inputs.newer }}\"/; s/^version = \"1.0\"/version = \"1.1\"/" $d/distribution.toml
+          printf 'Echo "Hello 1.1"\n' > $d/packages/Hello/Hello
+          sed -i 's/^version = "1.0"/version = "1.1"/' $d/packages/Hello.arospkg.toml
+          printf 'Example AROS 1.1\n' > $d/overlay/S/Distribution
+          echo "the distribution's new default" > $d/overlay/Prefs/Env-Archive/SYS/theme.var
+          rm $d/overlay/S/Example-Notes
+          printf 'A file new in 1.1.\n' > $d/overlay/S/Example-New
+          before=$(curl -fsS https://example.org/example-aros/packages/x86_64-aros-v1-native/current)
+          set +e
+          CUT=1 DISTRIBUTION_KEYS="$DISTRIBUTION_KEYS" "$KIT/build-distribution.sh" $d out-cut --previous published --publish "$ROOT/publish.sh"
+          cut=$?
+          set -e
+          [ $cut -ne 0 ] || { echo "the cut-off publication did not stop" >&2; exit 1; }
+          after=$(curl -fsS https://example.org/example-aros/packages/x86_64-aros-v1-native/current)
+          [ "$before" = "$after" ] || { echo "current changed although the publication was cut off" >&2; exit 1; }
+          curl -fsS -o /dev/null "https://example.org/example-aros/packages/x86_64-aros-v1-native/snapshots/$after/channel.json"
+          echo "- A publication cut off before current left the repository's previous index in place and whole." >> "$GITHUB_STEP_SUMMARY"
+          DISTRIBUTION_KEYS="$DISTRIBUTION_KEYS" "$KIT/build-distribution.sh" $d out-1.1 --previous published --publish "$ROOT/publish.sh"
+          rm -rf published && cp -R out-1.1 published
+          cat "$ROOT/publish.log" >> "$GITHUB_STEP_SUMMARY"
+          # The system policy for the update from the ISO: from the kit's
+          # output when it gives it; otherwise made from the maintainer's
+          # public keys, as the kit's docs leave it.
+          if [ -f out-1.1/system-policy.json ]; then cp out-1.1/system-policy.json "$ROOT/system-policy.json"; else
+            A="$KIT/apkg-fusion/build/apkg"
+            python3 - "$A" "$ROOT/offline-keys" > "$ROOT/system-policy.json" <<'PY'
+          import json, subprocess, sys
+          a, k = sys.argv[1:]
+          ids = json.load(open(f'{k}/identities.json'))
+          pk = lambda f: json.loads(subprocess.run([a, 'key-public', f'{k}/{f}'], capture_output=True, text=True).stdout)['public_key']
+          g = lambda i, f, **x: dict(id=i, keys=[dict(algorithm='ed25519', public_key=pk(f))], **x)
+          print(json.dumps({'body': {'authorities': [g(ids['authority'], 'author.key', permissions=['system'])],
+                                     'channels': [g(ids['channels']['pc-x86_64'], 'channel.key')]},
+                            'format': 'apkg-json-1', 'requires': [], 'schema': '1', 'type': 'policy'}, sort_keys=True, separators=(',', ':')), end='')
+          PY
+            echo "- The kit gave no system policy: made from the maintainer's public keys." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          chan=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['channels']['pc-x86_64'])" "$ROOT/offline-keys/identities.json")
+          printf 'SetEnv distchannel %s\n' "$chan" > "$ROOT/in-system/settings"
+          cp "$ROOT/system-policy.json" "$ROOT/in-system/system-policy.json"
+
+      - name: Update the applications and the system, start, check
+        shell: bash
+        run: |
+          accel=tcg
+          if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; accel=kvm; fi
+          s="--summary $GITHUB_STEP_SUMMARY"
+          python3 scripts/install-test.py --run-on-disk "$ROOT/disk.img" --tests-input "$ROOT/in-apps" --name apps --nic rtl8139 \
+            --title "1.0 running: Update all brings the application of 1.1" --out "$ROOT/results/apps" --accel "$accel" --run-timeout 900 $s
+          python3 scripts/guest-test.py --iso "$(ls "$ROOT"/maintainer/out-1.1/*.iso)" --tests "$ROOT/in-system" --attach "$ROOT/disk.img" --nic rtl8139 \
+            --out "$ROOT/results/system" --accel "$accel" --run-timeout 2400 --title "The 1.1 boot ISO updates the system over HTTPS" $s
+          python3 scripts/install-test.py --run-on-disk "$ROOT/disk.img" --tests-input "$ROOT/in-after" --name after \
+            --title "1.1 started: overlay changes, the user's setting and data, sources, next updates" --out "$ROOT/results/after" --accel "$accel" $s
+          cat "$ROOT"/results/system/files/how.txt >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+
+      - name: Keep the results
+        if: always()
+        run: |
+          find /home/runner/aros/results -name '*.ppm' | while read -r f; do pnmtopng "$f" > "${f%.ppm}.png" && rm "$f"; done
+          cp /home/runner/aros/publish.log /home/runner/aros/results/ 2>/dev/null || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kit-lifecycle
+          retention-days: 7
+          path: /home/runner/aros/results

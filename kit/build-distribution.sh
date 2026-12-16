@@ -142,6 +142,10 @@ fi
 mkdir -p "$out"
 cp "$iso" "$iso.contents.json" "$out/"
 cp "$work/make.log" "$out/build.log"
+# The system channel's trust policy (public keys only): what an installed
+# system needs to accept this channel's updates. The ISO has it as
+# SYS:S/SystemPolicy.
+cp "$d/$keys/policy.json" "$out/system-policy.json"
 python3 - "$d/distribution.toml" "$d" "$out" <<'PY'
 import json, shutil, sys, tomllib, os
 cfg, d, out = sys.argv[1:]

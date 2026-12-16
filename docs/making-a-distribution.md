@@ -284,13 +284,16 @@ system cannot replace its own files yet, so users update from the boot ISO
 of 1.1 with their installed disk attached (here as `DH0:`):
 
 ```text
-C:apkg channel-update DH0: <your channel> <channel id> aros-base --policy <your policy> --yes
+Execute S:apkg-update-system DH0:
 ```
 
-`<your channel>` is `system_source` or the channel drawer on a medium, the
-channel id is in `keys/identities.json` under `pc-x86_64`, and the policy is
-the `policy.json` in the script's working drawer. If the machine stops in
-the middle, the same command finishes the update. Applications are updated
+The script is on every ISO the build makes, with your `system_source` and
+channel identity filled in; it trusts `SYS:S/SystemPolicy`, your system
+channel's policy, which the build puts into the image. For a machine
+without a network, add `CHANNEL=` and a drawer holding a copy of your
+channel. If the machine stops in the middle, the same command finishes the
+update. The commands behind it, for your own tools:
+`C:apkg channel-update DH0: <system_source> <channel id> aros-base --policy SYS:S/SystemPolicy --yes`. Applications are updated
 from the running system with PkgManager or
 `C:apkg source-install SYS:Packages <name> --yes`.
 
@@ -303,7 +306,7 @@ file of the system that is not as your channel published it, and
 
 ```text
 C:apkg verify DH0: aros-base --strict
-C:apkg channel-update DH0: <your channel> <channel id> aros-base --policy <your policy> --repair --yes
+Execute S:apkg-repair-system DH0:
 ```
 
 The channel can be a drawer on the medium, so this works offline.

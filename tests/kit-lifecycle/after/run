@@ -1,0 +1,47 @@
+; Lifecycle, step 6: the updated disk started as 1.1. The file the
+; distribution removed from its overlay is gone, the new one is there, the
+; user's setting won over the distribution's new default, the user's data,
+; library, application and sources are kept, and the system can be updated
+; again (its update source is set, apkg is its own package).
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+C:apkg >RESULTS:verify.txt verify SYS: aros-base --strict
+Echo "VERIFY started-as-1.1 verify.txt aros-base 1.1" >>RESULTS:results.txt
+If EXISTS SYS:S/Example-Notes
+  Echo "FAIL overlay-file-removed-by-the-update" >>RESULTS:results.txt
+Else
+  Echo "PASS overlay-file-removed-by-the-update" >>RESULTS:results.txt
+EndIf
+If EXISTS SYS:S/Example-New
+  Echo "PASS new-overlay-file-installed" >>RESULTS:results.txt
+Else
+  Echo "FAIL new-overlay-file-installed" >>RESULTS:results.txt
+EndIf
+Copy SYS:S/Distribution RESULTS:distribution.txt
+Echo "CONTAINS changed-overlay-file-updated distribution.txt Example AROS 1.1" >>RESULTS:results.txt
+Copy SYS:Prefs/Env-Archive/SYS/theme.var RESULTS:theme.txt
+Echo "CONTAINS users-setting-kept-over-the-new-default theme.txt user's theme" >>RESULTS:results.txt
+List >RESULTS:theme-drawer.txt SYS:Prefs/Env-Archive/SYS
+If EXISTS SYS:lifecycle-user-data
+  Echo "PASS user-data-kept" >>RESULTS:results.txt
+Else
+  Echo "FAIL user-data-kept" >>RESULTS:results.txt
+EndIf
+If EXISTS SYS:Libs/lifecycle-user.library
+  Echo "PASS user-library-kept" >>RESULTS:results.txt
+Else
+  Echo "FAIL user-library-kept" >>RESULTS:results.txt
+EndIf
+C:apkg >RESULTS:verify-hello.txt verify SYS:Packages hello --strict
+Echo "VERIFY application-kept verify-hello.txt hello 1.1" >>RESULTS:results.txt
+C:apkg >RESULTS:sources.txt source-list SYS:Packages
+Echo "CONTAINS own-repository-kept sources.txt example.org/example-aros/packages" >>RESULTS:results.txt
+Echo "CONTAINS aros-packages-kept sources.txt raw.githubusercontent.com/tomaszstaniak/arospkg-index" >>RESULTS:results.txt
+C:apkg >RESULTS:system-source.txt system-source SYS:
+Echo "CONTAINS update-source-kept system-source.txt example.org/example-aros/system" >>RESULTS:results.txt
+C:apkg >RESULTS:list.txt list SYS:
+Echo "CONTAINS apkg-is-its-own-package list.txt apkg 1.1" >>RESULTS:results.txt
+Copy SYS:.apkg/state RESULTS:system-state.txt
+Copy SYS:Packages/.apkg/state RESULTS:apps-state.txt
+Echo "done" >RESULTS:done

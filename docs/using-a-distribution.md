@@ -50,8 +50,14 @@ fetched from it and checked, and fetches it again next time.
 
 The system itself, together with apkg and PkgManager, is updated from the
 boot ISO of the distribution's newer version. Start it with your installed
-disk attached and follow the distribution's instructions; if the machine
-stops in the middle, run the same update again and it finishes. Your
+disk attached (here `DH0:`) and type in a Shell
+
+```text
+Execute S:apkg-update-system DH0:
+```
+
+If the machine stops in the middle, run the same command again and it
+finishes. Your
 settings, your software sources, your own files and libraries, and the
 applications you installed stay.
 
@@ -60,7 +66,12 @@ system's updates come from.
 
 ## When the system does not start
 
-Start the boot ISO with the installed disk attached. Its apkg can show
-which system files are not as the distribution published them, and put
-them back. Your distribution's instructions name the command, with its
-channel address and identity.
+Start the boot ISO with the installed disk attached (here `DH0:`). In a
+Shell, `C:apkg verify DH0: aros-base --strict` shows which system files
+are not as the distribution published them, and
+
+```text
+Execute S:apkg-repair-system DH0:
+```
+
+puts them back from the distribution's channel.

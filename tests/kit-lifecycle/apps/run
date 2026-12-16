@@ -1,0 +1,13 @@
+; Lifecycle, step 4: release 1.1 is published (hello 1.1 among it). The
+; running 1.0 updates its applications with PkgManager's Update all.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute testinput:startnet example.org
+Run >NIL: SYS:Utilities/PkgManager --no-auto --yes
+testinput:pmcmd --job UPDATE >RESULTS:refresh.txt
+testinput:pmcmd --job UPGRADEALL >RESULTS:update-all.txt
+testinput:pmcmd QUIT >NIL:
+C:apkg >RESULTS:verify-hello.txt verify SYS:Packages hello --strict
+Echo "VERIFY hello-updated-to-1.1 verify-hello.txt hello 1.1" >>RESULTS:results.txt
+Echo "done" >RESULTS:done

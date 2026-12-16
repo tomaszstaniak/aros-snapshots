@@ -1,0 +1,31 @@
+; Lifecycle, step 2: release 1.0 installed and started. The user installs
+; an application from the distribution's repository with PkgManager, keeps
+; a file and a library of their own, and changes a setting the
+; distribution ships (theme.var).
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute testinput:startnet example.org
+C:apkg >RESULTS:verify.txt verify SYS: aros-base --strict
+Echo "VERIFY release-1.0-installed verify.txt aros-base 1.0" >>RESULTS:results.txt
+Run >NIL: SYS:Utilities/PkgManager --no-auto --yes
+testinput:pmcmd --job UPDATE >RESULTS:refresh.txt
+testinput:pmcmd --job INSTALL hello >RESULTS:install.txt
+If WARN
+  Echo "FAIL pkgmanager-installs-hello" >>RESULTS:results.txt
+Else
+  Echo "PASS pkgmanager-installs-hello" >>RESULTS:results.txt
+EndIf
+testinput:pmcmd QUIT >NIL:
+Echo "user data" >SYS:lifecycle-user-data
+Echo "a user's library" >SYS:Libs/lifecycle-user.library
+Copy SYS:Prefs/Env-Archive/SYS/theme.var RESULTS:theme-shipped-1.0.txt
+Echo "user's theme" >SYS:Prefs/Env-Archive/SYS/theme.var
+If EXISTS SYS:S/Example-Notes
+  Echo "PASS overlay-file-of-1.0-present" >>RESULTS:results.txt
+Else
+  Echo "FAIL overlay-file-of-1.0-present" >>RESULTS:results.txt
+EndIf
+Copy SYS:.apkg/state RESULTS:system-state.txt
+Copy SYS:Packages/.apkg/state RESULTS:apps-state.txt
+Echo "done" >RESULTS:done

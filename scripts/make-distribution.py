@@ -720,6 +720,29 @@ FINISH_INSTALL = """; Finishes an installation made with InstallAROS from this b
 Execute SYS:System/apkg/Finish {target}
 Stack 40960
 """
+# Started from this distribution's boot ISO (or another medium with SYS:S/
+# SystemPolicy), with the installed system's volume as the argument.
+SYSTEM_COMMAND = """; {name}: {what} the installed system on TARGET from the distribution's
+; system channel. Run it from the boot ISO, not from the system on TARGET:
+;
+;   Execute S:apkg-update-system DH0:     (or S:apkg-repair-system)
+;
+; The channel can also be a drawer holding a copy of it (CHANNEL=...),
+; for a machine without a network.
+.KEY target/A,channel/K
+.BRA {{
+.KET }}
+FailAt 21
+Stack 8388608
+If "{{channel}}" EQ ""
+  C:apkg channel-update {{target}} {source} {channel} aros-base --policy SYS:S/SystemPolicy{extra} --yes
+Else
+  C:apkg channel-update {{target}} {{channel}} {channel} aros-base --policy SYS:S/SystemPolicy{extra} --yes
+EndIf
+If $RC GT 0 VAL
+  Echo "apkg refused or stopped (status $RC); nothing was changed that it could not finish. Run the command again to finish an interrupted update."
+EndIf
+"""
 # Files of the ISO medium, not of a system.
 MEDIUM_FILES = ['boot.catalog', 'efi.img', '.backdrop', 'disk.info', 'mach_kernel',
                 'boot/grub/i386-pc/eltorito.img',   # patched when the ISO is written
@@ -1071,6 +1094,15 @@ def main():
         shutil.copytree(path('overlay'), tree, dirs_exist_ok=True)
 
     (tree / 'S/apkg-finish-install').write_text(FINISH_INSTALL)
+    # What a boot medium of this distribution needs to update or repair an
+    # installed system offline-capable and without the build's drawers: the
+    # trust policy of the system channel (part of aros-base, so signed with
+    # it), and the two commands with the channel already named.
+    shutil.copyfile(keys / 'policy.json', tree / 'S/SystemPolicy')
+    if 'system_source' in c:
+        for script, extra, what in (('apkg-update-system', '', 'updates'), ('apkg-repair-system', ' --repair', 'repairs')):
+            (tree / 'S' / script).write_text(SYSTEM_COMMAND.format(
+                name=c['name'], what=what, source=c['system_source'], channel=channel_id, extra=extra))
     if not a.without_post_install:
         post = tree / POST_INSTALL_FILE      # after any the snapshot or overlay has
         before = post.read_text(errors='replace') if post.exists() else ''
