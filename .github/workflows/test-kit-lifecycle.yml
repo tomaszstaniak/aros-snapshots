@@ -84,9 +84,9 @@ jobs:
           for k in older middle newer; do
             tag=$(case $k in older) echo "${{ inputs.older }}";; middle) echo "${{ inputs.middle }}";; newer) echo "${{ inputs.newer }}";; esac)
             gh release download "$tag" --pattern '*-files.sha256' -O "$ROOT/lists/$k.sha256"
-            gh release download "$tag" --pattern '*-manifest.json' -O "$ROOT/lists/$k.json"
             echo "$tag" > "$ROOT/lists/$k.tag"
-            python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['sources']['commit'])" "$ROOT/lists/$k.json" > "$ROOT/lists/$k.commit"
+            # Releases before 20261212 have no manifest.
+            gh api "repos/aros-development-team/AROS/commits/${tag##*-}" -q .sha > "$ROOT/lists/$k.commit"
           done
 
       - name: The maintainer's server

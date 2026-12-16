@@ -87,6 +87,7 @@ HERE = Path(__file__).resolve().parent
 # reference snapshots. The environment can name other places (tests).
 RELEASES = os.environ.get('AROS_SNAPSHOTS_RELEASES',
                           'https://github.com/tomaszstaniak/aros-snapshots/releases/download')
+AROS_COMMITS = 'https://api.github.com/repos/aros-development-team/AROS/commits'
 REFERENCES = os.environ.get('AROS_SNAPSHOTS_REFERENCES',
                             'https://raw.githubusercontent.com/tomaszstaniak/aros-snapshots/main/references/index.json')
 TARGET = 'x86_64-aros-v1-native'
@@ -831,6 +832,13 @@ def resolve_snapshot(name, cache):
                 manifest = None
         if manifest:
             found['commit'] = json.loads(manifest.read_text())['sources']['commit']
+        else:
+            # Releases before 20261212 have no manifest: the full commit of
+            # the short one in the tag, from AROS's repository.
+            try:
+                found['commit'] = json.loads(fetch(f'{AROS_COMMITS}/{parts[2]}'))['sha']
+            except (urllib.error.URLError, ValueError, KeyError):
+                pass
     return found
 
 

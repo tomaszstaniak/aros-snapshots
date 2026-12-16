@@ -23,8 +23,13 @@ stem=aros-pc-x86_64-${snap#snapshot-}
 curl -fsSL -o "SHA256SUMS-$snap" "$REL/$snap/SHA256SUMS"
 [ -f "$stem.iso" ] || curl -fsSL -o "$stem.iso" "$REL/$snap/$stem.iso"
 grep " $stem.iso\$" "SHA256SUMS-$snap" | sha256sum -c -
-curl -fsSL -o "$stem-manifest.json" "$REL/$snap/$stem-manifest.json"
-commit=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['sources']['commit'])" "$stem-manifest.json")
+if curl -fsSL -o "$stem-manifest.json" "$REL/$snap/$stem-manifest.json"; then
+  commit=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['sources']['commit'])" "$stem-manifest.json")
+else
+  # Releases before 20261212 have no manifest: the full commit of the short
+  # one in the tag, from AROS's repository.
+  commit=$(curl -fsSL "https://api.github.com/repos/aros-development-team/AROS/commits/${snap##*-}" | python3 -c "import json,sys;print(json.load(sys.stdin)['sha'])")
+fi
 
 # 2. Keys, identities and the trust policy: once, kept for every release.
 if [ ! -f keys/author.key ]; then
