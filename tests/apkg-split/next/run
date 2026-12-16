@@ -1,0 +1,15 @@
+; The next release, from the boot ISO again: aros-base and apkg of the next
+; version in one transaction, with no takeover; apkg updates itself with
+; the system from now on.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute testinput:settings
+testinput:apkg >RESULTS:next.txt *>RESULTS:next-errors.txt channel-update AROS: testinput:channel-abc $chan aros-base --policy testinput:policy.json --yes
+Echo "STATUS next-update-without-takeover next.txt ok" >>RESULTS:results.txt
+Echo "LACKS next-update-takes-nothing-over next.txt Take over existing file" >>RESULTS:results.txt
+testinput:apkg >RESULTS:verify-apkg.txt verify AROS: apkg --strict
+Echo "VERIFY apkg-updated-with-the-system verify-apkg.txt apkg $next" >>RESULTS:results.txt
+testinput:apkg >RESULTS:verify-base.txt verify AROS: aros-base --strict
+Echo "VERIFY system-is-next verify-base.txt aros-base $next" >>RESULTS:results.txt
+Echo "done" >RESULTS:done

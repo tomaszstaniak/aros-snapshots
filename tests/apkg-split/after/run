@@ -1,0 +1,21 @@
+; The split system started from its disk: apkg is a package of its own,
+; PkgManager came with it, the user's file and setting stay.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute testinput:settings
+C:apkg >RESULTS:list.txt list SYS:
+Echo "CONTAINS apkg-is-its-own-package list.txt apkg $newer" >>RESULTS:results.txt
+If EXISTS SYS:Utilities/PkgManager
+  Echo "PASS pkgmanager-came-with-apkg" >>RESULTS:results.txt
+Else
+  Echo "FAIL pkgmanager-came-with-apkg" >>RESULTS:results.txt
+EndIf
+Copy SYS:Prefs/Env-Archive/split-test-setting RESULTS:setting.txt
+Echo "CONTAINS setting-kept setting.txt changed by the user" >>RESULTS:results.txt
+If EXISTS SYS:split-test-user-file
+  Echo "PASS user-file-kept" >>RESULTS:results.txt
+Else
+  Echo "FAIL user-file-kept" >>RESULTS:results.txt
+EndIf
+Echo "done" >RESULTS:done

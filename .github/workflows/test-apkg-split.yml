@@ -1,0 +1,135 @@
+name: Test apkg moving out of aros-base
+
+# Snapshots publish one system package, aros-base, with C:apkg inside;
+# distributions publish apkg (C:apkg and PkgManager) as a package of its
+# own and aros-base without it, needing apkg of its version or newer. This
+# moves an installed snapshot from the first form to the second on an
+# isolated channel made here (tests/apkg-split):
+#   1. the older snapshot is installed with InstallAROS;
+#   2. from the newer boot ISO: the installed system is taken over by its
+#      own C:apkg (the engine the older snapshot ships), the move is refused
+#      without takeover and changes nothing, then made with takeover, which
+#      the plan names; both packages verify;
+#   3. the disk starts with apkg as its own package and PkgManager;
+#   4. one more release of both from the boot ISO needs no takeover.
+
+on:
+  workflow_dispatch:
+    inputs:
+      older:
+        description: Tag of the older snapshot
+        default: snapshot-20261212-7cb8a16d
+      newer:
+        description: Tag of the newer snapshot
+        default: snapshot-20261213-ac8f8469
+      apkg_ref:
+        description: Commit of pomaros/apkg-fusion for the newer release (empty for the one in apkg-ref)
+        default: ''
+
+env:
+  AROS_REPO: https://github.com/aros-development-team/AROS
+  TARGET: pc-x86_64
+  ROOT: /home/runner/aros
+  APKG_REPO: https://github.com/pomaros/apkg-fusion
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  split:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch the snapshots
+        id: src
+        run: |
+          for s in older newer; do
+            tag=$([ $s = older ] && echo "${{ inputs.older }}" || echo "${{ inputs.newer }}")
+            mkdir -p "$ROOT/$s"
+            gh release download "$tag" --pattern '*.iso' --pattern '*-files.sha256' --dir "$ROOT/$s"
+          done
+          short=$(echo "${{ inputs.newer }}" | cut -d- -f3)
+          sha=$(gh api "repos/aros-development-team/AROS/commits/$short" -q .sha)
+          git init -q "$ROOT/src" && cd "$ROOT/src"
+          git fetch -q --depth 1 "$AROS_REPO" "$sha" && git checkout -q FETCH_HEAD
+          key=$(git ls-tree -r HEAD tools/crosstools configure | sha256sum | cut -c1-16)
+          echo "key=toolchain-$TARGET-$key" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the toolchain
+        uses: actions/cache/restore@v4
+        with:
+          path: /home/runner/aros/toolchain
+          key: ${{ steps.src.outputs.key }}
+          fail-on-cache-miss: true
+
+      - name: Install tools
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y qemu-system-x86 mtools xorriso netpbm
+
+      - name: Build apkg and the three releases into an isolated channel
+        shell: bash
+        run: |
+          ref="${{ inputs.apkg_ref }}"; ref="${ref:-$(cat .github/apkg-ref)}"
+          git init -q "$ROOT/apkg" && cd "$ROOT/apkg"
+          git fetch -q --depth 1 "$APKG_REPO" "$ref" && git checkout -q FETCH_HEAD
+          echo "apkg-fusion $(git rev-parse --short HEAD) for the newer release" >> "$GITHUB_STEP_SUMMARY"
+          make -s build/apkg
+          for s in older newer; do
+            xorriso -osirrox on -indev "$ROOT"/$s/*.iso -extract / "$ROOT/tree-$s" >/dev/null 2>&1; chmod -R u+w "$ROOT/tree-$s"
+            sed -E 's/^[0-9a-f]+ +(\.\/)?//' "$ROOT"/$s/*-files.sha256 > "$ROOT/files-$s.lst"
+          done
+          AROS_V1_TC="$ROOT/toolchain" AROS_V1_SDK="$ROOT/tree-newer/Developer" OUT="$ROOT/aros-bin" sh tools/build-pkgmanager-mainline.sh >/dev/null
+          cd "$GITHUB_WORKSPACE"
+          old=$(echo "${{ inputs.older }}" | cut -d- -f2); new=$(echo "${{ inputs.newer }}" | cut -d- -f2); next=$((new + 1))
+          # The newer tree as a distribution has it: the new C:apkg and PkgManager.
+          cp "$ROOT/aros-bin/apkg" "$ROOT/tree-newer/C/apkg"; cp "$ROOT/aros-bin/PkgManager" "$ROOT/tree-newer/Utilities/PkgManager"
+          grep -qx 'Utilities/PkgManager' "$ROOT/files-newer.lst" || echo 'Utilities/PkgManager' >> "$ROOT/files-newer.lst"
+          printf 'C/apkg\nUtilities/PkgManager\n' > "$ROOT/apkg-files.lst"
+          grep -vx -e 'C/apkg' -e 'Utilities/PkgManager' "$ROOT/files-newer.lst" > "$ROOT/base-files.lst"
+          K="$ROOT/keys"; C="$ROOT/channel"
+          pub() { python3 scripts/make-system-channel.py --apkg-source "$ROOT/apkg" --keys "$K" --channel "$C" --platform pc-x86_64 "$@" >/dev/null; }
+          scripts/make-channel-keys.sh "$ROOT/apkg" "$K" pc-x86_64 >/dev/null
+          pub --tree "$ROOT/tree-older" --version "$old" --files "$ROOT/files-older.lst"
+          cp -R "$C" "$ROOT/channel-a"
+          pub --tree "$ROOT/tree-newer" --version "$new" --name apkg --files "$ROOT/apkg-files.lst"
+          pub --tree "$ROOT/tree-newer" --version "$new" --files "$ROOT/base-files.lst" --depends "apkg >= $new"
+          cp -R "$C" "$ROOT/channel-ab"
+          pub --tree "$ROOT/tree-newer" --version "$next" --name apkg --files "$ROOT/apkg-files.lst"
+          pub --tree "$ROOT/tree-newer" --version "$next" --files "$ROOT/base-files.lst" --depends "apkg >= $next"
+          cp -R "$C" "$ROOT/channel-abc"
+          chan=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['channels']['pc-x86_64'])" "$K/identities.json")
+          for s in update after next; do
+            i="$ROOT/in-$s"; mkdir -p "$i"; cp tests/apkg-split/$s/* "$i/"
+            cp "$ROOT/aros-bin/apkg" "$i/apkg"; cp "$K/policy.json" "$i/policy.json"
+            cp -R "$ROOT/channel-a" "$i/channel-a"; cp -R "$ROOT/channel-ab" "$i/channel-ab"; cp -R "$ROOT/channel-abc" "$i/channel-abc"
+            printf 'SetEnv chan %s\nSetEnv newer %s\nSetEnv next %s\nSetEnv apkgsha %s\n' "$chan" "$new" "$next" "$(sha256sum "$ROOT/aros-bin/apkg" | cut -c1-64)" > "$i/settings"
+          done
+          rm -rf "$K"
+          echo "- older $old (aros-base with C:apkg), newer $new and next $next (apkg and aros-base)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Install, move, start, update again
+        shell: bash
+        run: |
+          accel=tcg
+          if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; accel=kvm; fi
+          s="--summary $GITHUB_STEP_SUMMARY"
+          set -x
+          python3 scripts/install-test.py --iso "$(ls "$ROOT"/older/*.iso)" --out "$ROOT/results/install" --accel "$accel" --keep-disk "$ROOT/disk.img" $s
+          python3 scripts/guest-test.py --iso "$(ls "$ROOT"/newer/*.iso)" --tests "$ROOT/in-update" --attach "$ROOT/disk.img" \
+            --out "$ROOT/results/update" --accel "$accel" --run-timeout 2400 --title "apkg moves out of aros-base, from the newer boot ISO" $s
+          python3 scripts/install-test.py --run-on-disk "$ROOT/disk.img" --tests-input "$ROOT/in-after" --name after \
+            --title "The moved system started from its disk" --out "$ROOT/results/after" --accel "$accel" $s
+          python3 scripts/guest-test.py --iso "$(ls "$ROOT"/newer/*.iso)" --tests "$ROOT/in-next" --attach "$ROOT/disk.img" \
+            --out "$ROOT/results/next" --accel "$accel" --run-timeout 2400 --title "The next release, without takeover" $s
+
+      - name: Keep the results
+        if: always()
+        run: find /home/runner/aros/results -name '*.ppm' | while read -r f; do pnmtopng "$f" > "${f%.ppm}.png" && rm "$f"; done
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: apkg-split
+          retention-days: 7
+          path: /home/runner/aros/results

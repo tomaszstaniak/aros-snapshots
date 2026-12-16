@@ -1,0 +1,37 @@
+; apkg moves out of aros-base: from the newer boot ISO, without a network,
+; with the installed older snapshot as AROS:. channel-a holds the older
+; aros-base as snapshots publish it (C:apkg inside); channel-ab adds the
+; newer release as a distribution publishes it: the package apkg (C:apkg,
+; PkgManager) and aros-base without them, needing apkg of its version or
+; newer. channel-abc adds one more release of both. The older system is
+; taken over with its own C:apkg (the engine snapshots ship), and the
+; newer apkg goes on from the state that one wrote.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute testinput:settings
+Echo "mine" >AROS:split-test-user-file
+Echo "changed by the user" >AROS:Prefs/Env-Archive/split-test-setting
+AROS:C/apkg >RESULTS:takeover.txt *>RESULTS:takeover-errors.txt channel-update AROS: testinput:channel-a $chan aros-base --policy testinput:policy.json --target x86_64-aros-v1-native --takeover --yes
+Echo "STATUS older-snapshot-taken-over takeover.txt ok" >>RESULTS:results.txt
+Copy AROS:.apkg/state RESULTS:state-older.txt
+; Without takeover the move of C:apkg is refused, and nothing changes.
+testinput:apkg >RESULTS:split-refused.txt *>RESULTS:split-refused-errors.txt channel-update AROS: testinput:channel-ab $chan aros-base --policy testinput:policy.json --yes
+Echo "STATUS move-without-takeover-refused split-refused.txt refused" >>RESULTS:results.txt
+Echo "CONTAINS refusal-names-c-apkg split-refused-errors.txt C/apkg" >>RESULTS:results.txt
+Copy AROS:.apkg/state RESULTS:state-after-refusal.txt
+Echo "SAME refusal-changes-nothing state-older.txt state-after-refusal.txt" >>RESULTS:results.txt
+; With takeover the plan names C:apkg, and the move is made.
+testinput:apkg >RESULTS:split-plan.txt *>RESULTS:split-plan-errors.txt channel-update AROS: testinput:channel-ab $chan aros-base --policy testinput:policy.json --takeover
+Echo "CONTAINS plan-names-the-taken-over-file split-plan.txt Take over existing file C/apkg" >>RESULTS:results.txt
+testinput:apkg >RESULTS:split.txt *>RESULTS:split-errors.txt channel-update AROS: testinput:channel-ab $chan aros-base --policy testinput:policy.json --takeover --yes
+Echo "STATUS move-with-takeover split.txt ok" >>RESULTS:results.txt
+testinput:apkg >RESULTS:verify-base.txt verify AROS: aros-base --strict
+Echo "VERIFY aros-base-verifies verify-base.txt aros-base $newer" >>RESULTS:results.txt
+testinput:apkg >RESULTS:verify-apkg.txt verify AROS: apkg --strict
+Echo "VERIFY apkg-package-verifies verify-apkg.txt apkg $newer" >>RESULTS:results.txt
+Copy AROS:C/apkg RESULTS:apkg-after.bin
+Echo "SHA256 c-apkg-is-the-new-build apkg-after.bin $apkgsha" >>RESULTS:results.txt
+Copy AROS:.apkg/state RESULTS:state-after-split.txt
+Echo "ROOTID same identity-kept state-older.txt state-after-split.txt" >>RESULTS:results.txt
+Echo "done" >RESULTS:done
