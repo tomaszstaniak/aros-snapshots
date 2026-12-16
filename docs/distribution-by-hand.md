@@ -24,8 +24,9 @@ installs, registers and updates the result in AROS.
 
 3. **The trust policy, once.** A JSON file naming your author with the
    `system` permission and your channels, each with its public key
-   (`apkg key-public KEY`). The format is in `maintainer.sh`. Ship the same
-   file with every release.
+   (`apkg key-public KEY`). The format is in `maintainer.sh`; apkg refuses a
+   policy whose authorities, channels or keys are not in ascending order of
+   their ids. Ship the same file with every release.
 
 4. **Your system.** Unpack the ISO (`xorriso -osirrox on -indev ISO -extract / tree`),
    copy your files over it (theme, settings, your own files), and write a

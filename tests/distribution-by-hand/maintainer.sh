@@ -48,7 +48,9 @@ pk = lambda f: json.loads(subprocess.run([apkg, 'key-public', f'{k}/{f}'], captu
 ident = lambda n: open(f'{k}/{n}').read().strip()
 key = lambda f: [{'algorithm': 'ed25519', 'public_key': pk(f)}]
 print(json.dumps({'body': {'authorities': [{'id': ident('authority'), 'keys': key('author.key'), 'permissions': ['system']}],
-                           'channels': [{'id': ident(c), 'keys': key('channel.key')} for c in ('system-channel', 'app-channel')]},
+                           # apkg wants every list of ids in ascending order
+                           'channels': sorted(({'id': ident(c), 'keys': key('channel.key')}
+                                               for c in ('system-channel', 'app-channel')), key=lambda e: e['id'])},
                   'format': 'apkg-json-1', 'requires': [], 'schema': '1', 'type': 'policy'},
                  sort_keys=True, separators=(',', ':')), end='')
 PY
