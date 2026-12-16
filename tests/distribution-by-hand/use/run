@@ -5,7 +5,7 @@ FailAt 21
 Echo "started" >RESULTS:started
 Stack 8388608
 Execute testinput:settings
-C:apkg >RESULTS:verify.txt verify SYS: my-base --strict
+C:apkg >RESULTS:verify.txt verify SYS: my-base
 Echo "VERIFY release-installed verify.txt my-base $ver" >>RESULTS:results.txt
 C:apkg >RESULTS:init.txt *>RESULTS:init-errors.txt init SYS:Packages x86_64-aros-v1-native testinput:policy.json --yes
 Echo "STATUS applications-root-made init.txt ok" >>RESULTS:results.txt

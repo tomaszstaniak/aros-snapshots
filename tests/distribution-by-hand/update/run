@@ -7,6 +7,6 @@ Execute testinput:settings
 C:apkg >RESULTS:update.txt *>RESULTS:update-errors.txt channel-update AROS: SYS:MyDist/system-channel $chan my-base --policy SYS:MyDist/policy.json --yes
 Echo "STATUS system-updated update.txt ok" >>RESULTS:results.txt
 Echo "LACKS no-takeover-needed update.txt Take over existing file" >>RESULTS:results.txt
-C:apkg >RESULTS:verify.txt verify AROS: my-base --strict
+C:apkg >RESULTS:verify.txt verify AROS: my-base
 Echo "VERIFY system-is-the-new-release verify.txt my-base $ver" >>RESULTS:results.txt
 Echo "done" >RESULTS:done

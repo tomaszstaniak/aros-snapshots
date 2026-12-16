@@ -54,6 +54,9 @@ Copy SYS:Locale Update:Locale ALL CLONE QUIET
 Copy SYS:Prefs Update:Prefs ALL CLONE QUIET
 Copy SYS:System Update:System ALL CLONE QUIET
 Copy SYS:Storage Update:Storage ALL CLONE QUIET
+; DOSBoot starts only from a volume whose AROS.boot names the CPU
+; (rom/dos/isbootable.c); without it bootdevice=UPD falls back to DH0.
+Copy SYS:AROS.boot Update:AROS.boot QUIET
 Copy TESTINPUT:envstart Update:S/Startup-Sequence QUIET
 Copy TESTINPUT:apkg Update:C/apkg QUIET
 MakeDir Update:Work Update:Work/Stage

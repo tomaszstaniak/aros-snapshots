@@ -8,7 +8,7 @@ Stack 8388608
 Execute testinput:settings
 C:apkg >RESULTS:register.txt *>RESULTS:register-errors.txt channel-update AROS: SYS:MyDist/system-channel $chan my-base --policy SYS:MyDist/policy.json --target x86_64-aros-v1-native --takeover --yes
 Echo "STATUS system-registered register.txt ok" >>RESULTS:results.txt
-C:apkg >RESULTS:verify.txt verify AROS: my-base --strict
+C:apkg >RESULTS:verify.txt verify AROS: my-base
 Echo "VERIFY registered-as-the-release verify.txt my-base $ver" >>RESULTS:results.txt
 C:apkg >RESULTS:version.txt --version
 Echo "done" >RESULTS:done

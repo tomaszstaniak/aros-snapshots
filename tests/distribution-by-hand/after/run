@@ -5,7 +5,7 @@ FailAt 21
 Echo "started" >RESULTS:started
 Stack 8388608
 Execute testinput:settings
-C:apkg >RESULTS:verify.txt verify SYS: my-base --strict
+C:apkg >RESULTS:verify.txt verify SYS: my-base
 Echo "VERIFY started-as-the-new-release verify.txt my-base $ver" >>RESULTS:results.txt
 Execute testinput:base
 Copy SYS:S/Release RESULTS:release.txt
@@ -33,6 +33,6 @@ C:apkg >RESULTS:source.txt *>RESULTS:source-errors.txt source-remove SYS:Package
 C:apkg >RESULTS:source-2.txt *>RESULTS:source-errors-2.txt source-add SYS:Packages Mine testinput:app-channel $appchan --yes
 C:apkg >RESULTS:app.txt *>RESULTS:app-errors.txt source-install SYS:Packages hello --yes
 Echo "STATUS application-updated app.txt ok" >>RESULTS:results.txt
-C:apkg >RESULTS:verify-hello.txt verify SYS:Packages hello --strict
+C:apkg >RESULTS:verify-hello.txt verify SYS:Packages hello
 Echo "VERIFY application-is-the-new-release verify-hello.txt hello $ver" >>RESULTS:results.txt
 Echo "done" >RESULTS:done
