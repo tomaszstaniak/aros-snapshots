@@ -113,10 +113,11 @@ testinput:pmcmd --job UPDATE >RESULTS:s6-refresh.txt
 testinput:pmcmd UPGRADEALL >RESULTS:s6-start.txt
 testinput:pmcmd --until running fetch >RESULTS:s6-downloading.txt
 Echo "go" >RESULTS:host10
+testinput:apkg >RESULTS:list-6a.txt list RAM:apps
 testinput:pmcmd --until done >RESULTS:s6.txt
 testinput:apkg >RESULTS:list-6.txt list RAM:apps
 Echo "LACKS s6-beta-not-half-installed list-6.txt beta 7.0" >>RESULTS:results.txt
-Echo "CONTAINS s6-alpha-updated-before list-6.txt alpha 6.0" >>RESULTS:results.txt
+Echo "SAME s6-nothing-changed-while-away list-6a.txt list-6.txt" >>RESULTS:results.txt
 Echo "CONTAINS s6-report-says-try-again s6.txt try again" >>RESULTS:results.txt
 Echo "go" >RESULTS:host11
 Wait 15
