@@ -158,6 +158,8 @@ FINISH = """; {name} {version}: finishes the installation of the package manager
 ;   seed/Packages        to  TARGETPackages               the applications
 ;   seed/apps            to  TARGETPackages/.apkg         their registry
 ;   seed/apps-sources    to  TARGETPackages.apkg-sources  the software sources
+;   seed/apps-objects    to  TARGETPackages.apkg-objects  the applications' files
+;                            by digest, from which apkg repairs them offline
 ;
 ; Then the system, apkg and every application are verified; an application
 ; whose files lost their protection bits in a copy is repaired first.
@@ -221,6 +223,12 @@ Else
       Skip failed
     EndIf
   EndIf
+  If EXISTS @S@/apps-objects
+    If EXISTS @T@Packages.apkg-objects
+      Echo >>@LOG@ "{{target}}Packages.apkg-objects exists already; it is not replaced."
+      Skip failed
+    EndIf
+  EndIf
   MakeDir >NIL: @P@
   If EXISTS @S@/system-sources
     Echo >@P@/had-system-sources "yes"
@@ -233,6 +241,9 @@ Else
   EndIf
   If EXISTS @S@/apps-sources
     Echo >@P@/had-apps-sources "yes"
+  EndIf
+  If EXISTS @S@/apps-objects
+    Echo >@P@/had-apps-objects "yes"
   EndIf
   ; Written last: a run is taken up only with everything above in place.
   Echo >@P@/started "started"
@@ -326,6 +337,13 @@ If EXISTS @S@/apps-sources
   EndIf
 EndIf
 @STOP:apps-sources@
+If EXISTS @S@/apps-objects
+  Rename @S@/apps-objects @T@Packages.apkg-objects QUIET
+  If WARN
+    Echo >>@LOG@ "Moving the applications' files by digest to {{target}}Packages.apkg-objects failed."
+    Skip undo
+  EndIf
+EndIf
 
 {identity}
 @STOP:identity@
@@ -363,6 +381,11 @@ Lab undo
 ; Only what the seed held when the run started goes back; what was on the
 ; disk before stays.
 Echo >>@LOG@ "Putting apkg's records back into the seed."
+If EXISTS @P@/had-apps-objects
+  If EXISTS @T@Packages.apkg-objects
+    Rename @T@Packages.apkg-objects @S@/apps-objects QUIET
+  EndIf
+EndIf
 If EXISTS @P@/had-apps-sources
   If EXISTS @T@Packages.apkg-sources
     Rename @T@Packages.apkg-sources @S@/apps-sources QUIET
@@ -719,6 +742,9 @@ def make_seed(tree, c, apkg_src, has_apkg_package):
                 os.link(item, seed / 'Packages' / item.name)
         if (tree / 'Packages.apkg-sources').exists():
             link_tree(tree / 'Packages.apkg-sources', seed / 'apps-sources')
+        if (tree / 'Packages.apkg-objects').exists():
+            # Only in the seed: the boot medium does not repair itself.
+            shutil.move(tree / 'Packages.apkg-objects', seed / 'apps-objects')
     fill = dict(name=c['name'], version=c['version'], drawer=SETUP_DRAWER, variable=SETUP_VARIABLE,
                 stop=STOP_VARIABLE, strict=' --strict' if has_strict_verify(tree) else '')
     renew = has_root_renew(tree)
@@ -912,9 +938,12 @@ def main():
         run(apkg, 'source-list', apps)
     # The settings and kept indexes of the sources stay (SYS:Packages.apkg-
     # sources): PkgManager shows the catalogues before the first refresh.
-    # The history of this build and the fetched archives stay here.
+    # So do the applications' files by digest (SYS:Packages.apkg-objects),
+    # from which apkg repairs them offline: InstallAROS leaves out their
+    # protection bits. The history of this build and the fetched archives
+    # stay here.
     for side in tree.glob('Packages.apkg-*'):
-        if side.name != 'Packages.apkg-sources':
+        if side.name not in ('Packages.apkg-sources', 'Packages.apkg-objects'):
             remove(side)
 
     say('checking the registered system')

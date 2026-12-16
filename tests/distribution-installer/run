@@ -47,6 +47,7 @@ C:apkg >RESULTS:inventory-limpet.txt *>RESULTS:inventory-limpet-errors.txt sourc
 
 ; Back into the seed, as InstallAROS left it without the post-install step.
 Rename SYS:Packages.apkg-sources SYS:System/apkg/seed/apps-sources QUIET
+Rename SYS:Packages.apkg-objects SYS:System/apkg/seed/apps-objects QUIET
 Rename SYS:Packages/.apkg SYS:System/apkg/seed/apps QUIET
 Rename SYS:Packages SYS:System/apkg/seed/Packages QUIET
 Rename SYS:.apkg-sources SYS:System/apkg/seed/system-sources QUIET

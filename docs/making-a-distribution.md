@@ -217,8 +217,10 @@ among them. Your ISO therefore carries a copy of apkg's records in
 which:
 
 1. moves (renames) the records and the applications into place:
-   `.apkg`, `.apkg-sources`, `Packages` with its registry, and
-   `Packages.apkg-sources` on the new system. From the boot medium the
+   `.apkg`, `.apkg-sources`, `Packages` with its registry,
+   `Packages.apkg-sources`, and `Packages.apkg-objects` (the applications'
+   files by digest, from which apkg repairs them offline) on the new
+   system. From the boot medium the
    applications are copied with their protection bits instead, which
    InstallAROS leaves out;
 2. gives both roots identities of their own (`apkg root-renew`);
