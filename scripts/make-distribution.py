@@ -746,14 +746,19 @@ SYSTEM_COMMAND = """; {name}: {what} the installed system on TARGET from the dis
 .KET }}
 FailAt 21
 Stack 8388608
+; apkg's status, taken right after it (Else and EndIf set RC again), is
+; this command's return code. AmigaDOS names ignore case: not called rc.
 If "{{channel}}" EQ ""
   C:apkg channel-update {{target}} {source} {channel} aros-base --policy SYS:S/SystemPolicy{extra} --yes
+  Set apkgstatus $RC
 Else
   C:apkg channel-update {{target}} {{channel}} {channel} aros-base --policy SYS:S/SystemPolicy{extra} --yes
+  Set apkgstatus $RC
 EndIf
-If $RC GT 0 VAL
-  Echo "apkg refused or stopped (status $RC); nothing was changed that it could not finish. Run the command again to finish an interrupted update."
+If $apkgstatus GT 0 VAL
+  Echo "apkg refused or stopped (status $apkgstatus); nothing was changed that it could not finish. Run the command again to finish an interrupted update."
 EndIf
+Quit $apkgstatus
 """
 # Files of the ISO medium, not of a system.
 MEDIUM_FILES = ['boot.catalog', 'efi.img', '.backdrop', 'disk.info', 'mach_kernel',

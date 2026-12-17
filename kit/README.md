@@ -91,7 +91,12 @@ with what you published last time, so the new release is added to it:
 `published/` holds your last `channel/` and `repository/`. Installed systems update from the boot ISO of
 the new release with `Execute S:apkg-update-system DH0:` (decision 10 of
 `docs/making-a-distribution.md` in aros-snapshots), and the new and
-updated applications appear in PkgManager. Users of an older ISO install
+updated applications appear in PkgManager. The command's return code is
+apkg's status: 0 when the system was updated. After any other status
+nothing was changed that a second run cannot finish, so run it again once
+the cause is fixed (a network, a full disk). `Execute S:apkg-repair-system DH0:`
+puts back system files that were changed or deleted. Systems built with
+kit 0.9.0-rc1 update the same way from an ISO made with a later kit. Users of an older ISO install
 from it and then update. Keep the same keys, repository and AROS Packages
 trust: an installed system accepts only the trust policy it was built
 with.

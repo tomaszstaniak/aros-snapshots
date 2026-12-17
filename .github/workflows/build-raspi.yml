@@ -15,6 +15,9 @@ on:
       ref:
         description: Commit, tag or branch of aros-development-team/AROS; "nightly" = the commit of the newest official raspi-aarch64 nightly
         default: nightly
+      apkg_ref:
+        description: A trial with another apkg-fusion commit than .github/apkg-ref-nightly; never published, the release files are kept as an artifact
+        default: ''
       publish:
         description: Publish the variants that started as a release of this repository
         type: boolean
@@ -46,8 +49,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: The apkg-fusion commit snapshots ship (.github/apkg-ref-nightly)
-        run: echo "APKG_REF=$(cat .github/apkg-ref-nightly)" >> "$GITHUB_ENV"
+      - name: The apkg-fusion commit snapshots ship (.github/apkg-ref-nightly, or a trial's)
+        run: |
+          ref="${{ inputs.apkg_ref }}"
+          if [ -n "$ref" ] && [ "${{ inputs.publish }}" = true ]; then
+            echo "::error::a trial with another apkg-fusion commit is never published"; exit 1
+          fi
+          echo "APKG_REF=${ref:-$(cat .github/apkg-ref-nightly)}" >> "$GITHUB_ENV"
 
       - name: Fetch sources
         id: src
@@ -119,8 +127,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: The apkg-fusion commit snapshots ship (.github/apkg-ref-nightly)
-        run: echo "APKG_REF=$(cat .github/apkg-ref-nightly)" >> "$GITHUB_ENV"
+      - name: The apkg-fusion commit snapshots ship (.github/apkg-ref-nightly, or a trial's)
+        run: |
+          ref="${{ inputs.apkg_ref }}"
+          if [ -n "$ref" ] && [ "${{ inputs.publish }}" = true ]; then
+            echo "::error::a trial with another apkg-fusion commit is never published"; exit 1
+          fi
+          echo "APKG_REF=${ref:-$(cat .github/apkg-ref-nightly)}" >> "$GITHUB_ENV"
 
       - name: Fetch and pack the sources
         env:
@@ -157,8 +170,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: The apkg-fusion commit snapshots ship (.github/apkg-ref-nightly)
-        run: echo "APKG_REF=$(cat .github/apkg-ref-nightly)" >> "$GITHUB_ENV"
+      - name: The apkg-fusion commit snapshots ship (.github/apkg-ref-nightly, or a trial's)
+        run: |
+          ref="${{ inputs.apkg_ref }}"
+          if [ -n "$ref" ] && [ "${{ inputs.publish }}" = true ]; then
+            echo "::error::a trial with another apkg-fusion commit is never published"; exit 1
+          fi
+          echo "APKG_REF=${ref:-$(cat .github/apkg-ref-nightly)}" >> "$GITHUB_ENV"
 
       - name: Free disk space
         run: |
@@ -286,6 +304,7 @@ jobs:
             "--configure=$OPTIONS" --compiler "$(ls "$ROOT"/toolchain/bin/clang 2>/dev/null || ls "$ROOT"/toolchain/*/bin/clang | head -n 1)" \
             --extra "qemu_start=$(python3 -c "import json;print(json.load(open('$ROOT/start-test/report.json'))['boot_seconds'])") s" \
             --extra "sources=aros-$day-${SHA:0:8}-sources.tar.xz" \
+            --extra "apkg=$APKG_REPO@$APKG_REF" \
             --artifacts "$out" --out "$out/$name-manifest.json"
           (cd "$out" && sha256sum * > "$name-SHA256SUMS")
           ls -la "$out"
@@ -323,8 +342,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: The apkg-fusion commit snapshots ship (.github/apkg-ref-nightly)
-        run: echo "APKG_REF=$(cat .github/apkg-ref-nightly)" >> "$GITHUB_ENV"
+      - name: The apkg-fusion commit snapshots ship (.github/apkg-ref-nightly, or a trial's)
+        run: |
+          ref="${{ inputs.apkg_ref }}"
+          if [ -n "$ref" ] && [ "${{ inputs.publish }}" = true ]; then
+            echo "::error::a trial with another apkg-fusion commit is never published"; exit 1
+          fi
+          echo "APKG_REF=${ref:-$(cat .github/apkg-ref-nightly)}" >> "$GITHUB_ENV"
 
       - name: Fetch the variants that passed
         uses: actions/download-artifact@v4

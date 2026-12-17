@@ -17,6 +17,9 @@ on:
         description: Also build contrib and the ports (takes hours)
         type: boolean
         default: false
+      apkg_ref:
+        description: A trial with another apkg-fusion commit than .github/apkg-ref-nightly; never published, the release files are kept as an artifact
+        default: ''
       publish:
         description: Publish the tested ISO as a release of this repository
         type: boolean
@@ -45,8 +48,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: The apkg-fusion commit snapshots ship (.github/apkg-ref-nightly)
-        run: echo "APKG_REF=$(cat .github/apkg-ref-nightly)" >> "$GITHUB_ENV"
+      - name: The apkg-fusion commit snapshots ship (.github/apkg-ref-nightly, or a trial's)
+        run: |
+          ref="${{ inputs.apkg_ref }}"
+          if [ -n "$ref" ] && [ "${{ inputs.publish }}" = true ]; then
+            echo "::error::a trial with another apkg-fusion commit is never published"; exit 1
+          fi
+          echo "APKG_REF=${ref:-$(cat .github/apkg-ref-nightly)}" >> "$GITHUB_ENV"
 
       - name: Fetch sources
         id: src
@@ -111,8 +119,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: The apkg-fusion commit snapshots ship (.github/apkg-ref-nightly)
-        run: echo "APKG_REF=$(cat .github/apkg-ref-nightly)" >> "$GITHUB_ENV"
+      - name: The apkg-fusion commit snapshots ship (.github/apkg-ref-nightly, or a trial's)
+        run: |
+          ref="${{ inputs.apkg_ref }}"
+          if [ -n "$ref" ] && [ "${{ inputs.publish }}" = true ]; then
+            echo "::error::a trial with another apkg-fusion commit is never published"; exit 1
+          fi
+          echo "APKG_REF=${ref:-$(cat .github/apkg-ref-nightly)}" >> "$GITHUB_ENV"
 
       - name: Free disk space
         run: |
@@ -272,6 +285,36 @@ jobs:
             --notes-file "$ROOT/notes.md" "$out"/*
           echo "Published [$tag]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$tag)" >> "$GITHUB_STEP_SUMMARY"
           echo "published=1" >> "$GITHUB_OUTPUT"
+
+      # A trial with another apkg-fusion commit: the files a release would
+      # hold, kept as an artifact (a mirror for tests, never a release).
+      - name: Keep a trial's release files
+        if: inputs.apkg_ref != ''
+        env:
+          SHA: ${{ needs.toolchain.outputs.sha }}
+        run: |
+          day=$(TZ=UTC git -C "$ROOT/src" log -1 --date=format-local:%Y%m%d --format=%cd)
+          name="$day-${SHA:0:8}"
+          out="$ROOT/trial-release" && mkdir -p "$out"
+          cp "$ISO" "$out/aros-$TARGET-$name.iso"
+          cp "$ROOT/manifest.sha256" "$out/aros-$TARGET-$name-files.sha256"
+          when=$(git -C "$ROOT/src" log -1 --format=%cI)
+          scripts/pack-tree.sh "$ROOT/build/bin/$TARGET/AROS/Developer" "$out/aros-$TARGET-$name-sdk.tar.xz" "aros-$TARGET-$name-sdk" "$when"
+          scripts/pack-sources.sh "$ROOT/src" "$out/aros-$name-sources.tar.xz" "aros-$name"
+          python3 scripts/make-manifest.py --src "$ROOT/src" --target "$TARGET" \
+            "--configure=--target=$TARGET --enable-build-type=nightly" --compiler "$ROOT/toolchain/x86_64-aros-gcc" \
+            --extra "apkg=$APKG_REPO@$APKG_REF" --artifacts "$out" --out "$out/aros-$TARGET-$name-manifest.json"
+          (cd "$out" && sha256sum * > SHA256SUMS)
+          echo "- trial with apkg-fusion $APKG_REF: release files kept as the artifact trial-release-$name (not published)" >> "$GITHUB_STEP_SUMMARY"
+          echo "TRIAL_NAME=$name" >> "$GITHUB_ENV"
+
+      - name: Upload a trial's release files
+        if: inputs.apkg_ref != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: trial-release-${{ env.TRIAL_NAME }}
+          retention-days: 14
+          path: /home/runner/aros/trial-release
 
       # InstallAROS puts the system from the ISO on an empty hard disk; the
       # disk is started without the CD, installed over once more and started
@@ -436,8 +479,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: The apkg-fusion commit snapshots ship (.github/apkg-ref-nightly)
-        run: echo "APKG_REF=$(cat .github/apkg-ref-nightly)" >> "$GITHUB_ENV"
+      - name: The apkg-fusion commit snapshots ship (.github/apkg-ref-nightly, or a trial's)
+        run: |
+          ref="${{ inputs.apkg_ref }}"
+          if [ -n "$ref" ] && [ "${{ inputs.publish }}" = true ]; then
+            echo "::error::a trial with another apkg-fusion commit is never published"; exit 1
+          fi
+          echo "APKG_REF=${ref:-$(cat .github/apkg-ref-nightly)}" >> "$GITHUB_ENV"
 
       - name: Free disk space
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
