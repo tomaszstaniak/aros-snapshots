@@ -7,7 +7,7 @@ Echo "started" >RESULTS:started
 Stack 8388608
 Execute testinput:settings
 testinput:apkg >RESULTS:verify.txt *>RESULTS:verify-errors.txt verify SYS: eleven --strict
-Echo "VERIFY eleven-verifies-after-start verify.txt eleven 0.7" >>RESULTS:results.txt
+Echo "VERIFY eleven-verifies-after-start verify.txt eleven 0.9" >>RESULTS:results.txt
 Assign >RESULTS:assigns.txt
 Echo "CONTAINS emuv11-assign-made assigns.txt EmuV11" >>RESULTS:results.txt
 Copy SYS:Prefs/Env-Archive/SYS/Packages/EmuV0 RAM:emuv0

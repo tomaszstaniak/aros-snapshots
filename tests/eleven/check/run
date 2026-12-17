@@ -6,10 +6,11 @@ Echo "started" >RESULTS:started
 Stack 8388608
 Execute testinput:settings
 testinput:apkg >RESULTS:verify.txt *>RESULTS:verify-errors.txt verify SYS: eleven
-Echo "VERIFY eleven-verifies-after-start verify.txt eleven 0.7" >>RESULTS:results.txt
+Echo "VERIFY eleven-verifies-after-start verify.txt eleven 0.9" >>RESULTS:results.txt
 Assign >RESULTS:assigns.txt
 Echo "CONTAINS emuv0-assign-made assigns.txt EmuV0" >>RESULTS:results.txt
 Echo "CONTAINS emuv11-assign-made assigns.txt EmuV11" >>RESULTS:results.txt
+Echo "CONTAINS libsv11-assign-made assigns.txt LIBSV11" >>RESULTS:results.txt
 testinput:apkg >RESULTS:running.txt *>RESULTS:running-errors.txt channel-update SYS: testinput:channel-r2 $elevenchannel eleven --policy testinput:policy.json --yes
 Echo "STATUS running-system-refused running.txt refused" >>RESULTS:results.txt
 testinput:apkg >RESULTS:info.txt *>RESULTS:info-errors.txt info SYS: eleven installedrevision

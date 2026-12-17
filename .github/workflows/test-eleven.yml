@@ -1,12 +1,15 @@
 name: Test a system package from an author's archive (Eleven)
 
 # A system package that puts files into SYS: (deadwood's Eleven), from the
-# author's own test archive, which is downloaded here and never published.
-# It goes the way of an AROS Packages author: apkg-pack checks the archive
-# with the author's manifest and submits it to a catalogue (a local copy,
-# throwaway keys), a maintainer's review row admits it, and mkchannel.py
-# makes the signed channel with its upstream/ parts. Revision 2 is the same
-# archive with one file changed, submitted the same way. The guest has no
+# author's published archive, downloaded from the author's address and never
+# published here. It goes the way of an independent AROS Packages author
+# with the public tools: apkg-pack (built as the .pyz authors download)
+# writes the manifest from the archive (init), checks it, shows the
+# submission (submit --dry-run, which downloads the archive again) and
+# submits it to a catalogue (a local copy, throwaway keys); a maintainer's
+# review row admits that archive by its SHA-256, and mkchannel.py makes the
+# signed channel with its upstream/ parts. Revision 2 is the same archive
+# with one file changed, submitted the same way with revision = 2. The guest has no
 # network, so tools/upstream-pkg.py writes each entry's archive from the
 # author's archive as apkg would, byte for byte, beside the channel. Then:
 #   1. the snapshot is installed with InstallAROS;
@@ -33,11 +36,14 @@ on:
         description: Tag of the snapshot
         default: snapshot-20261213-ac8f8469
       archive:
-        description: The author's test archive
-        default: https://axrt.org/development/eleven/eleven.x86_64-aros-202612.zip
+        description: The author's published archive
+        default: https://axrt.org/download/eleven/x86_64-v1/Eleven-0.9.x86_64-aros-202612.zip
+      version:
+        description: The version the author gives the package
+        default: "0.9"
       arospkg_ref:
         description: Commit of tomaszstaniak/arospkg (apkg-pack, mkchannel.py, upstream-pkg.py)
-        default: f5eba0b5e7998590126952f11be70757d219e59f
+        default: f163e2e9656a574dd432b6656a0768f5e3aca128
       apkg_ref:
         description: Branch or commit of pomaros/apkg-fusion
         default: d0e7329f79917f4f9f13e42e1fb65608ceea7be3
@@ -96,24 +102,44 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          w="$ROOT/work"; P="$ROOT/arospkg"; mkdir -p "$w/uploads" "$w/index/manifests"
+          w="$ROOT/work"; P="$ROOT/arospkg"; mkdir -p "$w/uploads" "$w/index/manifests" "$w/author"
           git init -q "$P" && git -C "$P" fetch -q --depth 1 https://github.com/tomaszstaniak/arospkg "${{ inputs.arospkg_ref }}"
           git -C "$P" checkout -q FETCH_HEAD
           echo "arospkg $(git -C "$P" rev-parse --short HEAD)" >> "$GITHUB_STEP_SUMMARY"
-          url="${{ inputs.archive }}"; zip1="$w/uploads/${url##*/}"
+          # The author's tool is the single file authors download.
+          python3 "$P/tools/make-apkg-pack.py" --output "$w/apkg-pack.pyz" >/dev/null
+          pack() { python3 "$w/apkg-pack.pyz" "$@"; }
+          echo "- apkg-pack $(pack --version)" >> "$GITHUB_STEP_SUMMARY"
+          url="${{ inputs.archive }}"; zip1="$w/author/${url##*/}"
           curl -fsSL --retry 3 -o "$zip1" "$url"
+          cp "$zip1" "$w/uploads/"
           echo "- author's archive: $url, SHA-256 $(sha256sum "$zip1" | cut -c1-64)" >> "$GITHUB_STEP_SUMMARY"
-          # Revision 2: the same archive with one file changed.
+          # The author describes the archive once (docs/guide/aros-packages.md of arospkg).
+          pack init "$zip1" --non-interactive --id eleven --version "${{ inputs.version }}" --revision 1 \
+            --summary "Run ABIv0/ABIv11 software on mainline AROS" --category emulation \
+            --kind system --arch x86_64 --abi v1 --no-requires --no-depends
+          mf="$w/author/$(basename "${zip1%.*}").arospkg.toml"
+          { echo '```toml'; cat "$mf"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          grep -q 'Prefs/Env-Archive/SYS/Packages/EmuV0' "$mf"
+          if grep -q '^subdir' "$mf"; then echo "a system package's archive is the volume: no subdir"; exit 1; fi
+          pack check --manifest "$mf" "$zip1" | tail -n 3
+          pack submit "$url" --manifest "$mf" --dry-run | tail -n 4
+          # Revision 2: the same archive with one file changed, at a new address.
           mkdir -p "$w/r2" && (cd "$w/r2" && unzip -q "$zip1" && printf '; revision 2\n' >> System/EmuV11/S/Package-Startup \
             && zip -q -r -X "$w/uploads/eleven-r2.zip" .)
+          sed 's/^revision .*/revision        = 2/' "$mf" > "$w/author/eleven-r2.toml"
           bash "$P/tools/make-channel-keys.sh" "$ROOT/apkg" "$w/keys" > /dev/null
           day=16
           for r in 1 2; do
             z=$([ $r = 1 ] && echo "$zip1" || echo "$w/uploads/eleven-r2.zip")
             u=$([ $r = 1 ] && echo "$url" || echo "https://example.org/eleven-r2.zip")
-            printf 'id = "eleven"\nversion = "0.7"\nrevision = %s\nsummary = "Run ABIv0/ABIv11 software on mainline AROS"\ncategory = "emulation"\narch = "x86_64"\nabi = "v1"\nkind = "system"\ndepends_checked = true\nconfig = ["Prefs/Env-Archive/SYS/Packages/EmuV0", "Prefs/Env-Archive/SYS/Packages/EmuV11"]\n' "$r" > "$w/eleven.toml"
-            python3 "$P/tools/apkg-pack" check --manifest "$w/eleven.toml" "$z" | tail -n 3
-            python3 "$P/tools/apkg-pack" submit "$u" --manifest "$w/eleven.toml" --index "$w/index" --use-local-copy "$z" | tail -n 3
+            m=$([ $r = 1 ] && echo "$mf" || echo "$w/author/eleven-r2.toml")
+            pack check --manifest "$m" "$z" | tail -n 3
+            if [ $r = 1 ]; then
+              pack submit "$u" --manifest "$m" --index "$w/index" | tail -n 3
+            else
+              pack submit "$u" --manifest "$m" --index "$w/index" --use-local-copy "$z" | tail -n 3
+            fi
             # The maintainer's review of this archive (every path checked).
             sha=$(python3 -c "import tomllib,sys;print(tomllib.load(open(sys.argv[1],'rb'))['sha256'])" "$w/index/manifests/eleven.x86_64.v1.toml")
             printf '[[package]]\nid = "eleven"\narch = "x86_64"\nabi = "v1"\nsha256 = "%s"\n' "$sha" > "$w/index/system-packages.toml"
