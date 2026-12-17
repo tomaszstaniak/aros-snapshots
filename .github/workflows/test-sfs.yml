@@ -33,7 +33,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: ${{ fromJSON(inputs.variants || '["whole", "whole-noblob", "minimal", "whole-blobfirst", "whole-fullformat", "whole-1g", "whole-8g", "many-small", "main-volume", "seq-whole", "seq-nodelete", "seq-nodu", "seq-minimal"]') }}
+        variant: ${{ fromJSON(inputs.variants || '["whole", "whole-noblob", "minimal", "whole-blobfirst", "whole-fullformat", "whole-1g", "whole-8g", "many-small", "main-volume", "seq-whole", "seq-nodelete", "seq-nodu", "seq-minimal", "seq-du-upd", "seq-dir", "seq-flush-du", "seq-norecycled", "seq-check"]') }}
         repeat: [1, 2]
     steps:
       - uses: actions/checkout@v4
@@ -82,7 +82,7 @@ jobs:
             whole-8g) mb=8192 ;;
             many-small) drawers=""; small=20000 ;;
             main-volume) partition=no; target="DH0:SFSLoad"; volume="DH0:" ;;
-            seq-*) seq=yes; target="UPD:"; blob=no ;;
+            seq-*) seq=yes; target="UPD:"; blob=no; [ "$v" = seq-norecycled ] && format=norecycled ;;
           esac
           [ "$v" = seq-minimal ] && drawers="$min"
           # The large file: the size of the archive of aros-base the
@@ -122,10 +122,15 @@ jobs:
               echo "Copy testinput:settings testinput:expected UPD:Work/ QUIET"
               echo "Copy testinput:channel UPD:Work/channel ALL QUIET"
               echo "Echo \"takeover\" >UPD:Work/takeover"
-              if [ "$v" != seq-nodu ]; then
-                echo "testinput:du UPD: >RESULTS:du-upd.txt"
-                echo "testinput:du SYS: >RESULTS:du-sys.txt"
-              fi
+              [ "$v" = seq-flush-du ] && echo "testinput:flush UPD: >RESULTS:flush-before-du.txt"
+              [ "$v" = seq-check ] && echo "C:SFSCheck UPD: >RESULTS:sfscheck-before-du.txt"
+              case "$v" in
+                seq-nodu) ;;
+                seq-du-upd) echo "testinput:du UPD: >RESULTS:du-upd.txt" ;;
+                seq-dir) echo "Dir UPD: ALL >RESULTS:dir-upd.txt"; echo "Dir SYS: ALL >RESULTS:dir-sys.txt" ;;
+                *) echo "testinput:du UPD: >RESULTS:du-upd.txt"; echo "testinput:du SYS: >RESULTS:du-sys.txt" ;;
+              esac
+              [ "$v" = seq-check ] && echo "C:SFSCheck UPD: >RESULTS:sfscheck-after-du.txt"
               echo "Echo \"filled\" >RESULTS:fill-done"
             } > "$i/fill"
           else

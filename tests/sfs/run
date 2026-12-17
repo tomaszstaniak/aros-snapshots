@@ -30,7 +30,13 @@ Lab after1
 If "$partition" EQ "yes"
   If "$format" EQ "full"
     Format DRIVE=UPD: NAME=Load NOICONS <NIL: >RESULTS:format.txt
-  Else
+  EndIf
+  If "$format" EQ "norecycled"
+    ; SFS's own format without the .recycled drawer that keeps deleted files.
+    Echo "y" >RAM:yes
+    C:SFSformat DEVICE=UPD: NAME=Load NORECYCLED <RAM:yes >RESULTS:format.txt
+  EndIf
+  If "$format" EQ "quick"
     Format DRIVE=UPD: NAME=Load QUICK NOICONS <NIL: >RESULTS:format.txt
   EndIf
 EndIf
