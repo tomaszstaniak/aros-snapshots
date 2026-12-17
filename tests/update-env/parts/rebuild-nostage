@@ -1,0 +1,26 @@
+; Scenario "rebuild-nostage": the environment made again right after the
+; takeover, with nothing staged before, then one update from it.
+Execute TESTINPUT:makeenv 2
+If EXISTS Update:Work/Stage
+  Echo "PASS environment-made-again" >>RESULTS:results.txt
+Else
+  Echo "FAIL environment-made-again" >>RESULTS:results.txt
+EndIf
+Execute testinput:step begin stage-u1
+testinput:apkg >RESULTS:stage-u1.txt *>RESULTS:stage-u1-errors.txt system-stage SYS: Update:Work/Stage $chan aros-base TESTINPUT:channel-1
+Echo "stage-u1 $RC" >>RESULTS:rc.txt
+Execute testinput:step end stage-u1
+Copy TESTINPUT:env-update DH0:boot/grub/apkg-env
+Execute TESTINPUT:flushall 2
+Echo "env" >RESULTS:envwant3
+Execute testinput:step begin restart-3
+Echo "reboot" >RESULTS:reboot3
+Wait 300
+Quit
+
+Lab after3
+Execute testinput:step end restart-3
+Echo "STATUS update-1-applied-from-the-new-environment env3.txt ok" >>RESULTS:results.txt
+testinput:apkg >RESULTS:verify-1.txt verify SYS: aros-base --strict
+Echo "VERIFY system-is-update-1 verify-1.txt aros-base $v1" >>RESULTS:results.txt
+Echo "done" >RESULTS:done

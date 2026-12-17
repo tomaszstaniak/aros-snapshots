@@ -1,0 +1,9 @@
+; step begin|end NAME: marks a step of a guest script in RESULTS:steps.txt,
+; with the time, for the harness's per-step time limits (install-test.py
+; --step-timeouts). The kind of a step is its name up to the first "-".
+.KEY what/A,name/A,rc
+.BRA {
+.KET }
+Date >RAM:step-date
+Echo "{what} {name} {rc} " NOLINE >>RESULTS:steps.txt
+Type RAM:step-date >>RESULTS:steps.txt

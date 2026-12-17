@@ -1,0 +1,59 @@
+; Scenario "lost-store" (the engine as it is; nothing of apkg removed by
+; hand): update A staged, its store lost, the environment refuses; then
+; update B staged on the running system, and the environment started again.
+; Which update, if any, applies is recorded and checked against what a
+; user would expect: A must not come back after B was refused.
+Execute testinput:step begin stage-A
+testinput:apkg >RESULTS:stage-A.txt *>RESULTS:stage-A-errors.txt system-stage SYS: Update:Work/Stage $chan aros-base TESTINPUT:channel-1
+Echo "stage-A $RC" >>RESULTS:rc.txt
+Execute testinput:step end stage-A
+Echo "CONTAINS update-A-staged stage-A.txt system=staged" >>RESULTS:results.txt
+Delete Update:Work/Stage/Store ALL QUIET FORCE >NIL:
+If EXISTS Update:Work/Stage/Store
+  Echo "FAIL staging-store-removed" >>RESULTS:results.txt
+Else
+  Echo "PASS staging-store-removed" >>RESULTS:results.txt
+EndIf
+Copy TESTINPUT:env-update DH0:boot/grub/apkg-env
+Execute TESTINPUT:flushall 2
+Echo "env" >RESULTS:envwant3
+Execute testinput:step begin restart-3
+Echo "reboot" >RESULTS:reboot3
+Wait 300
+Quit
+
+Lab after3
+Execute testinput:step end restart-3
+Echo "CONTAINS lost-store-refused env3.txt not applied" >>RESULTS:results.txt
+Copy DH0:boot/grub/apkg-env RESULTS:env-after-3.txt
+Echo "CONTAINS normal-start-after-refusal env-after-3.txt apkg_mode=normal" >>RESULTS:results.txt
+testinput:apkg >RESULTS:verify-after-refusal.txt verify SYS: aros-base --strict
+Echo "VERIFY system-unchanged-after-refusal verify-after-refusal.txt aros-base $older" >>RESULTS:results.txt
+If EXISTS DH0:.apkg-transaction
+  List DH0:.apkg-transaction ALL >RESULTS:transaction-after-refusal.txt
+  Echo "FAIL no-transaction-after-refusal" >>RESULTS:results.txt
+Else
+  Echo "PASS no-transaction-after-refusal" >>RESULTS:results.txt
+EndIf
+List Update:Work/Stage ALL >RESULTS:work-after-refusal.txt
+Execute testinput:step begin stage-B
+testinput:apkg >RESULTS:stage-B.txt *>RESULTS:stage-B-errors.txt system-stage SYS: Update:Work/Stage $chan aros-base TESTINPUT:channel-2
+Echo "stage-B $RC" >>RESULTS:rc.txt
+Execute testinput:step end stage-B
+Echo "CONTAINS update-B-staged-after-A-was-refused stage-B.txt system=staged" >>RESULTS:results.txt
+List Update:Work/Stage ALL >RESULTS:work-after-stage-B.txt
+Copy TESTINPUT:env-update DH0:boot/grub/apkg-env
+Execute TESTINPUT:flushall 3
+Echo "env" >RESULTS:envwant4
+Execute testinput:step begin restart-4
+Echo "reboot" >RESULTS:reboot4
+Wait 300
+Quit
+
+Lab after4
+Execute testinput:step end restart-4
+testinput:apkg >RESULTS:verify-end.txt verify SYS: aros-base --strict
+Copy SYS:.apkg/state RESULTS:state-end.txt
+; What applied: A (version v1), B (v2) or nothing (older).
+Echo "LACKS refused-A-not-applied-later verify-end.txt aros-base $v1" >>RESULTS:results.txt
+Echo "done" >RESULTS:done

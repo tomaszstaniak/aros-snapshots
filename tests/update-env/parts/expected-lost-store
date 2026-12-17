@@ -1,0 +1,10 @@
+environment-took-the-system-over
+lost-store-refused
+no-transaction-after-refusal
+normal-start-after-refusal
+refused-A-not-applied-later
+staging-store-removed
+system-registered-as-older
+system-unchanged-after-refusal
+update-A-staged
+update-B-staged-after-A-was-refused

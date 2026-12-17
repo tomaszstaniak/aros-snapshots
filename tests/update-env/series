@@ -54,7 +54,7 @@ Wait 300
 Quit
 
 Lab after1
-Execute TESTINPUT:makeenv
+Execute TESTINPUT:makeenv 1
 Copy DH0:boot/grub/grub.cfg RESULTS:grub-before.cfg
 Join DH0:boot/grub/grub.cfg TESTINPUT:grub-add.cfg AS RAM:grub.cfg
 Copy RAM:grub.cfg DH0:boot/grub/grub.cfg
@@ -158,7 +158,7 @@ Echo "STATUS update-4-applied env7.txt ok" >>RESULTS:results.txt
 testinput:apkg >RESULTS:verify-4.txt verify SYS: aros-base --strict
 Echo "VERIFY system-is-update-4 verify-4.txt aros-base $v4" >>RESULTS:results.txt
 ; The environment made again from nothing by the running system.
-Execute TESTINPUT:makeenv
+Execute TESTINPUT:makeenv 2
 If EXISTS Update:Work/Stage
   Echo "PASS environment-made-again" >>RESULTS:results.txt
 Else

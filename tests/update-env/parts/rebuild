@@ -1,0 +1,43 @@
+; Scenario "rebuild": one update applied, then the environment made again
+; from nothing by the running system, and the next update from it.
+Execute testinput:step begin stage-u1
+testinput:apkg >RESULTS:stage-u1.txt *>RESULTS:stage-u1-errors.txt system-stage SYS: Update:Work/Stage $chan aros-base TESTINPUT:channel-1
+Echo "stage-u1 $RC" >>RESULTS:rc.txt
+Execute testinput:step end stage-u1
+Copy TESTINPUT:env-update DH0:boot/grub/apkg-env
+Execute TESTINPUT:flushall 2
+Echo "env" >RESULTS:envwant3
+Execute testinput:step begin restart-3
+Echo "reboot" >RESULTS:reboot3
+Wait 300
+Quit
+
+Lab after3
+Execute testinput:step end restart-3
+Echo "STATUS update-1-applied env3.txt ok" >>RESULTS:results.txt
+Execute TESTINPUT:makeenv 2
+If EXISTS Update:Work/Stage
+  Echo "PASS environment-made-again" >>RESULTS:results.txt
+Else
+  Echo "FAIL environment-made-again" >>RESULTS:results.txt
+EndIf
+TESTINPUT:du Update: >RESULTS:du-remade.txt
+Execute testinput:step begin stage-u2
+testinput:apkg >RESULTS:stage-u2.txt *>RESULTS:stage-u2-errors.txt system-stage SYS: Update:Work/Stage $chan aros-base TESTINPUT:channel-2
+Echo "stage-u2 $RC" >>RESULTS:rc.txt
+Execute testinput:step end stage-u2
+Echo "CONTAINS update-2-staged-on-the-new-environment stage-u2.txt system=staged" >>RESULTS:results.txt
+Copy TESTINPUT:env-update DH0:boot/grub/apkg-env
+Execute TESTINPUT:flushall 3
+Echo "env" >RESULTS:envwant4
+Execute testinput:step begin restart-4
+Echo "reboot" >RESULTS:reboot4
+Wait 300
+Quit
+
+Lab after4
+Execute testinput:step end restart-4
+Echo "STATUS update-2-applied-from-the-new-environment env4.txt ok" >>RESULTS:results.txt
+testinput:apkg >RESULTS:verify-2.txt verify SYS: aros-base --strict
+Echo "VERIFY system-is-update-2 verify-2.txt aros-base $v2" >>RESULTS:results.txt
+Echo "done" >RESULTS:done

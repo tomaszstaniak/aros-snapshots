@@ -1,0 +1,67 @@
+; Scenario "updates": three updates one after the other on one partition.
+Execute testinput:step begin stage-u1
+testinput:apkg >RESULTS:stage-u1.txt *>RESULTS:stage-u1-errors.txt system-stage SYS: Update:Work/Stage $chan aros-base TESTINPUT:channel-1
+Echo "stage-u1 $RC" >>RESULTS:rc.txt
+Execute testinput:step end stage-u1
+Echo "CONTAINS update-1-staged stage-u1.txt system=staged" >>RESULTS:results.txt
+TESTINPUT:du Update: >RESULTS:du-1-staged.txt
+Copy TESTINPUT:env-update DH0:boot/grub/apkg-env
+Execute TESTINPUT:flushall 2
+Echo "env" >RESULTS:envwant3
+Execute testinput:step begin restart-3
+Echo "reboot" >RESULTS:reboot3
+Wait 300
+Quit
+
+Lab after3
+Execute testinput:step end restart-3
+Echo "STATUS update-1-applied env3.txt ok" >>RESULTS:results.txt
+testinput:apkg >RESULTS:verify-1.txt verify SYS: aros-base --strict
+Echo "VERIFY system-is-update-1 verify-1.txt aros-base $v1" >>RESULTS:results.txt
+TESTINPUT:du Update: >RESULTS:du-1-applied.txt
+Execute testinput:step begin stage-u2
+testinput:apkg >RESULTS:stage-u2.txt *>RESULTS:stage-u2-errors.txt system-stage SYS: Update:Work/Stage $chan aros-base TESTINPUT:channel-2
+Echo "stage-u2 $RC" >>RESULTS:rc.txt
+Execute testinput:step end stage-u2
+Echo "CONTAINS update-2-staged stage-u2.txt system=staged" >>RESULTS:results.txt
+TESTINPUT:du Update: >RESULTS:du-2-staged.txt
+Copy TESTINPUT:env-update DH0:boot/grub/apkg-env
+Execute TESTINPUT:flushall 3
+Echo "env" >RESULTS:envwant4
+Execute testinput:step begin restart-4
+Echo "reboot" >RESULTS:reboot4
+Wait 300
+Quit
+
+Lab after4
+Execute testinput:step end restart-4
+Echo "STATUS update-2-applied env4.txt ok" >>RESULTS:results.txt
+testinput:apkg >RESULTS:verify-2.txt verify SYS: aros-base --strict
+Echo "VERIFY system-is-update-2 verify-2.txt aros-base $v2" >>RESULTS:results.txt
+TESTINPUT:du Update: >RESULTS:du-2-applied.txt
+Execute testinput:step begin stage-u3
+testinput:apkg >RESULTS:stage-u3.txt *>RESULTS:stage-u3-errors.txt system-stage SYS: Update:Work/Stage $chan aros-base TESTINPUT:channel-3
+Echo "stage-u3 $RC" >>RESULTS:rc.txt
+Execute testinput:step end stage-u3
+Echo "CONTAINS update-3-staged stage-u3.txt system=staged" >>RESULTS:results.txt
+TESTINPUT:du Update: >RESULTS:du-3-staged.txt
+Copy TESTINPUT:env-update DH0:boot/grub/apkg-env
+Execute TESTINPUT:flushall 4
+Echo "env" >RESULTS:envwant5
+Execute testinput:step begin restart-5
+Echo "reboot" >RESULTS:reboot5
+Wait 300
+Quit
+
+Lab after5
+Execute testinput:step end restart-5
+Echo "STATUS update-3-applied env5.txt ok" >>RESULTS:results.txt
+testinput:apkg >RESULTS:verify-3.txt verify SYS: aros-base --strict
+Echo "VERIFY system-is-update-3 verify-3.txt aros-base $v3" >>RESULTS:results.txt
+TESTINPUT:du Update: >RESULTS:du-3-applied.txt
+If EXISTS SYS:update-env-user-file
+  Echo "PASS user-file-kept-through-three-updates" >>RESULTS:results.txt
+Else
+  Echo "FAIL user-file-kept-through-three-updates" >>RESULTS:results.txt
+EndIf
+Echo "done" >RESULTS:done

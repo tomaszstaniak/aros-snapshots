@@ -91,6 +91,9 @@ jobs:
           chan=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['channels']['pc-x86_64'])" "$K/identities.json")
           cp "$K/policy.json" "$i/policy.json"; rm -rf "$K"
           printf 'SetEnv chan %s\nSetEnv older %s\nSetEnv newer %s\nSetEnv next %s\n' "$chan" "$old" "$new" "$next" > "$i/settings"
+          # The update disk is the primary slave (ATA unit 1); as secondary slave,
+          # behind the CD, its SFS volume was damaged under load.
+          echo "SetEnv updunit 1" >> "$i/settings"
           # GRUB's environment block: exactly 1024 bytes.
           python3 - "$i" <<'PY'
           import sys
@@ -167,7 +170,7 @@ jobs:
           s="--summary $GITHUB_STEP_SUMMARY"
           python3 scripts/install-test.py --iso "$(ls "$ROOT"/older/*.iso)" --out "$ROOT/results/install" --accel "$accel" --keep-disk "$ROOT/disk.img" $s
           python3 scripts/install-test.py --run-on-disk "$ROOT/disk.img" --tests-input "$ROOT/input" --name env \
-            --extra-disk "$ROOT/update.img" --extra-disk-mb 3072 --reset-wait envdone --max-restarts 8 \
+            --extra-disk "$ROOT/update.img" --extra-disk-mb 3072 --extra-disk-primary --reset-wait envdone --max-restarts 8 \
             --title "Update environment (${{ matrix.contents }}): own kernel, takeover, update, interrupted update, repair of a damaged kernel, three failed starts, rescue" \
             --out "$ROOT/results/env" --accel "$accel" --run-timeout 2400 $s
           { echo "### The update environment's logs"; echo '```'; cat "$ROOT"/results/env/env/env*.txt 2>/dev/null | cut -c1-160; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

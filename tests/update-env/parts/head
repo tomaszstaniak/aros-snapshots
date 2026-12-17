@@ -1,0 +1,77 @@
+; Update partition prototype, one scenario (head + the scenario, joined by
+; the workflow). The head: partition (restart), the environment made,
+; the installed system taken over by it (restart into the environment).
+; Every step is marked in RESULTS:steps.txt (testinput:step) for the
+; harness's per-step time limits; return codes go to RESULTS:rc.txt.
+FailAt 21
+Stack 8388608
+Execute testinput:settings
+If EXISTS RESULTS:reboot9
+  Echo "started" >RESULTS:started9
+  Skip after9
+EndIf
+If EXISTS RESULTS:reboot8
+  Echo "started" >RESULTS:started8
+  Skip after8
+EndIf
+If EXISTS RESULTS:reboot7
+  Echo "started" >RESULTS:started7
+  Skip after7
+EndIf
+If EXISTS RESULTS:reboot6
+  Echo "started" >RESULTS:started6
+  Skip after6
+EndIf
+If EXISTS RESULTS:reboot5
+  Echo "started" >RESULTS:started5
+  Skip after5
+EndIf
+If EXISTS RESULTS:reboot4
+  Echo "started" >RESULTS:started4
+  Skip after4
+EndIf
+If EXISTS RESULTS:reboot3
+  Echo "started" >RESULTS:started3
+  Skip after3
+EndIf
+If EXISTS RESULTS:reboot2
+  Echo "started" >RESULTS:started2
+  Skip after2
+EndIf
+If EXISTS RESULTS:reboot1
+  Echo "started" >RESULTS:started1
+  Skip after1
+EndIf
+Echo "started" >RESULTS:started
+Execute testinput:step begin partition
+Partition DEVICE=ata.device UNIT=$updunit SYSNAME=UPD SYSTYPE=SFS WIPE FORCE QUIET >RESULTS:partition.txt
+Echo "partition $RC" >>RESULTS:rc.txt
+Execute testinput:step end partition
+Echo "reboot" >RESULTS:reboot1
+Wait 300
+Quit
+
+Lab after1
+Execute testinput:step begin mount-update
+Info >RESULTS:info-1.txt
+Execute testinput:step end mount-update
+Execute TESTINPUT:makeenv 1
+Copy DH0:boot/grub/grub.cfg RESULTS:grub-before.cfg
+Join DH0:boot/grub/grub.cfg TESTINPUT:grub-add.cfg AS RAM:grub.cfg
+Copy RAM:grub.cfg DH0:boot/grub/grub.cfg
+Echo "takeover" >Update:Work/takeover
+Copy TESTINPUT:env-update DH0:boot/grub/apkg-env
+Execute TESTINPUT:flushall 1
+Echo "env" >RESULTS:envwant2
+Execute testinput:step begin restart-2
+Echo "reboot" >RESULTS:reboot2
+Wait 300
+Quit
+
+Lab after2
+Execute testinput:step end restart-2
+Echo "STATUS environment-took-the-system-over env2.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:list-2.txt list SYS:
+Echo "CONTAINS system-registered-as-older list-2.txt aros-base $older" >>RESULTS:results.txt
+Echo "mine" >SYS:update-env-user-file
+TESTINPUT:du Update: >RESULTS:du-registered.txt

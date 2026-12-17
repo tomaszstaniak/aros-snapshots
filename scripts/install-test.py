@@ -118,6 +118,44 @@ def copy_system(m):
     return ok
 
 
+def results_text(disk, name):
+    r = subprocess.run(['mtype', '-i', f'{disk}@@{gt.PART_OFFSET}', f'::{name}'], capture_output=True)
+    return r.stdout.decode('latin-1') if r.returncode == 0 else ''
+
+
+class StepWatch:
+    """Steps a guest script marks in RESULTS:steps.txt with lines "begin NAME"
+    and "end NAME" (tests/tools/step). A step still open after the limit for
+    its kind (the part of NAME before the first '-') is reported, with a
+    picture, and the run stops there. Times are measured on this machine."""
+
+    def __init__(self, spec):
+        self.limits = {}
+        for part in filter(None, (spec or '').split(',')):
+            k, v = part.split('=')
+            self.limits[k.strip()] = int(v)
+        self.seen = {}
+
+    def overdue(self, disk):
+        if not self.limits:
+            return None
+        now = time.time()
+        open_steps = []
+        for line in results_text(disk, 'steps.txt').splitlines():
+            w = line.split()
+            if len(w) >= 2 and w[0] in ('begin', 'end'):
+                self.seen.setdefault((w[0], w[1]), now)
+                if w[0] == 'begin':
+                    open_steps.append(w[1])
+                elif w[1] in open_steps:
+                    open_steps.remove(w[1])
+        for s in open_steps:
+            limit = self.limits.get(s.split('-')[0])
+            if limit and now - self.seen[('begin', s)] > limit:
+                return s, limit
+        return None
+
+
 def drive(a, path, index, extra=''):
     return f'file={path},format=raw,if=ide,index={index}{extra}'
 
@@ -140,6 +178,8 @@ def run_guest(a, name, tests, hd, checks):
     m = Machine(a, name, drives, 'c')
     started = finished = False
     restarts = 0
+    watch = StepWatch(a.step_timeouts)
+    stuck = None
 
     def answer_requesters():
         # A filesystem cut in the middle of a write asks for an "Ok" before
@@ -170,14 +210,19 @@ def run_guest(a, name, tests, hd, checks):
                 while waited < a.run_timeout and not finished:
                     time.sleep(0.25); waited += 0.25
                     finished = gt.results_has(results, 'done')
+                    if int(waited * 4) % 20 == 0:
+                        stuck = watch.overdue(results)
+                        if stuck:
+                            m.shot(f'step-timeout-{stuck[0]}')
+                            break
                     if gt.results_has(results, f'reboot{restarts + 1}'):
                         reboot = True
                         break
                     if attempt == 1 and waited >= 30 and not gt.results_has(results, marker):
                         break
-                if finished or reboot or gt.results_has(results, marker):
+                if finished or reboot or stuck or gt.results_has(results, marker):
                     break
-            if not reboot or restarts >= a.max_restarts:
+            if stuck or not reboot or restarts >= a.max_restarts:
                 break
             restarts += 1
             m.q.cmd('system_reset')
@@ -194,17 +239,25 @@ def run_guest(a, name, tests, hd, checks):
                     time.sleep(5); waited += 5
                 m.shot(f'{a.reset_wait}{restarts}')
             if not m.desktop() or not answer_requesters():
+                checks.append({'result': 'FAIL', 'name': f'{name}: restart {restarts} reached the desktop within {a.boot_timeout} s'})
+                m.shot(f'restart{restarts}-no-desktop')
                 break
             m.shot(f'after-reset{restarts}')
         if started:
             time.sleep(8)                      # let the filesystem write its cache
             m.shot('end')
     finally:
+        try:
+            m.shot('last')                     # whatever the screen shows when the run ends
+        except Exception:
+            pass
         m.stop()
     subprocess.run(['mcopy', '-n', '-s', '-i', f'{results}@@{gt.PART_OFFSET}', '::*', out],
                    capture_output=True)
     checks.append({'result': 'PASS' if started else 'FAIL', 'name': f'{name}: desktop reached from the hard disk'})
     checks.append({'result': 'PASS' if finished else 'FAIL', 'name': f'{name}: test script finished'})
+    if stuck:
+        checks.append({'result': 'FAIL', 'name': f'{name}: step {stuck[0]} did not end within {stuck[1]} s'})
     if restarts:
         checks.append({'result': 'PASS', 'name': f'{name}: machine reset {restarts} times as the script asked'})
     found = gt.read_checks(out)
@@ -251,12 +304,41 @@ def main():
     ap.add_argument('--max-restarts', type=int, default=5,
                     help='with --run-on-disk: how many resets the script may ask for')
     ap.add_argument('--title', default='Installed system')
+    ap.add_argument('--step-timeouts', help='with --run-on-disk: limits in seconds per kind of step the script marks, '
+                    'e.g. format=180,copy=1200,flush=120,mount=60')
+    ap.add_argument('--expect-no-start', action='store_true',
+                    help='with --run-on-disk: the disk is damaged on purpose; pass when it does NOT reach the desktop')
     a = ap.parse_args()
 
     os.makedirs(a.out, exist_ok=True)
     if a.extra_disk and not os.path.exists(a.extra_disk):
         with open(a.extra_disk, 'wb') as f:
             f.truncate(a.extra_disk_mb * 1024 * 1024)
+    if a.run_on_disk and a.expect_no_start:
+        # A disk damaged on purpose: started alone, watched for the boot
+        # timeout, pictures every 20 s; the desktop must not come.
+        # A disk damaged on purpose. It counts as started only when a Shell
+        # runs testinput:run from it (the screen may stay still on an error).
+        results = os.path.join(a.out, 'results.img'); cd = os.path.join(a.out, 'input.iso')
+        gt.make_results_disk(results); gt.make_input_iso(a.tests_input, cd)
+        m = Machine(a, a.name, [drive(a, a.run_on_disk, 0), drive(a, results, 1),
+                                drive(a, cd, 2, ',media=cdrom,readonly=on')], 'c')
+        try:
+            m.desktop()
+            m.shot('screen')
+            m.shell('execute testinput:run')
+            ran = False
+            for _ in range(60):
+                time.sleep(1)
+                if gt.results_has(results, 'started'):
+                    ran = True
+                    break
+            m.shot('end')
+        finally:
+            m.stop()
+        checks = [{'result': 'FAIL' if ran else 'PASS',
+                   'name': f'{a.name}: the damaged disk does not start (no Shell script ran from it)'}]
+        report(a, checks, a.title, True)
     if a.run_on_disk:
         checks = []
         run_guest(a, a.name, a.tests_input, a.run_on_disk, checks)
