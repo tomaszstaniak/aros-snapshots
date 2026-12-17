@@ -33,7 +33,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: ${{ fromJSON(inputs.variants || '["whole", "whole-noblob", "minimal", "whole-blobfirst", "whole-fullformat", "whole-1g", "whole-8g", "many-small", "main-volume", "seq-whole", "seq-nodelete", "seq-nodu", "seq-minimal", "seq-du-upd", "seq-dir", "seq-flush-du", "seq-norecycled", "seq-check"]') }}
+        variant: ${{ fromJSON(inputs.variants || '["whole", "whole-noblob", "minimal", "whole-blobfirst", "whole-fullformat", "whole-1g", "whole-8g", "many-small", "main-volume", "seq-whole", "seq-nodelete", "seq-nodu", "seq-minimal", "seq-du-upd", "seq-dir", "seq-flush-du", "seq-norecycled", "seq-check", "flush-reset-min", "flush-reset-whole", "flush-reset-seq"]') }}
         repeat: [1, 2]
     steps:
       - uses: actions/checkout@v4
@@ -82,6 +82,9 @@ jobs:
             whole-8g) mb=8192 ;;
             many-small) drawers=""; small=20000 ;;
             main-volume) partition=no; target="DH0:SFSLoad"; volume="DH0:" ;;
+            flush-reset-min) drawers="$min"; settle=no ;;
+            flush-reset-whole) settle=no ;;
+            flush-reset-seq) seq=yes; target="UPD:"; blob=no; drawers="$min"; settle=no; nodu=yes ;;
             seq-*) seq=yes; target="UPD:"; blob=no; [ "$v" = seq-norecycled ] && format=norecycled ;;
           esac
           [ "$v" = seq-minimal ] && drawers="$min"
@@ -125,7 +128,7 @@ jobs:
               [ "$v" = seq-flush-du ] && echo "testinput:flush UPD: >RESULTS:flush-before-du.txt"
               [ "$v" = seq-check ] && echo "C:SFSCheck UPD: >RESULTS:sfscheck-before-du.txt"
               case "$v" in
-                seq-nodu) ;;
+                seq-nodu|flush-reset-seq) ;;
                 seq-du-upd) echo "testinput:du UPD: >RESULTS:du-upd.txt" ;;
                 seq-dir) echo "Dir UPD: ALL >RESULTS:dir-upd.txt"; echo "Dir SYS: ALL >RESULTS:dir-sys.txt" ;;
                 *) echo "testinput:du UPD: >RESULTS:du-upd.txt"; echo "testinput:du SYS: >RESULTS:du-sys.txt" ;;
@@ -145,8 +148,9 @@ jobs:
             echo "Echo \"filled\" >RESULTS:fill-done"
           } > "$i/fill"
           fi
-          printf 'SetEnv partition %s\nSetEnv format %s\nSetEnv target %s\nSetEnv volume %s\n' "$partition" "$format" "$target" "$volume" > "$i/settings"
+          printf 'SetEnv partition %s\nSetEnv format %s\nSetEnv target %s\nSetEnv volume %s\nSetEnv settle %s\n' "$partition" "$format" "$target" "$volume" "${settle:-yes}" > "$i/settings"
           cp tests/sfs/run tests/sfs/expected "$i/"
+          if [ "${settle:-yes}" = no ]; then printf '%s\n' filled flushed info-after-restart listed-after-restart > "$i/expected"; fi
           echo "MB=$mb" >> "$GITHUB_ENV"
           { echo "### Variant $v (run ${{ matrix.repeat }})"
             echo "- target $target, partition $partition (${mb} MB, format $format), drawers: ${drawers:-none}, large file: $blob, order: $order, small files: $small"; } >> "$GITHUB_STEP_SUMMARY"
@@ -196,6 +200,10 @@ jobs:
                   print(f"{n}: missing")
           if a is not None:
               print(f"files after the fill: {len(a)}, bytes {sum(int(x) for x in a.values() if x.isdigit())}")
+          if src is not None and a is None and c is not None:
+              miss = [k for k in src if k not in c]
+              diff = [k for k in src if k in c and src[k] != c[k]]
+              print(f"copied from the system, seen after the reset: {len(src)}; missing {len(miss)} {miss[:5]}, other size {len(diff)} {diff[:5]}")
           if src is not None and a is not None:
               miss = [k for k in src if k not in a]
               diff = [k for k in src if k in a and src[k] != a[k]]
