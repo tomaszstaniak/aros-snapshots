@@ -1,0 +1,7 @@
+.KEY target/A,channel/K
+.BRA {
+.KET }
+.DEF channel "the-default"
+FailAt 21
+Echo "channel={channel}" >RESULTS:child-channel-{target}.txt
+C:apkg verify RAM:no-such-root no-such-package

@@ -740,25 +740,17 @@ SYSTEM_COMMAND = """; {name}: {what} the installed system on TARGET from the dis
 ;   Execute S:apkg-update-system DH0:     (or S:apkg-repair-system)
 ;
 ; The channel can also be a drawer holding a copy of it (CHANNEL=...),
-; for a machine without a network.
+; for a machine without a network. apkg runs last, so its status is this
+; command's return code (0: done); no Quit, which would also end a script
+; that called this one.
 .KEY target/A,channel/K
 .BRA {{
 .KET }}
+.DEF channel "{source}"
 FailAt 21
 Stack 8388608
-; apkg's status, taken right after it (Else and EndIf set RC again), is
-; this command's return code. AmigaDOS names ignore case: not called rc.
-If "{{channel}}" EQ ""
-  C:apkg channel-update {{target}} {source} {channel} aros-base --policy SYS:S/SystemPolicy{extra} --yes
-  Set apkgstatus $RC
-Else
-  C:apkg channel-update {{target}} {{channel}} {channel} aros-base --policy SYS:S/SystemPolicy{extra} --yes
-  Set apkgstatus $RC
-EndIf
-If $apkgstatus GT 0 VAL
-  Echo "apkg refused or stopped (status $apkgstatus); nothing was changed that it could not finish. Run the command again to finish an interrupted update."
-EndIf
-Quit $apkgstatus
+Echo "If apkg stops with a status other than 0, nothing was changed that running this command again cannot finish."
+C:apkg channel-update {{target}} {{channel}} {channel} aros-base --policy SYS:S/SystemPolicy{extra} --yes
 """
 # Files of the ISO medium, not of a system.
 MEDIUM_FILES = ['boot.catalog', 'efi.img', '.backdrop', 'disk.info', 'mach_kernel',

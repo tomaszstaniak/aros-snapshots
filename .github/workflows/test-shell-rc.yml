@@ -1,0 +1,29 @@
+name: Test how AROS scripts return a status
+
+# tests/shell-rc on a snapshot's boot ISO: the return code of a script run
+# with Execute, .DEF defaults, and Quit in a called script.
+
+on:
+  workflow_dispatch:
+    inputs:
+      snapshot:
+        description: Tag of the snapshot
+        default: snapshot-20261213-ac8f8469
+
+jobs:
+  rc:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -y && sudo apt-get install -y qemu-system-x86 mtools xorriso netpbm
+      - run: gh release download "${{ inputs.snapshot }}" --pattern '*.iso' --dir "$RUNNER_TEMP/iso"
+      - name: On AROS
+        run: |
+          accel=tcg; if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; accel=kvm; fi
+          python3 scripts/guest-test.py --iso "$(ls "$RUNNER_TEMP"/iso/*.iso)" --tests tests/shell-rc --out "$RUNNER_TEMP/out" \
+            --accel "$accel" --run-timeout 300 --title "Script return codes" --summary "$GITHUB_STEP_SUMMARY" || rc=$?
+          for f in direct child quit; do echo "- $f: $(cat "$RUNNER_TEMP/out/files/$f.txt" 2>/dev/null)" >> "$GITHUB_STEP_SUMMARY"; done
+          exit ${rc:-0}
