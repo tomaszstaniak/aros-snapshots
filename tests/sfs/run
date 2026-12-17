@@ -17,13 +17,14 @@ If EXISTS RESULTS:reboot1
   Skip after1
 EndIf
 Echo "started" >RESULTS:started
+; The harness resets the machine for RESULTS:reboot1, then reboot2, in
+; that order: a variant without a partition restarts once more here.
 If "$partition" EQ "yes"
   Partition DEVICE=ata.device UNIT=3 SYSNAME=UPD SYSTYPE=SFS WIPE FORCE QUIET >RESULTS:partition.txt
-  Echo "reboot" >RESULTS:reboot1
-  Wait 300
-  Quit
 EndIf
-Echo "no partition" >RESULTS:reboot1-skipped
+Echo "reboot" >RESULTS:reboot1
+Wait 300
+Quit
 
 Lab after1
 If "$partition" EQ "yes"
