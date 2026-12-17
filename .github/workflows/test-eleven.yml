@@ -42,8 +42,17 @@ on:
         description: The version the author gives the package
         default: "0.9"
       arospkg_ref:
-        description: Commit of tomaszstaniak/arospkg (apkg-pack, mkchannel.py, upstream-pkg.py)
-        default: f163e2e9656a574dd432b6656a0768f5e3aca128
+        description: Commit of tomaszstaniak/arospkg (mkchannel.py, upstream-pkg.py; apkg-pack too for a candidate)
+        default: af5067e2bdb14fda0a04329d9b6342da42435c53
+      apkg_pack:
+        description: "The author's tool: public (the published .pyz, downloaded) or candidate (built from arospkg_ref as candidate_version and kept as the artifact to publish)"
+        default: public
+      public_pyz:
+        description: The published apkg-pack (SHA256SUMS beside it)
+        default: https://github.com/tomaszstaniak/arospkg/releases/download/apkg-pack-v0.3.0-rc1/apkg-pack-0.3.0-rc1.pyz
+      candidate_version:
+        description: The version a candidate is built as
+        default: 0.3.0-rc2
       apkg_ref:
         description: Branch or commit of pomaros/apkg-fusion
         default: d0e7329f79917f4f9f13e42e1fb65608ceea7be3
@@ -106,19 +115,48 @@ jobs:
           git init -q "$P" && git -C "$P" fetch -q --depth 1 https://github.com/tomaszstaniak/arospkg "${{ inputs.arospkg_ref }}"
           git -C "$P" checkout -q FETCH_HEAD
           echo "arospkg $(git -C "$P" rev-parse --short HEAD)" >> "$GITHUB_STEP_SUMMARY"
-          # The author's tool is the single file authors download.
-          python3 "$P/tools/make-apkg-pack.py" --output "$w/apkg-pack.pyz" >/dev/null
-          pack() { python3 "$w/apkg-pack.pyz" "$@"; }
+          # The author's tool: the published file as authors download it, or
+          # the candidate built once here and kept as the file to publish.
+          mkdir -p "$ROOT/pyz"
+          if [ "${{ inputs.apkg_pack }}" = public ]; then
+            u="${{ inputs.public_pyz }}"
+            curl -fsSL -o "$ROOT/pyz/${u##*/}" "$u"; curl -fsSL -o "$ROOT/pyz/SHA256SUMS" "${u%/*}/SHA256SUMS"
+            (cd "$ROOT/pyz" && grep " ${u##*/}\$" SHA256SUMS | sha256sum -c -)
+            pyz="$ROOT/pyz/${u##*/}"
+            curl -fsSL -o "$w/author/example-system.toml" "${u%/*}/example-system.toml"
+          else
+            ( cd "$P" && python3 tools/make-apkg-pack.py --release "${{ inputs.candidate_version }}" \
+                --output "$ROOT/pyz/apkg-pack-${{ inputs.candidate_version }}.pyz" )
+            pyz="$ROOT/pyz/apkg-pack-${{ inputs.candidate_version }}.pyz"
+            (cd "$ROOT/pyz" && sha256sum "${pyz##*/}" > SHA256SUMS)
+          fi
+          pack() { python3 "$pyz" "$@"; }
+          echo "- apkg-pack: ${{ inputs.apkg_pack }}, ${pyz##*/}, sha256 $(sha256sum "$pyz" | cut -c1-64)" >> "$GITHUB_STEP_SUMMARY"
           echo "- apkg-pack $(pack --version)" >> "$GITHUB_STEP_SUMMARY"
           url="${{ inputs.archive }}"; zip1="$w/author/${url##*/}"
           curl -fsSL --retry 3 -o "$zip1" "$url"
           cp "$zip1" "$w/uploads/"
           echo "- author's archive: $url, SHA-256 $(sha256sum "$zip1" | cut -c1-64)" >> "$GITHUB_STEP_SUMMARY"
-          # The author describes the archive once (docs/guide/aros-packages.md of arospkg).
-          pack init "$zip1" --non-interactive --id eleven --version "${{ inputs.version }}" --revision 1 \
-            --summary "Run ABIv0/ABIv11 software on mainline AROS" --category emulation \
-            --kind system --arch x86_64 --abi v1 --no-requires --no-depends
+          # The author describes the archive once (docs/guide/aros-packages.md of
+          # arospkg): from the release's example-system.toml with the published
+          # tool, with init from the archive with a candidate that has it.
           mf="$w/author/$(basename "${zip1%.*}").arospkg.toml"
+          if [ "${{ inputs.apkg_pack }}" = public ]; then
+            python3 - "$w/author/example-system.toml" "$mf" "${{ inputs.version }}" <<'PY'
+          import re, sys
+          t = open(sys.argv[1]).read()
+          t = re.sub(r'(?m)^#.*\n', '', t)
+          for k, v in (("id", '"eleven"'), ("version", '"%s"' % sys.argv[3]), ("revision", "1"),
+                       ("summary", '"Run ABIv0/ABIv11 software on mainline AROS"'), ("category", '"emulation"'),
+                       ("config", '["Prefs/Env-Archive/SYS/Packages/EmuV0", "Prefs/Env-Archive/SYS/Packages/EmuV11"]')):
+              t = re.sub(r'(?m)^%s\s*=.*$' % k, '%-15s = %s' % (k, v), t)
+          open(sys.argv[2], 'w').write(t)
+          PY
+          else
+            pack init "$zip1" --non-interactive --id eleven --version "${{ inputs.version }}" --revision 1 \
+              --summary "Run ABIv0/ABIv11 software on mainline AROS" --category emulation \
+              --kind system --arch x86_64 --abi v1 --no-requires --no-depends
+          fi
           { echo '```toml'; cat "$mf"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           grep -q 'Prefs/Env-Archive/SYS/Packages/EmuV0' "$mf"
           if grep -q '^subdir' "$mf"; then echo "a system package's archive is the volume: no subdir"; exit 1; fi
@@ -230,6 +268,14 @@ jobs:
       - name: Pictures
         if: always()
         run: find /home/runner/aros/results -name '*.ppm' | while read -r f; do pnmtopng "$f" > "${f%.ppm}.png" && rm "$f"; done
+
+      - name: The apkg-pack file this run used
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: apkg-pack-${{ inputs.apkg_pack }}
+          retention-days: 30
+          path: /home/runner/aros/pyz
 
       - name: Keep the results
         if: always()
