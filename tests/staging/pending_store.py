@@ -94,13 +94,16 @@ def main():
         rc, txt = apkg("channel-update", root, t / "chan-1", cid, "aros-base", "--policy", policy,
                        "--target", "x86_64-aros-v1-native", "--yes")
         assert rc == 0, txt
+        work.mkdir(parents=True, exist_ok=True)     # the staging drawer exists, as on Update:Work/Stage
         return root, work
 
     # 1-4: stage A, lose its store, system-boot refuses
     root, work = fresh("main")
     out["installed"] = state(root, work, "installed 1")
     rc, txt = apkg("system-stage", root, work, cid, "aros-base", t / "chan-A")
-    print(f"[stage A] rc {rc}: {txt.splitlines()[-2:] if txt else ''}")
+    print(f"[stage A] rc {rc}: {txt[-300:]}")
+    if rc != 0:
+        sys.exit("staging A did not work; nothing below would mean anything")
     out["stage_A"] = {"rc": rc, "out": txt[-300:]}
     pend_A = (work / "Pending").read_bytes() if (work / "Pending").is_file() else None
     if (work / "Pending").is_dir():
