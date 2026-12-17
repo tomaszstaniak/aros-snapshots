@@ -33,7 +33,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: ${{ fromJSON(inputs.variants || '["whole", "whole-noblob", "minimal", "whole-blobfirst", "whole-fullformat", "whole-1g", "whole-8g", "many-small", "main-volume", "seq-whole", "seq-nodelete", "seq-nodu", "seq-minimal", "seq-du-upd", "seq-dir", "seq-flush-du", "seq-norecycled", "seq-check", "flush-reset-min", "flush-reset-whole", "flush-reset-seq"]') }}
+        variant: ${{ fromJSON(inputs.variants || '["whole", "whole-noblob", "minimal", "whole-blobfirst", "whole-fullformat", "whole-1g", "whole-8g", "many-small", "main-volume", "seq-whole", "seq-nodelete", "seq-nodu", "seq-minimal", "seq-du-upd", "seq-dir", "seq-flush-du", "seq-norecycled", "seq-check", "flush-reset-min", "flush-reset-whole", "flush-reset-seq", "seq-whole-nodma", "main-du"]') }}
         repeat: [1, 2]
     steps:
       - uses: actions/checkout@v4
@@ -82,6 +82,8 @@ jobs:
             whole-8g) mb=8192 ;;
             many-small) drawers=""; small=20000 ;;
             main-volume) partition=no; target="DH0:SFSLoad"; volume="DH0:" ;;
+            main-du) partition=no; target="DH0:SFSLoad"; volume="DH0:"; du=yes ;;
+            seq-whole-nodma) seq=yes; target="UPD:"; blob=no; nodma=yes ;;
             flush-reset-min) drawers="$min"; settle=no ;;
             flush-reset-whole) settle=no ;;
             flush-reset-seq) seq=yes; target="UPD:"; blob=no; drawers="$min"; settle=no; nodu=yes ;;
@@ -145,10 +147,11 @@ jobs:
             done
             [ $order = drawers-first ] && [ $blob = yes ] && echo "Copy testinput:blob $target/blob QUIET"
             [ "$small" -gt 0 ] && echo "Copy testinput:small $target/small ALL QUIET"
+            if [ "${du:-no}" = yes ]; then echo "testinput:du SYS: >RESULTS:du-sys.txt"; echo "testinput:du DH0:SFSLoad >RESULTS:du-load.txt"; fi
             echo "Echo \"filled\" >RESULTS:fill-done"
           } > "$i/fill"
           fi
-          printf 'SetEnv partition %s\nSetEnv format %s\nSetEnv target %s\nSetEnv volume %s\nSetEnv settle %s\n' "$partition" "$format" "$target" "$volume" "${settle:-yes}" > "$i/settings"
+          printf 'SetEnv partition %s\nSetEnv format %s\nSetEnv target %s\nSetEnv volume %s\nSetEnv settle %s\nSetEnv nodma %s\n' "$partition" "$format" "$target" "$volume" "${settle:-yes}" "${nodma:-no}" > "$i/settings"
           cp tests/sfs/run tests/sfs/expected "$i/"
           if [ "${settle:-yes}" = no ]; then printf '%s\n' filled flushed info-after-restart listed-after-restart > "$i/expected"; fi
           echo "MB=$mb" >> "$GITHUB_ENV"

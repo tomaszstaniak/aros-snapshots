@@ -22,6 +22,14 @@ Echo "started" >RESULTS:started
 If "$partition" EQ "yes"
   Partition DEVICE=ata.device UNIT=3 SYSNAME=UPD SYSTYPE=SFS WIPE FORCE QUIET >RESULTS:partition.txt
 EndIf
+If "$nodma" EQ "yes"
+  ; ata.device without DMA from the next start on: GRUB's default entry
+  ; passes $bootstrap_flags, set last here.
+  Echo "bootstrap_flags=*"ATA=nodma*"" >RAM:flags
+  Join DH0:boot/grub/grub.cfg RAM:flags AS RAM:grub.cfg
+  Copy RAM:grub.cfg DH0:boot/grub/grub.cfg
+  Copy RAM:grub.cfg RESULTS:grub-nodma.cfg
+EndIf
 Echo "reboot" >RESULTS:reboot1
 Wait 300
 Quit
