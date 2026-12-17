@@ -1,0 +1,133 @@
+name: Test the store over many updates, prune, rollback, and a real recovery
+
+# What apkg keeps for an application and a system package over an install
+# and five updates, measured after every step (tests/store), rollback
+# before and after apkg prune, repair after prune, and an installation
+# cut off by a reset as soon as apkg wrote its decision: the transaction
+# must be pending after the restart, other changes refused, recovery
+# (first with the volume full) must act on it, and the root must be whole.
+# The same steps run first on the host (Linux, kill -9 for the cut), then
+# on AROS x86_64 ABIv1 from the snapshot's boot ISO, with a 1000 MB SFS
+# volume on a second disk.
+
+on:
+  workflow_dispatch:
+    inputs:
+      apkg_ref:
+        description: Commit of pomaros/apkg-fusion (empty for the one in apkg-ref)
+        default: ''
+      snapshot:
+        description: Tag of the snapshot
+        default: snapshot-20261213-ac8f8469
+      versions:
+        description: Versions of each package (the first install and then updates)
+        default: '6'
+
+env:
+  AROS_REPO: https://github.com/aros-development-team/AROS
+  TARGET: pc-x86_64
+  ROOT: /home/runner/aros
+  APKG_REPO: https://github.com/pomaros/apkg-fusion
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  store:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch the snapshot
+        id: src
+        run: |
+          mkdir -p "$ROOT/snapshot"
+          gh release download "${{ inputs.snapshot }}" --pattern '*.iso' --dir "$ROOT/snapshot"
+          short=$(echo "${{ inputs.snapshot }}" | cut -d- -f3)
+          sha=$(gh api "repos/aros-development-team/AROS/commits/$short" -q .sha)
+          git init -q "$ROOT/src" && cd "$ROOT/src"
+          git fetch -q --depth 1 "$AROS_REPO" "$sha" && git checkout -q FETCH_HEAD
+          key=$(git ls-tree -r HEAD tools/crosstools configure | sha256sum | cut -c1-16)
+          echo "key=toolchain-$TARGET-$key" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the toolchain
+        uses: actions/cache/restore@v4
+        with:
+          path: /home/runner/aros/toolchain
+          key: ${{ steps.src.outputs.key }}
+          fail-on-cache-miss: true
+
+      - name: Install tools
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y qemu-system-x86 mtools xorriso netpbm
+
+      - name: Build apkg, the test tools and the packages
+        shell: bash
+        run: |
+          ref="${{ inputs.apkg_ref }}"; ref="${ref:-$(cat .github/apkg-ref)}"
+          git init -q "$ROOT/apkg" && cd "$ROOT/apkg"
+          git fetch -q --depth 1 "$APKG_REPO" "$ref" && git checkout -q FETCH_HEAD
+          echo "- apkg-fusion $(git rev-parse --short HEAD)" >> "$GITHUB_STEP_SUMMARY"
+          make -s build/apkg
+          xorriso -osirrox on:auto_chmod_on -indev "$ROOT"/snapshot/*.iso -extract /Developer "$ROOT/sdk" >/dev/null 2>&1
+          chmod -R u+w "$ROOT/sdk"
+          AROS_V1_TC="$ROOT/toolchain" AROS_V1_SDK="$ROOT/sdk" OUT="$ROOT/aros-bin" sh tools/build-pkgmanager-mainline.sh >/dev/null
+          cd "$GITHUB_WORKSPACE"
+          i="$ROOT/input"; mkdir -p "$i"
+          "$ROOT/toolchain/x86_64-aros-gcc" --sysroot="$ROOT/sdk" -O2 -Wall -Werror=implicit-function-declaration tests/tools/du.c -o "$i/du"
+          tests/store/packages.sh "$ROOT/apkg" "$ROOT/apkg/build/apkg" "$ROOT/work" "${{ inputs.versions }}"
+          cp -R "$ROOT"/work/chan* "$ROOT/work/policy.json" "$i/"; rm -f "$i/chan.id"
+          printf 'SetEnv chan %s\n' "$(cat "$ROOT/work/chan.id")" > "$i/settings"
+          head -c 4194304 /dev/urandom > "$i/chunk"
+          cp "$ROOT/aros-bin/apkg" tests/store/fill tests/store/unfill "$i/"
+          python3 tests/store/make-test.py "${{ inputs.versions }}" "$i"
+          du -sh "$i"
+
+      - name: On the host (Linux)
+        shell: bash
+        run: |
+          tests/store/host.sh "$ROOT/apkg/build/apkg" "$ROOT/work" "${{ inputs.versions }}" | tee "$ROOT/host.txt"
+          { echo "### On the host (Linux)"; echo '```'; cat "$ROOT/host.txt"; echo '```'
+            echo "Bytes after each step:"; echo '```'; cat "$ROOT/work/store.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: On AROS
+        shell: bash
+        run: |
+          accel=tcg
+          if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; accel=kvm; fi
+          truncate -s 1200M "$ROOT/store.img"
+          python3 scripts/guest-test.py --iso "$(ls "$ROOT"/snapshot/*.iso)" --tests "$ROOT/input" --attach "$ROOT/store.img" \
+            --out "$ROOT/results/store" --accel "$accel" --run-timeout 3600 \
+            --title "Store: updates, prune, rollback, repair, a recovery that is needed (AROS)" --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: What the store held on AROS
+        if: always()
+        shell: bash
+        run: |
+          python3 - "$ROOT/results/store/files" <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import glob, os, re, sys
+          d = sys.argv[1]
+          print('### Bytes on Store: after each step (AROS)\n')
+          for f in sorted(glob.glob(os.path.join(d, 'du-*.txt')), key=os.path.getmtime):
+              rows = [l.split(None, 1) for l in open(f, errors='replace').read().splitlines() if l.strip()]
+              print(f"- {os.path.basename(f)[3:-4]}: " + ', '.join(f'{n}={int(s)//1024} KB' for s, n in rows if n.count('/') <= 1 and s.isdigit()))
+          for name in ('rollback-app-2', 'rollback-sys-2', 'prune-apps', 'prune-sys', 'inspect-pending', 'install-pending', 'recover-full', 'inspect-full', 'recover-ok', 'inspect-end'):
+              p = os.path.join(d, name + '.txt')
+              if os.path.exists(p):
+                  e = os.path.join(d, name + '-errors.txt')
+                  text = open(p, errors='replace').read().strip().splitlines()[-2:] + (open(e, errors='replace').read().strip().splitlines()[-1:] if os.path.exists(e) else [])
+                  print(f'- {name}: ' + ' | '.join(text))
+          PY
+
+      - name: Keep the results
+        if: always()
+        run: |
+          find /home/runner/aros/results -name '*.ppm' | while read -r f; do pnmtopng "$f" > "${f%.ppm}.png" && rm "$f"; done
+          cp /home/runner/aros/host.txt /home/runner/aros/work/store.txt /home/runner/aros/results/ 2>/dev/null || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: store
+          retention-days: 7
+          path: /home/runner/aros/results

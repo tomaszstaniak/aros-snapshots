@@ -1,0 +1,23 @@
+; Fills Store: with 4 MB blocks (testinput:chunk) until one does not fit,
+; then frees NAME blocks again (default none), so a known amount is left.
+.KEY free/N
+.BRA {
+.KET }
+MakeDir Store:filler >NIL:
+Set n 0
+Lab more
+Set n `Eval $n + 1`
+Copy testinput:chunk Store:filler/c$n QUIET >NIL:
+If NOT WARN
+  Skip more BACK
+EndIf
+Delete Store:filler/c$n QUIET >NIL:
+Set k 0
+Lab free
+If NOT $k GE {free$0} VAL
+  Set n `Eval $n - 1`
+  Delete Store:filler/c$n QUIET >NIL:
+  Set k `Eval $k + 1`
+  Skip free BACK
+EndIf
+Info Store: >>RESULTS:space.txt

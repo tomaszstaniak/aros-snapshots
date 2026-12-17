@@ -160,6 +160,36 @@ def read_checks(files):
             ok = None not in ids and (ids[0] == ids[1]) == (parts[1] == 'same')
             shown = ' '.join(str(i)[:8] for i in ids)
             checks.append({'result': 'PASS' if ok else 'FAIL', 'name': f'{parts[2]} (root_id {shown})'})
+        elif len(parts) >= 3 and parts[0] == 'RECOVERED':
+            # RECOVERED name file...: the first of the files whose apkg status
+            # is 0 shows outcome 1 (finished) or 2 (put back): a transaction
+            # was really pending and recovery acted on it.
+            outcome = None
+            for name in parts[2:]:
+                try:
+                    with open(os.path.join(files, name), errors='replace') as f:
+                        lines = [l for l in f.read().splitlines() if l.startswith('status=')]
+                except OSError:
+                    continue
+                if lines and lines[-1].split()[0] == 'status=0':
+                    outcome = lines[-1].split()[1] if len(lines[-1].split()) > 1 else None
+                    break
+            checks.append({'result': 'PASS' if outcome in ('outcome=1', 'outcome=2') else 'FAIL',
+                           'name': f'{parts[1]} ({outcome or "no recovery succeeded"})'})
+        elif len(parts) == 5 and parts[0] == 'WHOLEORABSENT':
+            # WHOLEORABSENT name listfile verifyfile package: the package is
+            # either not listed, or listed and apkg verify found it whole.
+            try:
+                with open(os.path.join(files, parts[2]), errors='replace') as f:
+                    listed = any(l.split()[:1] == [parts[4]] for l in f.read().splitlines())
+                with open(os.path.join(files, parts[3]), errors='replace') as f:
+                    text = f.read().splitlines()
+            except OSError:
+                listed, text = None, []
+            whole = 'changed 0' in text and 'missing 0' in text
+            ok = listed is not None and (whole if listed else True)
+            checks.append({'result': 'PASS' if ok else 'FAIL',
+                           'name': f'{parts[1]} ({"installed and whole" if listed and whole else "not installed" if listed is False else "installed, not whole"})'})
         elif len(parts) >= 4 and parts[0] in ('CONTAINS', 'LACKS'):
             text = line.split(None, 3)[3].encode()
             try:
