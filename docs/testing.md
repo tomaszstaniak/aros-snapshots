@@ -54,7 +54,7 @@ Distributions and their updates:
   `SYS:S/Release`, `apkg list`, the user's files and the sources are
   checked.
 - `Test a distribution moving from one kit to the next`: the first release
-  made with the published kit 0.9.0-rc1, the next ones with a newer kit
+  made with kit 0.9.0-rc1, the next ones with a newer kit
   from the same drawer and keys; the ISO's update and repair commands with
   their return codes, a medium with another trust policy and damaged
   archives on the server refused without harm, and a release built from a

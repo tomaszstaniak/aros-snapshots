@@ -27,8 +27,7 @@ Execute SYS:System/apkg/Finish SYS:
 
 ## Which system you have
 
-On distributions built with kit 0.9.0-rc2 or later (a candidate, not
-published yet), `Type SYS:S/Release` shows the distribution and its version, the AROS
+On distributions built with kit 0.9.0-rc2 or later, `Type SYS:S/Release` shows the distribution and its version, the AROS
 snapshot and commit it is built on, the platform and where its system
 updates come from. `C:apkg list SYS:` shows the installed system packages.
 Both change with every system update.

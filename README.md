@@ -46,8 +46,7 @@ Both are tested on Linux. See [making a distribution](docs/making-a-distribution
 | PC x86_64 nightly snapshots | Published after their tests: ISO, SDK, sources, file list, manifest, checksums |
 | Raspberry Pi AArch64 nightly snapshots (plain and SMP) | Published after their tests in QEMU; nobody has tried them on a real Pi |
 | Updating an installed PC distribution to a release on a newer snapshot | Tested in QEMU, including an update that skips a release: every changed, removed and new mainline file checked by SHA-256, the user's files, settings and applications kept |
-| Distribution kit 0.9.0-rc1 | Public pre-release |
-| Distribution kit 0.9.0-rc2 | Candidate, not published: the ISO's update and repair commands, `SYS:S/Release`, reference snapshots by name |
+| Distribution kit 0.9.0-rc2 | Public pre-release: the ISO's update and repair commands, `SYS:S/Release`, reference snapshots by name; systems made with 0.9.0-rc1 update from its ISOs |
 | Reference snapshots | Tooling ready; none published yet ([list](references/README.md)) |
 | apkg 0.9 | Release candidate of the common engine, developed with its co-author, not tagged yet; the kit carries it, the nightlies' `C:apkg` an earlier commit |
 | Automatic system update through an update partition | Experimental prototype, tested in QEMU only |

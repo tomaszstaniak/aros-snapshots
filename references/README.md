@@ -23,7 +23,7 @@ no promise that later nightlies keep its ABI.
 
 Programs read [index.json](index.json): for every name and target, the
 release, the nightly, the AROS commit, the image and the SHA-256 of
-`reference.json`. The distribution kit (0.9.0-rc2, a candidate) accepts `snapshot = "YYYY.MM"` and
+`reference.json`. The distribution kit (0.9.0-rc2 or later) accepts `snapshot = "YYYY.MM"` and
 records the exact nightly and commit it resolved in its build summary.
 
 A new reference snapshot does not update any distribution. A distribution

@@ -60,14 +60,13 @@ Download the kit, copy its `example/` drawer, edit `distribution.toml` and
 run `build-distribution.sh`. The kit brings the AROS builds of apkg and
 PkgManager, so you build neither AROS nor apkg. Its `README.md` walks
 through the first build and the next release. The kit is tested on Linux
-(Ubuntu 24.04); it does not run on macOS. The published pre-release is:
-[aros-distribution-kit-0.9.0-rc1.tar.gz](https://github.com/tomaszstaniak/aros-snapshots/releases/download/kit-0.9.0-rc1/aros-distribution-kit-0.9.0-rc1.tar.gz)
-([checksum](https://github.com/tomaszstaniak/aros-snapshots/releases/download/kit-0.9.0-rc1/aros-distribution-kit-0.9.0-rc1.tar.gz.sha256),
-[release notes](https://github.com/tomaszstaniak/aros-snapshots/releases/tag/kit-0.9.0-rc1)).
+(Ubuntu 24.04); it does not run on macOS. The current pre-release is:
+[aros-distribution-kit-0.9.0-rc2.tar.gz](https://github.com/tomaszstaniak/aros-snapshots/releases/download/kit-0.9.0-rc2/aros-distribution-kit-0.9.0-rc2.tar.gz)
+([checksum](https://github.com/tomaszstaniak/aros-snapshots/releases/download/kit-0.9.0-rc2/aros-distribution-kit-0.9.0-rc2.tar.gz.sha256),
+[release notes](https://github.com/tomaszstaniak/aros-snapshots/releases/tag/kit-0.9.0-rc2)).
 
-Kit 0.9.0-rc1 builds and publishes a distribution and its updates. These
-parts of this page come with kit 0.9.0-rc2, which is a candidate and not
-published yet; they are marked *(kit 0.9.0-rc2)*:
+These parts of this page need kit 0.9.0-rc2 or later; kit 0.9.0-rc1 does
+not have them. They are marked *(kit 0.9.0-rc2)*:
 
 - `S:apkg-update-system` and `S:apkg-repair-system` on the ISO;
 - `SYS:S/SystemPolicy`, the system policy on the ISO;
