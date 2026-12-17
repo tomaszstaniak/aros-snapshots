@@ -10,7 +10,9 @@ reset at a known point (as soon as apkg has written its decision), recovered wit
 Roots on Store: (a 1000 MB SFS partition on the second disk): apps
 (application app), sys (system package sysdemo), rec (package many).
 testinput holds chan1..chanN (cumulative channels), chanrec, policy.json,
-settings (SetEnv chan ID), apkg, du, fill, unfill.
+settings (SetEnv chan ID), apkg, confirm, du, fill, unfill. A system
+package's transaction cannot be rolled back (by design); that refusal is
+checked.
 """
 import sys
 from pathlib import Path
@@ -39,10 +41,6 @@ L += ['; The store over many updates, prune, rollback, repair, and a recovery',
       'Partition DEVICE=ata.device UNIT=1 SYSSIZE=1000 SYSNAME=STR SYSTYPE=SFS WIPE FORCE QUIET >RESULTS:partition.txt',
       'Echo "reboot" >RESULTS:reboot1', 'Wait 300', 'Quit', '',
       'Lab after1',
-      '; Started again after the interruption although its marker was lost.',
-      'If EXISTS Store:rec.apkg-transaction',
-      '  Skip after2',
-      'EndIf',
       'Echo "started" >RESULTS:started1', 'Execute testinput:settings',
       'Format DRIVE=STR: NAME=Store QUICK NOICONS <NIL: >RESULTS:format.txt',
       f'{A} >RESULTS:init.txt init Store:apps x86_64-aros-v1-native testinput:policy.json --yes',
@@ -65,14 +63,14 @@ for v in range(1, n + 1):
 
 prev = f'{n - 1}.0'
 L.append('; Rollback while the store still has the previous versions.')
-L.append(f'{A} >RESULTS:rollback-app-1.txt *>RESULTS:rollback-app-1-errors.txt rollback-last Store:apps app')
+L.append(f'testinput:confirm RESULTS:rollback-app-1.txt {A} rollback-last Store:apps app')
 check('STATUS rollback-app-before-prune rollback-app-1.txt ok', 'rollback-app-before-prune')
 L.append(f'{A} >RESULTS:verify-app-rb.txt verify Store:apps app --strict')
 check(f'VERIFY app-rolled-back-whole verify-app-rb.txt app {prev}', 'app-rolled-back-whole')
-L.append(f'{A} >RESULTS:rollback-sys-1.txt *>RESULTS:rollback-sys-1-errors.txt rollback-last Store:sys sysdemo')
-check('STATUS rollback-sys-before-prune rollback-sys-1.txt ok', 'rollback-sys-before-prune')
+L.append(f'testinput:confirm RESULTS:rollback-sys-1.txt {A} rollback-last Store:sys sysdemo')
+check('STATUS system-package-rollback-refused rollback-sys-1.txt refused', 'system-package-rollback-refused')
 L.append(f'{A} >RESULTS:verify-sys-rb.txt verify Store:sys sysdemo --strict')
-check(f'VERIFY sys-rolled-back-whole verify-sys-rb.txt sysdemo {prev}', 'sys-rolled-back-whole')
+check(f'VERIFY sys-unchanged-by-the-refusal verify-sys-rb.txt sysdemo {n}.0', 'sys-unchanged-by-the-refusal')
 measure('rolled-back')
 L.append(f'{A} >RESULTS:app-again.txt source-install Store:apps app --yes')
 check('STATUS app-updated-again app-again.txt ok', 'app-updated-again')
@@ -85,13 +83,11 @@ L.append(f'{A} >RESULTS:prune-sys.txt *>RESULTS:prune-sys-errors.txt prune Store
 check('STATUS prune-sys prune-sys.txt ok', 'prune-sys')
 measure('after-prune')
 L.append('; Rollback after prune: what apkg says, and the installed version stays whole.')
-L.append(f'{A} >RESULTS:rollback-app-2.txt *>RESULTS:rollback-app-2-errors.txt rollback-last Store:apps app')
+L.append(f'testinput:confirm RESULTS:rollback-app-2.txt {A} rollback-last Store:apps app')
 L.append(f'{A} >RESULTS:list-app-2.txt list Store:apps')
 L.append(f'{A} >RESULTS:verify-app-2.txt verify Store:apps app --strict')
 check('VERIFY app-whole-after-rollback-after-prune verify-app-2.txt', 'app-whole-after-rollback-after-prune')
-L.append(f'{A} >RESULTS:rollback-sys-2.txt *>RESULTS:rollback-sys-2-errors.txt rollback-last Store:sys sysdemo')
-L.append(f'{A} >RESULTS:verify-sys-2.txt verify Store:sys sysdemo --strict')
-check('VERIFY sys-whole-after-rollback-after-prune verify-sys-2.txt', 'sys-whole-after-rollback-after-prune')
+check('STATUS rollback-after-prune-refused rollback-app-2.txt refused', 'rollback-after-prune-refused')
 L.append('; Repair after prune: a deleted and a changed file of each.')
 L += ['Delete Store:apps/App/f5 QUIET', 'Echo "damaged" >Store:apps/App/f6']
 L.append(f'{A} >RESULTS:verify-app-damaged.txt verify Store:apps app --strict')

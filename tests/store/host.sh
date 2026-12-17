@@ -12,14 +12,26 @@ root, label = sys.argv[1:]
 def walk(p):
     if os.path.isfile(p): return os.path.getsize(p)
     return sum(os.path.getsize(os.path.join(d, f)) for d, _, fs in os.walk(p) for f in fs if not os.path.islink(os.path.join(d, f)))
-parts = []
-for e in sorted(os.listdir(root)):
-    p = os.path.join(root, e); parts.append(f'{e}={walk(p)}')
-    if os.path.isdir(p):
-        parts += [f'{e}/{s}={walk(os.path.join(p, s))}' for s in sorted(os.listdir(p)) if s.startswith('.') or e.endswith('-store') or '.apkg' in e]
-print(label, ' '.join(parts), f'TOTAL={walk(root)}')
+roots = sorted({e.split('.')[0] for e in os.listdir(root)})
+out = []
+for r in roots:
+    cat = {'files': 0, 'registry': 0, 'archives': 0, 'objects': 0, 'history': 0, 'other': 0}
+    for e in os.listdir(root):
+        p = os.path.join(root, e)
+        if e == r:
+            reg = walk(os.path.join(p, '.apkg')) if os.path.isdir(os.path.join(p, '.apkg')) else 0
+            cat['registry'] += reg; cat['files'] += walk(p) - reg
+        elif e.startswith(r + '.apkg-archives'): cat['archives'] += walk(p)
+        elif e.startswith(r + '.apkg-objects'): cat['objects'] += walk(p)
+        elif e.startswith(r + '.apkg-history'): cat['history'] += walk(p)
+        elif e.startswith(r + '.'): cat['other'] += walk(p)
+    out.append(f"{r}: " + ' '.join(f'{k}={v // 1024}K' for k, v in cat.items()) + f" total={sum(cat.values()) // 1024}K")
+print(label.ljust(12), ' | '.join(out))
 PY
 }
+# confirm ARGS...: an apkg command that wants --confirm DIGEST, run twice.
+confirm() { local d; d=$("$A" "$@" 2>&1 | sed -n 's/.*--confirm \([0-9a-f]\{64\}\).*/\1/p' | head -n 1)
+  if [ -n "$d" ]; then "$A" "$@" --confirm "$d"; else "$A" "$@"; fi; }
 : > store.txt
 "$A" init "$R/apps" x86_64-aros-v1-native policy.json --yes >/dev/null
 "$A" init "$R/sys" x86_64-aros-v1-native policy.json --yes >/dev/null
@@ -32,8 +44,8 @@ for v in $(seq 1 "$N"); do
   echo "version $v.0: app $(st app-$v.txt), sys $(st sys-$v.txt)"
   size "$v"
 done
-"$A" rollback-last "$R/apps" app > rb-app-1.txt 2>&1; echo "rollback app before prune: $(st rb-app-1.txt) $(grep -v '^status' rb-app-1.txt | head -1)"
-"$A" rollback-last "$R/sys" sysdemo > rb-sys-1.txt 2>&1; echo "rollback sys before prune: $(st rb-sys-1.txt) $(grep -v '^status' rb-sys-1.txt | head -1)"
+confirm rollback-last "$R/apps" app > rb-app-1.txt 2>&1; echo "rollback app before prune: $(st rb-app-1.txt)"; "$A" list "$R/apps" | grep -i "app" || true
+confirm rollback-last "$R/sys" sysdemo > rb-sys-1.txt 2>&1; echo "rollback sys before prune: $(st rb-sys-1.txt) $(grep -v '^status' rb-sys-1.txt | head -1)"
 size rolled-back
 "$A" source-install "$R/apps" app --yes > again-app.txt 2>&1; "$A" channel-update "$R/sys" "$W/chan$N" "$chan" sysdemo --policy policy.json --yes > again-sys.txt 2>&1
 echo "updated again: app $(st again-app.txt), sys $(st again-sys.txt)"
@@ -41,8 +53,8 @@ size before-prune
 "$A" prune "$R/apps" > prune-apps.txt 2>&1; "$A" prune "$R/sys" > prune-sys.txt 2>&1
 echo "prune apps: $(cat prune-apps.txt | tr '\n' ' ')"; echo "prune sys: $(cat prune-sys.txt | tr '\n' ' ')"
 size after-prune
-"$A" rollback-last "$R/apps" app > rb-app-2.txt 2>&1; echo "rollback app after prune: $(st rb-app-2.txt) $(grep -v '^status' rb-app-2.txt | head -1)"
-"$A" rollback-last "$R/sys" sysdemo > rb-sys-2.txt 2>&1; echo "rollback sys after prune: $(st rb-sys-2.txt) $(grep -v '^status' rb-sys-2.txt | head -1)"
+confirm rollback-last "$R/apps" app > rb-app-2.txt 2>&1; echo "rollback app after prune: $(st rb-app-2.txt) $(grep -v '^status' rb-app-2.txt | head -1)"
+confirm rollback-last "$R/sys" sysdemo > rb-sys-2.txt 2>&1; echo "rollback sys after prune: $(st rb-sys-2.txt) $(grep -v '^status' rb-sys-2.txt | head -1)"
 "$A" verify "$R/apps" app --strict | tail -n 3 | tr '\n' ' '; echo
 rm -f "$R/apps/App/f5"; echo damaged > "$R/apps/App/f6"
 "$A" repair "$R/apps" app --yes > repair-app.txt 2>&1; echo "repair app after prune: $(st repair-app.txt)"
@@ -56,8 +68,19 @@ size end
 "$A" source-add "$R/rec" T "$W/chanrec" "$chan" --yes >/dev/null
 "$A" source-install "$R/rec" many --yes > rec-install.txt 2>&1 &
 pid=$!
-for i in $(seq 1 200000); do [ -e "$R/rec.apkg-transaction/decision" ] && break; done
-kill -9 $pid 2>/dev/null; wait $pid 2>/dev/null
+python3 - "$R/rec.apkg-transaction/decision" "$pid" <<'PY'
+import os, signal, sys, time
+path, pid = sys.argv[1], int(sys.argv[2]); start = time.time()
+while time.time() - start < 600:
+    if os.path.exists(path):
+        os.kill(pid, signal.SIGKILL); print(f'killed {time.time() - start:.2f} s after the start, at the decision'); break
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        print('apkg finished before its decision was seen'); break
+    time.sleep(0.0005)
+PY
+wait $pid 2>/dev/null
 placed=$(find "$R/rec" -type f 2>/dev/null | wc -l)
 echo "killed: decision $( [ -e "$R/rec.apkg-transaction/decision" ] && echo present || echo absent ), files placed $placed of 300"
 "$A" inspect "$R/rec" > inspect-pending.txt 2>&1; echo "inspect while pending: $(st inspect-pending.txt)"

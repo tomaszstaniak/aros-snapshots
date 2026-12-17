@@ -75,6 +75,7 @@ jobs:
           cd "$GITHUB_WORKSPACE"
           i="$ROOT/input"; mkdir -p "$i"
           "$ROOT/toolchain/x86_64-aros-gcc" --sysroot="$ROOT/sdk" -O2 -Wall -Werror=implicit-function-declaration tests/tools/du.c -o "$i/du"
+          "$ROOT/toolchain/x86_64-aros-gcc" --sysroot="$ROOT/sdk" -O2 -Wall -Werror=implicit-function-declaration tests/tools/confirm.c -o "$i/confirm"
           tests/store/packages.sh "$ROOT/apkg" "$ROOT/apkg/build/apkg" "$ROOT/work" "${{ inputs.versions }}"
           cp -R "$ROOT"/work/chan* "$ROOT/work/policy.json" "$i/"; rm -f "$i/chan.id"
           printf 'SetEnv chan %s\n' "$(cat "$ROOT/work/chan.id")" > "$i/settings"
