@@ -1,7 +1,7 @@
 # Reference snapshots
 
 A reference snapshot is one nightly snapshot chosen for a quarter and kept
-for at least twelve months under a readable name such as `2026.12`. Use it
+for at least twelve months under a readable name in the form `YYYY.MM`. Use it
 as the base of a distribution when you want a system that many others use
 too and that stays downloadable; use a nightly when you need a newer fix.
 
@@ -23,7 +23,7 @@ no promise that later nightlies keep its ABI.
 
 Programs read [index.json](index.json): for every name and target, the
 release, the nightly, the AROS commit, the image and the SHA-256 of
-`reference.json`. The distribution kit accepts `snapshot = "2026.12"` and
+`reference.json`. The distribution kit (0.9.0-rc2, a candidate) accepts `snapshot = "YYYY.MM"` and
 records the exact nightly and commit it resolved in its build summary.
 
 A new reference snapshot does not update any distribution. A distribution

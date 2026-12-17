@@ -2,7 +2,11 @@
 
 [AROS Snapshots](../README.md) publishes PC and Raspberry Pi builds independently. See [GitHub Actions](https://github.com/tomaszstaniak/aros-snapshots/actions) for individual results.
 
-## PC (x86_64) nightly checks
+## Every night: PC (x86_64)
+
+Workflow `Build AROS pc-x86_64`. It can also be started by hand for any
+commit, with contrib and the ports, or as a trial with another apkg
+commit, which is never published.
 
 - The system starts from the ISO and passes the checks in `tests/guest`. Only this decides whether the snapshot is published.
 - InstallAROS installs it on an empty disk, the system starts from that disk, and a second install over it works too.
@@ -16,7 +20,9 @@ The six PC guest checks cover writing a file to `RAM:`, finding `muimaster.libra
 
 The installer screenshot review uses a vision model when a key is available. The results appear in the run summary.
 
-## Raspberry Pi (AArch64) checks
+## Every night: Raspberry Pi (AArch64)
+
+Workflow `Build AROS raspi-aarch64`.
 
 The Raspberry Pi build has two variants from the same commit, plain and SMP. Each is started on QEMU's raspi3b machine. The desktop must settle and look like Wanderer's, then the system tests of [tests/guest](../tests/guest/run) are typed into a Shell, from a USB stick, with the results written to another. apkg is built into each variant with the LLVM toolchain of the same build. The release has the SD card image that was started, ready to write to a card.
 
@@ -28,17 +34,88 @@ Everything runs in QEMU on GitHub's machines. Nothing has been tried on real har
 
 contrib and the ports are not on the ISO. They can be built on request, to see whether they still build.
 
-## Workflows
+## Tests run on demand
 
-- `Build AROS raspi-aarch64`: the nightly Raspberry Pi build, both variants, with the system tests.
-- `Build AROS pc-x86_64`: the nightly build and all the tests above. Can be started by hand for any commit, and with contrib and the ports.
-- `Test an AROS boot ISO`: runs the tests against the ISO of an earlier run.
-- `Test the installation of a snapshot`: the InstallAROS test on a published snapshot, with the disk on IDE or SATA.
-- `Test the update between two snapshots`: the apkg update test between any two published snapshots.
-- `Test installing a snapshot and updating it to a newer one`: the whole way of a user's system. InstallAROS installs the older snapshot, the user's own files go on it, apkg updates it to the newer snapshot from the newer boot ISO (with a reset in the middle), and the updated disk has to start, check out as the newer snapshot and still hold the user's files.
-- `Test building a distribution from a snapshot`: builds `examples/distribution` twice with `scripts/make-distribution.py` and compares the two images, builds its next version, installs it with InstallAROS and checks that InstallAROS, or else the first start, finishes the installation of apkg (see the [distribution guide](making-a-distribution.md)).
-- `Acceptance test of apkg with a distribution`: a distribution 1.0 and 1.1 with two different builds of apkg and PkgManager, from installation through an application update, a system and package manager update with a reset in the middle, to another application update with the new apkg.
-- `Build one contrib target`: the system plus one contrib target, from any contrib repository and branch.
+These run when the kit, apkg or the scripts change, or by hand. They are
+not part of every nightly, so a nightly has not necessarily passed them.
+Each one is a workflow of this repository; its last runs are on its page
+under [Actions](https://github.com/tomaszstaniak/aros-snapshots/actions).
+
+Distributions and their updates:
+
+- `Test a maintainer's lifecycle with the published kit`: a distribution's
+  three releases on three snapshots, made with a kit archive as a
+  maintainer would, published to a server over HTTPS, installed with
+  InstallAROS, used (an application, the user's data, library and a
+  changed setting), updated release by release and once straight from the
+  first to the third, skipping one. After each update the mainline files
+  that differ between the snapshots (changed, removed and new) are
+  compared by SHA-256 with the snapshot of the release, and
+  `SYS:S/Release`, `apkg list`, the user's files and the sources are
+  checked.
+- `Test a distribution moving from one kit to the next`: the first release
+  made with the published kit 0.9.0-rc1, the next ones with a newer kit
+  from the same drawer and keys; the ISO's update and repair commands with
+  their return codes, a medium with another trust policy and damaged
+  archives on the server refused without harm, and a release built from a
+  reference snapshot by name.
+- `Test a distribution made by hand`: the path of
+  [a distribution by hand](distribution-by-hand.md), with apkg's tools,
+  curl and xorriso only: two releases on two snapshots, installed,
+  registered, used and updated.
+- `Make and test the distribution kit`: builds the kit and uses it on a
+  clean machine: two releases, the second installed and started.
+- `Test building a distribution from a snapshot`: builds the example twice
+  and compares the images, installs the next version and checks that the
+  package manager's installation is finished.
+- `Test a distribution with its repository over HTTPS` and
+  `Test Update all through PkgManager`: applications from several
+  repositories (the distribution's own and AROS Packages) over HTTPS,
+  updated with PkgManager's Update all, with refusals reported.
+- `Acceptance test of apkg with a distribution`: two releases with two
+  builds of apkg and PkgManager, from installation to an update of the
+  package manager itself, with a reset in the middle.
+
+apkg on AROS:
+
+- `Test the store over many updates, prune, rollback, and a real recovery`:
+  an application and a system package installed and updated five times,
+  with the size of every part of apkg's store measured after each step;
+  rollback before and after `apkg prune`, repair after it; and an
+  installation cut off by a reset right after apkg decided, checked to be
+  pending, recovered first with the disk full and then with space.
+- `Test running out of space`: installing and updating applications and a
+  system package on a full disk: the status apkg returns, the state it
+  leaves, and the same operation once space is freed.
+- `Test moving installed nightlies to a newer apkg engine`: a system and an
+  application root written by the nightly's `C:apkg`, moved to a build
+  with a newer engine, read, repaired and updated by it.
+- `Test apkg moving out of aros-base`, `Test a system update staged on the
+  running system`, `Test a system package from an author's archive
+  (Eleven)`, `Test signed ZIPs (apkg-fusion native-signed-zip) on AROS`,
+  `Test the channel publisher`: one part of apkg each.
+
+Snapshots:
+
+- `Test the installation of a snapshot`, `Test the update between two
+  snapshots`, `Test installing a snapshot and updating it to a newer one`,
+  `Test an AROS boot ISO`: the nightly tests above, on any published
+  snapshot.
+- `Test reference snapshots`: promotion of real nightlies into a drawer,
+  the refusals (incomplete files, no test evidence, a second promotion),
+  publishing through a draft release stopped and resumed (never
+  published), the index pushed by two targets at once, the index rebuilt
+  from the releases, and a distribution built from a reference name.
+- `Build one contrib target`: the system plus one contrib target, from any
+  contrib repository and branch.
+
+Experimental:
+
+- `Prototype of an automatic system update`: an update environment on a
+  partition of its own, started once by GRUB, applying an update the
+  running system prepared, finishing one cut off by a reset, repairing a
+  system whose kernel was damaged, and falling back to a rescue entry
+  after three failed starts. It is a prototype; no release uses it.
 
 The apkg keys are made for each run and thrown away. Nothing apkg publishes here is meant to be installed.
 

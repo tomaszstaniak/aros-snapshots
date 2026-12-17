@@ -12,8 +12,8 @@ Nothing else needs to be run. InstallAROS copies the system, and the
 installation of the package manager apkg is finished on the new disk
 before its first start. If the installer could not finish it, the first
 start of the installed system does, and every later start tries again
-until it succeeds. A reset or a power cut in the middle does no harm: the
-next start goes on where it stopped.
+until it succeeds. After a reset in the middle, the next start goes on
+where it stopped.
 
 If a requester says the installation of the package manager could not be
 finished, `SYS:System/apkg/finish.log` says why. Most often something is
@@ -27,7 +27,8 @@ Execute SYS:System/apkg/Finish SYS:
 
 ## Which system you have
 
-`Type SYS:S/Release` shows the distribution and its version, the AROS
+On distributions built with kit 0.9.0-rc2 or later (a candidate, not
+published yet), `Type SYS:S/Release` shows the distribution and its version, the AROS
 snapshot and commit it is built on, the platform and where its system
 updates come from. `C:apkg list SYS:` shows the installed system packages.
 Both change with every system update.
@@ -63,10 +64,14 @@ disk attached (here `DH0:`) and type in a Shell
 Execute S:apkg-update-system DH0:
 ```
 
-If the machine stops in the middle, run the same command again and it
-finishes. Your
-settings, your software sources, your own files and libraries, and the
-applications you installed stay.
+(This command is on ISOs built with kit 0.9.0-rc2 or later; otherwise the
+distribution's own pages say how to update.) It returns 0 when the system
+was updated. If it stops with another status, nothing was changed that a
+second run cannot finish: fix the cause it names, such as a network or a
+full disk, and run it again. If the machine stops in the middle, run the
+same command again; apkg finishes or undoes the change it had started.
+Your settings, your software sources, your own files and libraries, and
+the applications you installed stay.
 
 **Settings > Preferences > System Updates** in PkgManager shows where the
 system's updates come from.
@@ -81,4 +86,6 @@ are not as the distribution published them, and
 Execute S:apkg-repair-system DH0:
 ```
 
-puts them back from the distribution's channel.
+puts them back from the distribution's channel (kit 0.9.0-rc2 or later).
+Without a network, `C:apkg repair DH0: aros-base --yes` puts them back from
+the copies apkg keeps on the disk.

@@ -1,0 +1,25 @@
+name: Check the documentation
+
+# tests/docs/check_docs.py: links and anchors, names that do not exist,
+# reference snapshots named before they are published, workflow names in
+# docs/testing.md, and every apkg command in the docs against the help of
+# the apkg in .github/apkg-ref. Reads only.
+
+on:
+  push:
+    paths: ['README.md', 'docs/**', 'kit/README.md', 'channels/**', 'references/**', 'tests/docs/**', '.github/apkg-ref', '.github/workflows/**']
+  workflow_dispatch:
+
+jobs:
+  docs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: The apkg of .github/apkg-ref
+        run: |
+          git init -q "$RUNNER_TEMP/apkg" && cd "$RUNNER_TEMP/apkg"
+          git fetch -q --depth 1 https://github.com/pomaros/apkg-fusion "$(cat "$GITHUB_WORKSPACE/.github/apkg-ref")" && git checkout -q FETCH_HEAD
+          make -s build/apkg
+      - name: Check
+        run: python3 tests/docs/check_docs.py --apkg "$RUNNER_TEMP/apkg/build/apkg" --online

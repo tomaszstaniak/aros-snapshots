@@ -12,52 +12,69 @@ When a user reports that an application stopped working, the first question is o
 
 We build the same revision as the official nightly for each target and publish the builds that pass our checks. Fixes go back to mainline, so every distribution can pick them up in a later snapshot without maintaining its own fork.
 
-## Reference snapshots
-
-Once a quarter, one tested nightly gets a second, readable name such as `2026.12`. Developers can target its SDK and distributions can use the same release as their base. Maintainers can also choose any published nightly.
-
-A reference snapshot is the nightly's own files, copied into a release of their own and kept for at least 12 months, with the tests the nightly passed. Nothing is built again and nothing changes after publication. A later snapshot may require applications or drivers to be rebuilt. The [list of reference snapshots](references/README.md) is empty until the first one, 2026.12, is published.
-
-## How apkg updates an installed system
-
-A fresh image works for a new installation. An existing machine already has the distribution's software, the user's settings and their files. apkg tracks which files belong to the base system, packaged as `aros-base`, so it can update those files while preserving the rest. If an update is interrupted, apkg can resume it.
-
-We test this on **PC** in QEMU by booting the newer ISO and updating an older installation on disk. The PC ISO includes `C:apkg`. The update tests use temporary signing keys. We sign [nightly system channels](channels/nightly/channels.json) separately. Applications are available from [AROS Packages](https://github.com/tomaszstaniak/arospkg-index/tree/channel). The Raspberry Pi SD image includes `C:apkg` too, and the same system tests run on it in QEMU, but updating an installed Pi system is not tested yet.
-
-## From mainline to a distribution
-
-Suppose a new snapshot breaks a PiAROS driver. PiAROS can keep users on the current release while it tests a rebuilt driver. Once both work together, the plan is to offer the same system and driver to new and existing users through two routes.
+## From mainline to installed systems
 
 ```mermaid
 flowchart TD
-    A["AROS mainline"] --> B["AROS Snapshots builds and tests the nightly commit"]
-    B --> C["PiAROS selects a snapshot"]
-    C --> D["Combine aros-base with PiAROS packages and settings"]
-    D --> E{"Do the distribution tests pass?"}
-    E -->|No| F["Adjust packages or select another snapshot"]
-    F --> C
-    E -->|Yes| G["Publish an SD image for new installations"]
-    E -->|Yes| H["Publish signed packages to the PiAROS stable channel"]
-    H --> I["Existing users update through apkg"]
+    A["AROS mainline"] --> B["Nightly snapshot: built, started and tested"]
+    B --> C["Reference snapshot: one tested nightly per quarter, kept a year"]
+    B --> D["A distribution picks a snapshot"]
+    C --> D
+    D --> E["Its own files, settings and applications"]
+    E --> F["Boot ISO for new installations"]
+    E --> G["Signed system channel and application repository"]
+    F --> H["New installation"]
+    F --> I["Existing installation updated from the new ISO"]
+    G --> I
 ```
 
-In this model, PiAROS decides when to publish an update to its stable channel. Users who want to follow mainline directly will also be able to choose `mainline-nightly`. See the [distribution guide](docs/for-distributions.md) for what works today and what's planned.
+Take a PC distribution that ships a theme, a few settings and two applications of its own. Its maintainer picks a snapshot, puts the distribution's files over it and builds a boot ISO, a signed system channel and an application repository. New users install from the ISO. Users of the previous release boot the new ISO and update their installed system from the channel. The update replaces the system's files and keeps the user's files, settings and applications.
+
+Each distribution is independent. Its maintainer decides which snapshot to use and when to release, keeps the signing keys and hosts the channel on their own server. A newer nightly or reference snapshot changes nothing for existing users until the distribution releases a build made from it.
+
+There are two ways to build a distribution:
+
+- [by hand](docs/distribution-by-hand.md), with apkg's public tools, curl and xorriso;
+- with the [distribution kit](kit/README.md), which does the same steps and checks from one configuration file. It is optional.
+
+Both are tested on Linux. See [making a distribution](docs/making-a-distribution.md) for the ten decisions of a first release.
+
+## What works today
+
+| Part | State |
+| --- | --- |
+| PC x86_64 nightly snapshots | Published after their tests: ISO, SDK, sources, file list, manifest, checksums |
+| Raspberry Pi AArch64 nightly snapshots (plain and SMP) | Published after their tests in QEMU; nobody has tried them on a real Pi |
+| Updating an installed PC distribution to a release on a newer snapshot | Tested in QEMU, including an update that skips a release: every changed, removed and new mainline file checked by SHA-256, the user's files, settings and applications kept |
+| Distribution kit 0.9.0-rc1 | Public pre-release |
+| Distribution kit 0.9.0-rc2 | Candidate, not published: the ISO's update and repair commands, `SYS:S/Release`, reference snapshots by name |
+| Reference snapshots | Tooling ready; none published yet ([list](references/README.md)) |
+| apkg 0.9 | Release candidate of the common engine, developed with its co-author, not tagged yet; the kit carries it, the nightlies' `C:apkg` an earlier commit |
+| Automatic system update through an update partition | Experimental prototype, tested in QEMU only |
+| Updating an installed Raspberry Pi through a channel | Not tested yet |
+
+## Reference snapshots
+
+Once a quarter, one tested nightly gets a second, readable name in the form `YYYY.MM`. Developers can target its SDK and distributions can use the same release as their base. Maintainers can also choose any published nightly.
+
+A reference snapshot is the nightly's own files, copied into a release of their own and kept for at least 12 months, with the tests the nightly passed. Nothing is built again and nothing changes after publication. A later snapshot may require applications or drivers to be rebuilt. The [list of reference snapshots](references/README.md) shows what is published; it is empty until the first one.
+
+## How apkg updates an installed system
+
+A fresh image works for a new installation. An existing machine already has the distribution's software, the user's settings and their files. apkg tracks which files belong to the base system, packaged as `aros-base`, so it can update those files while preserving the rest. apkg records each change before it makes it; an update cut off by a reset is finished or undone the next time apkg runs on that system.
+
+We test this on **PC** in QEMU by booting the newer ISO and updating an older installation on disk. The PC ISO includes `C:apkg`. The update tests use temporary signing keys. We sign [nightly system channels](channels/README.md) separately. Applications are available from [AROS Packages](https://github.com/tomaszstaniak/arospkg-index/tree/channel). The Raspberry Pi SD image includes `C:apkg` too, and the same system tests run on it in QEMU, but updating an installed Pi system is not tested yet.
+
+### Automatic updates (experimental)
+
+A prototype applies a system update without a boot medium: the running system prepares the update, and a small update environment on a partition of its own applies it at the next start, then starts the system again. It has worked in QEMU, including an update cut off by a reset. It is not part of any release, it needs an extra partition, and nothing else depends on it: the update from the boot ISO stays the standard way, on a single partition.
 
 ## What we test
 
 Every published image has booted in QEMU. On **PC**, the system starts from the ISO and runs a [short Shell script](tests/guest/run) that checks file operations, system libraries and apkg. On **Raspberry Pi**, the same script runs from a USB stick. The plain and SMP images each have to pass on their own.
 
-If you're choosing a PC snapshot for a distribution, check the [nightly results](https://github.com/tomaszstaniak/aros-snapshots/actions/workflows/build.yml) for that build. The ISO goes online before the installation and upgrade tests finish. Those tests cover what happens on disk, including whether apkg can repair a damaged installation or finish an update after a reset.
-
-| Platform | Nightly coverage | On demand |
-| --- | --- | --- |
-| PC x86_64 | ISO boot, Shell and library checks, installation and reinstallation, installer screenshots, InputSim and Screenshot | Repeat the checks on a selected build or test an earlier ISO |
-| PC x86_64 · apkg | System registration and repair, interrupted updates, package upgrades and file ownership conflicts | Test an upgrade between two releases and check that user files survive a reboot |
-| PC x86_64 · software builds | — | Build contrib and ports or a single contrib target from a branch of your choice |
-| Raspberry Pi AArch64 | SD boot on QEMU raspi3b, Wanderer desktop, Shell, library and apkg checks | Run both variants on a selected mainline revision |
-
-[How to run the tests and read the results](docs/testing.md)
+Each nightly run also installs the PC snapshot on a disk and updates the previous snapshot to it with apkg. The ISO goes online before those tests finish, so check the [nightly results](https://github.com/tomaszstaniak/aros-snapshots/actions/workflows/build.yml) of a build before you choose it for a distribution. Longer scenarios, such as a distribution's three releases or running out of disk space, run when the kit or apkg changes, not every night. [What each test covers](docs/testing.md).
 
 ## Downloads
 
-[Releases](https://github.com/tomaszstaniak/aros-snapshots/releases) use `snapshot-<date>-<commit>` for PC ISOs and `raspi-snapshot-<date>-<commit>` for Raspberry Pi SD images. The targets publish independently. Look for the matching SDK, source archive with submodules, build manifest and checksums. Older releases may contain fewer files.
+[Releases](https://github.com/tomaszstaniak/aros-snapshots/releases) use `snapshot-<date>-<commit>` for PC ISOs and `raspi-snapshot-<date>-<commit>` for Raspberry Pi SD images. The targets publish independently. Look for the matching SDK, source archive with submodules, build manifest and checksums. Releases before 20261212 have only the ISO and checksums; `C:apkg` is on the PC ISO from 20261210.
