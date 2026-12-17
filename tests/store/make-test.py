@@ -85,18 +85,23 @@ measure('after-prune')
 L.append('; Rollback after prune: what apkg says, and the installed version stays whole.')
 L.append(f'testinput:confirm RESULTS:rollback-app-2.txt {A} rollback-last Store:apps app')
 L.append(f'{A} >RESULTS:list-app-2.txt list Store:apps')
-L.append(f'{A} >RESULTS:verify-app-2.txt verify Store:apps app --strict')
-check('VERIFY app-whole-after-rollback-after-prune verify-app-2.txt', 'app-whole-after-rollback-after-prune')
+L.append(f'{A} >RESULTS:verify-app-after-prune.txt verify Store:apps app --strict')
+check('VERIFY app-whole-after-rollback-after-prune verify-app-after-prune.txt', 'app-whole-after-rollback-after-prune')
 check('STATUS rollback-after-prune-refused rollback-app-2.txt refused', 'rollback-after-prune-refused')
 L.append('; Repair after prune: a deleted and a changed file of each.')
-L += ['Delete Store:apps/App/f5 QUIET', 'Echo "damaged" >Store:apps/App/f6']
+L += ['; apkg places files without write and delete permission: allowed first.',
+      'Protect Store:apps/App/f5 +rwed QUIET', 'Protect Store:apps/App/f6 +rwed QUIET',
+      'Delete Store:apps/App/f5 QUIET', 'Echo "damaged" >Store:apps/App/f6']
 L.append(f'{A} >RESULTS:verify-app-damaged.txt verify Store:apps app --strict')
 check('TOTALS app-damage-seen verify-app-damaged.txt 1 1', 'app-damage-seen')
 L.append(f'{A} >RESULTS:repair-app.txt *>RESULTS:repair-app-errors.txt repair Store:apps app --yes')
 check('STATUS app-repaired-after-prune repair-app.txt ok', 'app-repaired-after-prune')
 L.append(f'{A} >RESULTS:verify-app-repaired.txt verify Store:apps app --strict')
 check('VERIFY app-whole-after-repair verify-app-repaired.txt', 'app-whole-after-repair')
-L += ['Delete Store:sys/Libs/f9 QUIET', 'Echo "damaged" >Store:sys/Libs/f10']
+L += ['Protect Store:sys/Libs/f9 +rwed QUIET', 'Protect Store:sys/Libs/f10 +rwed QUIET',
+      'Delete Store:sys/Libs/f9 QUIET', 'Echo "damaged" >Store:sys/Libs/f10']
+L.append(f'{A} >RESULTS:verify-sys-damaged.txt verify Store:sys sysdemo --strict')
+check('TOTALS sys-damage-seen verify-sys-damaged.txt 1 1', 'sys-damage-seen')
 L.append(f'{A} >RESULTS:repair-sys.txt *>RESULTS:repair-sys-errors.txt repair Store:sys sysdemo --yes')
 check('STATUS sys-repaired-after-prune repair-sys.txt ok', 'sys-repaired-after-prune')
 L.append(f'{A} >RESULTS:verify-sys-repaired.txt verify Store:sys sysdemo --strict')

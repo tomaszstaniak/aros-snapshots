@@ -15,7 +15,10 @@ C:apkg >RESULTS:verify.txt verify AROS: aros-base --strict
 Echo "VERIFY system-updated verify.txt aros-base $ver" >>RESULTS:results.txt
 C:apkg >RESULTS:verify-apkg.txt verify AROS: apkg --strict
 Echo "VERIFY apkg-updated-with-it verify-apkg.txt apkg $ver" >>RESULTS:results.txt
-; Damage: one system file deleted, one overwritten.
+; Damage: one system file deleted, one overwritten (apkg places files
+; without write and delete permission; allowed first).
+Protect AROS:C/Which +rwed QUIET
+Protect AROS:C/Version +rwed QUIET
 Delete AROS:C/Which QUIET
 Echo "damaged" >AROS:C/Version
 C:apkg >RESULTS:verify-damaged.txt verify AROS: aros-base --strict

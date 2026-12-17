@@ -19,6 +19,7 @@ Copy SYS:.apkg/state RESULTS:state-after.txt
 ; Repair of the running system is refused by design (its files are placed
 ; one by one); nothing is written. The repair itself is made from the ISO
 ; in the next step. The deleted file stays deleted until then.
+Protect SYS:C/Which +rwed QUIET
 Delete SYS:C/Which QUIET
 C:apkg >RESULTS:repair.txt *>RESULTS:repair-errors.txt repair SYS: aros-base --yes
 Echo "STATUS running-system-repair-refused repair.txt refused" >>RESULTS:results.txt
