@@ -61,6 +61,7 @@ Else
     EndIf
     C:Reboot
   EndIf
+  Info >>RESULTS:env$k-space.txt
   Update:C/apkg >>RESULTS:env$k.txt *>RESULTS:env$k-errors.txt system-boot AROS: Update:Work/Stage $chan aros-base --policy Update:Work/policy.json --yes
   Set result $RC
 EndIf

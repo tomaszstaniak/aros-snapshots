@@ -107,6 +107,7 @@ Echo "mine" >SYS:update-env-user-file
 Copy SYS:.apkg/state RESULTS:state-before-stage.txt
 testinput:apkg >RESULTS:stage.txt *>RESULTS:stage-errors.txt system-stage SYS: Update:Work/Stage $chan aros-base TESTINPUT:channel-new
 Echo "CONTAINS running-system-stages-the-update stage.txt system=staged" >>RESULTS:results.txt
+Info >RESULTS:info-staged.txt
 Copy SYS:.apkg/state RESULTS:state-after-stage.txt
 Echo "SAME staging-leaves-the-running-system state-before-stage.txt state-after-stage.txt" >>RESULTS:results.txt
 Copy TESTINPUT:env-update-0 DH0:boot/grub/apkg-env
