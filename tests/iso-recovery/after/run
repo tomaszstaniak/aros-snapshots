@@ -1,0 +1,27 @@
+; The repaired system started from its own disk, the ISO detached: the
+; Shell runs this; the system, the application, the user's setting, data
+; and library are checked; the state is kept for the comparison of root_id
+; and the sources on the host.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute testinput:settings
+C:apkg >RESULTS:verify.txt verify SYS: aros-base --strict
+Echo "VERIFY system-whole-after-recovery verify.txt aros-base $ver" >>RESULTS:results.txt
+C:apkg >RESULTS:apps.txt list SYS:Packages
+Echo "CONTAINS application-kept apps.txt hello" >>RESULTS:results.txt
+Copy SYS:Prefs/Env-Archive/SYS/theme.var RESULTS:theme.txt
+Echo "CONTAINS users-setting-kept theme.txt user's theme" >>RESULTS:results.txt
+If EXISTS SYS:lifecycle-user-data
+  Echo "PASS user-data-kept" >>RESULTS:results.txt
+Else
+  Echo "FAIL user-data-kept" >>RESULTS:results.txt
+EndIf
+If EXISTS SYS:Libs/lifecycle-user.library
+  Echo "PASS users-library-kept" >>RESULTS:results.txt
+Else
+  Echo "FAIL users-library-kept" >>RESULTS:results.txt
+EndIf
+Copy SYS:.apkg/state RESULTS:state-after.txt
+Copy SYS:Packages/.apkg/state RESULTS:apps-state-after.txt
+Echo "done" >RESULTS:done

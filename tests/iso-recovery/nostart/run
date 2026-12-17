@@ -1,0 +1,3 @@
+; Started only if the damaged disk starts at all.
+Echo "started" >RESULTS:started
+Echo "done" >RESULTS:done

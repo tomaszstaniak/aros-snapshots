@@ -113,6 +113,16 @@ Snapshots:
   and one large file in several variants (size, file count, order, quick
   or full format), asked about, flushed and reset at once.
 
+- `Test recovering an installed system from a boot ISO`: a distribution
+  made with the public kit, its kernel damaged on a throwaway copy, shown
+  not to start, then repaired from the ISO of the same release (with and
+  without a network, and without the system's own store), updated from the
+  next release's ISO, or repaired with the public snapshot ISO and the
+  policy the system holds (another policy refused); each copy started from
+  its own disk afterwards and checked.
+- `Test a staged system update whose store is lost (host)`: apkg's staging
+  commands on Linux when the staging store disappears.
+
 Experimental:
 
 - `Prototype of an automatic system update`: an update environment on a

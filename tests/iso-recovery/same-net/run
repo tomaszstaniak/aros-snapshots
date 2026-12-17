@@ -1,0 +1,17 @@
+; From the boot ISO of the same release, with the distribution's server
+; reachable (it offers the same release): the ISO's S:apkg-repair-system.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute testinput:settings
+C:apkg >RESULTS:verify-damaged.txt verify AROS: aros-base --strict
+Echo "TOTALS damage-seen-from-the-iso verify-damaged.txt 1 0" >>RESULTS:results.txt
+Execute testinput:startnet example.org
+Execute SYS:S/apkg-repair-system AROS:
+Set reprc $RC
+Echo "status=$reprc." >RESULTS:repair-status.txt
+Echo "CONTAINS repair-returns-0 repair-status.txt status=0." >>RESULTS:results.txt
+C:apkg >RESULTS:verify-repaired.txt verify AROS: aros-base --strict
+Echo "VERIFY repaired-same-version verify-repaired.txt aros-base $ver" >>RESULTS:results.txt
+C:apkg >NIL: flush AROS:
+Echo "done" >RESULTS:done

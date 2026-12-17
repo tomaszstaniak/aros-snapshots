@@ -1,0 +1,28 @@
+; From the boot ISO of the same release: the system's own store is gone
+; too. Offline, apkg must refuse and change nothing; with the server
+; reachable, S:apkg-repair-system repairs from it.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute testinput:settings
+C:apkg >RESULTS:verify-damaged.txt verify AROS: aros-base --strict
+Echo "TOTALS damage-seen-from-the-iso verify-damaged.txt 1 0" >>RESULTS:results.txt
+List AROS: #?.apkg#? ALL LFORMAT "%P%N %L" >RESULTS:stores-before.txt
+Delete AROS:.apkg-objects AROS:.apkg-archives ALL QUIET FORCE >NIL:
+Delete AROS:.apkg/objects AROS:.apkg/archives ALL QUIET FORCE >NIL:
+List AROS: #?.apkg#? ALL LFORMAT "%P%N %L" >RESULTS:stores-after.txt
+C:apkg >RESULTS:repair-offline.txt *>RESULTS:repair-offline-errors.txt repair AROS: aros-base --yes
+Set offrc $RC
+Echo "status=$offrc." >RESULTS:offline-status.txt
+Echo "LACKS offline-repair-without-store-refused offline-status.txt status=0." >>RESULTS:results.txt
+C:apkg >RESULTS:verify-still-damaged.txt verify AROS: aros-base --strict
+Echo "TOTALS nothing-changed-by-the-refusal verify-still-damaged.txt 1 0" >>RESULTS:results.txt
+Execute testinput:startnet example.org
+Execute SYS:S/apkg-repair-system AROS:
+Set reprc $RC
+Echo "status=$reprc." >RESULTS:repair-status.txt
+Echo "CONTAINS repair-from-the-server-returns-0 repair-status.txt status=0." >>RESULTS:results.txt
+C:apkg >RESULTS:verify-repaired.txt verify AROS: aros-base --strict
+Echo "VERIFY repaired-same-version verify-repaired.txt aros-base $ver" >>RESULTS:results.txt
+C:apkg >NIL: flush AROS:
+Echo "done" >RESULTS:done

@@ -1,0 +1,21 @@
+; From the PUBLIC snapshot ISO (not the distribution's), with its own
+; C:apkg. First a policy that is not the system's: refused, nothing
+; changed. Then the distribution's channel with the policy the installed
+; system holds (AROS:S/SystemPolicy): a repair.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute testinput:settings
+C:apkg >RESULTS:verify-damaged.txt verify AROS: aros-base --strict
+Echo "TOTALS damage-seen-from-the-iso verify-damaged.txt 1 0" >>RESULTS:results.txt
+Execute testinput:startnet example.org
+C:apkg >RESULTS:foreign.txt *>RESULTS:foreign-errors.txt channel-update AROS: https://example.org/example-aros/system/pc-x86_64 $distchannel aros-base --policy TESTINPUT:foreign-policy.json --repair --yes
+Echo "STATUS foreign-policy-refused foreign.txt refused" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-after-foreign.txt verify AROS: aros-base --strict
+Echo "TOTALS nothing-changed-by-the-foreign-policy verify-after-foreign.txt 1 0" >>RESULTS:results.txt
+C:apkg >RESULTS:repair.txt *>RESULTS:repair-errors.txt channel-update AROS: https://example.org/example-aros/system/pc-x86_64 $distchannel aros-base --policy AROS:S/SystemPolicy --repair --yes
+Echo "STATUS repaired-with-the-public-snapshot-iso repair.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-repaired.txt verify AROS: aros-base --strict
+Echo "VERIFY repaired-same-version verify-repaired.txt aros-base $ver" >>RESULTS:results.txt
+C:apkg >NIL: flush AROS:
+Echo "done" >RESULTS:done

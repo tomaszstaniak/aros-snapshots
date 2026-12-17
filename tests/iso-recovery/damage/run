@@ -1,0 +1,19 @@
+; Recovery from a boot ISO, step 2: the installed, used system (release
+; $ver) started from its disk. It is checked whole, its state recorded, and
+; its kernel damaged on purpose (this disk is a throwaway copy).
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute testinput:settings
+C:apkg >RESULTS:verify-before.txt verify SYS: aros-base --strict
+Echo "VERIFY system-whole-before-damage verify-before.txt aros-base $ver" >>RESULTS:results.txt
+Copy SYS:.apkg/state RESULTS:state-before.txt
+Copy SYS:Packages/.apkg/state RESULTS:apps-state-before.txt
+C:apkg >RESULTS:apps-before.txt list SYS:Packages
+List SYS: #?.apkg#? ALL LFORMAT "%P%N %L" >RESULTS:stores.txt
+Protect SYS:boot/pc/kernel.xz +rwed QUIET
+Echo "damaged" >SYS:boot/pc/kernel.xz
+C:apkg >RESULTS:verify-damaged.txt verify SYS: aros-base --strict
+Echo "TOTALS kernel-damage-seen verify-damaged.txt 1 0" >>RESULTS:results.txt
+C:apkg >NIL: flush SYS:
+Echo "done" >RESULTS:done

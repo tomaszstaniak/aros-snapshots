@@ -1,0 +1,23 @@
+; From the boot ISO of the next release, with the server offering it: the
+; ISO's S:apkg-update-system UPDATES the system (not a repair of the old
+; version); whatever is still damaged is then repaired.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute testinput:settings
+C:apkg >RESULTS:verify-damaged.txt verify AROS: aros-base --strict
+Echo "TOTALS damage-seen-from-the-iso verify-damaged.txt 1 0" >>RESULTS:results.txt
+Execute testinput:startnet example.org
+Execute SYS:S/apkg-update-system AROS:
+Set updrc $RC
+Echo "status=$updrc." >RESULTS:update-status.txt
+Echo "CONTAINS update-returns-0 update-status.txt status=0." >>RESULTS:results.txt
+C:apkg >RESULTS:verify-updated.txt verify AROS: aros-base --strict
+Execute SYS:S/apkg-repair-system AROS:
+Set reprc $RC
+Echo "status=$reprc." >RESULTS:repair-status.txt
+Echo "CONTAINS repair-returns-0 repair-status.txt status=0." >>RESULTS:results.txt
+C:apkg >RESULTS:verify-repaired.txt verify AROS: aros-base --strict
+Echo "VERIFY updated-to-the-next-release verify-repaired.txt aros-base $ver" >>RESULTS:results.txt
+C:apkg >NIL: flush AROS:
+Echo "done" >RESULTS:done
