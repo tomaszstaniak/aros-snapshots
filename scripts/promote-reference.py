@@ -13,7 +13,8 @@ release, checked against its SHA256SUMS and written to
 DIR/reference-NAME-TARGET/ with reference.json beside them: the name, the
 target, the nightly it is, the full AROS commit, the SHA-256 of every
 file and the tests the nightly passed (tests.md: its release text and the
-jobs and steps of its build and test run, which must have succeeded).
+jobs and steps of its build and test run, which must have succeeded,
+with at least one test step).
 A nightly is refused unless it has every file a reference keeps: the
 image (ISO, or SD card image and system archive), the SDK, the sources,
 the file list, the manifest and the checksums.
@@ -176,6 +177,9 @@ def run_evidence(target, run_id):
     bad = [j['name'] for j in mine if j.get('conclusion') not in ('success', 'skipped')]
     if bad or not any(j.get('conclusion') == 'success' for j in mine):
         sys.exit(f'run {run_id}: jobs of {target} did not succeed: {", ".join(bad) or "none ran"}')
+    if not any(re.search(r'\btest', s['name'], re.I) and s.get('conclusion') == 'success'
+               for j in mine for s in j.get('steps', [])):
+        sys.exit(f'run {run_id}: no test step of {target} succeeded; no test evidence')
     lines = []
     for j in mine:
         lines.append(f"\n### Job {j['name']}: {j.get('conclusion')}\n\n| Step | Result |\n|---|---|")
@@ -184,12 +188,11 @@ def run_evidence(target, run_id):
 
 
 def tests_text(target, tag, body):
-    """tests.md: the nightly's release text and its run's jobs. Refused
-    without a table of checks, with a failed check, or without a run."""
+    """tests.md: the nightly's release text and its run's jobs and steps.
+    Refused with a failed check in the release, or without a run whose
+    jobs for this target succeeded with a test step among them."""
     rows = re.findall(r'^\|\s*([^|\n]+?)\s*\|\s*(PASS|FAIL)\s*\|', body, re.M)
     run = re.search(r'/actions/runs/([0-9]+)', body)
-    if not rows:
-        sys.exit(f'{tag}: its release records no checks; no test evidence')
     failed = [n for n, r in rows if r == 'FAIL']
     if failed:
         sys.exit(f'{tag}: its release records failed checks: {", ".join(failed)}')

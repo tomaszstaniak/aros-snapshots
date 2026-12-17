@@ -155,14 +155,23 @@ class Reference(unittest.TestCase):
         self.assertIn('lacks what a reference keeps', done.stderr)
 
     def test_without_test_evidence_refused(self):
-        for i, (body, why) in enumerate([('', 'no checks'), ('| apkg-runs | FAIL |\n/actions/runs/123', 'failed checks'),
+        for i, (body, why) in enumerate([('', 'no build and test run'), ('| apkg-runs | FAIL |\n/actions/runs/123', 'failed checks'),
                                           ('| apkg-runs | PASS |\nno run', 'no build and test run')]):
             tag = f'snapshot-2026121{i}-7cb8a16{i}'
             nightly(self.root, tag, f'2026121{i}', f'7cb8a16{i}', ['pc-x86_64'], f'7cb8a16{i}' + 'c' * 32, body=body)
             done = self.promote('--name', '2026.12', '--target', 'pc-x86_64', '--snapshot', tag, ok=False)
             self.assertIn(why, done.stderr)
         jobs = self.root / 'api/actions/runs/123/jobs'
-        j = json.loads(jobs.read_text()); j['jobs'][1]['conclusion'] = 'failure'; jobs.write_text(json.dumps(j))
+        # A run without a test step that succeeded is no evidence.
+        j = json.loads(jobs.read_text())
+        for job in j['jobs']:
+            job['steps'] = [{'name': 'Build the system', 'conclusion': 'success'}]
+        jobs.write_text(json.dumps(j))
+        done = self.promote('--name', '2026.12', '--target', 'pc-x86_64', '--snapshot', 'snapshot-20261213-ac8f8469', ok=False)
+        self.assertIn('no test step', done.stderr)
+        for job in j['jobs']:
+            job['steps'] = [{'name': 'Test the installation on a hard disk', 'conclusion': 'success'}]
+        j['jobs'][1]['conclusion'] = 'failure'; jobs.write_text(json.dumps(j))
         done = self.promote('--name', '2026.12', '--target', 'pc-x86_64', '--snapshot', 'snapshot-20261213-ac8f8469', ok=False)
         self.assertIn('did not succeed', done.stderr)
         # The Pi SMP reference does not depend on the plain variant's job.
