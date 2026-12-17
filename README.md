@@ -48,7 +48,7 @@ Both are tested on Linux. See [making a distribution](docs/making-a-distribution
 | Updating an installed PC distribution to a release on a newer snapshot | Tested in QEMU, including an update that skips a release: every changed, removed and new mainline file checked by SHA-256, the user's files, settings and applications kept |
 | Distribution kit 0.9.0-rc2 | Public pre-release: the ISO's update and repair commands, `SYS:S/Release`, reference snapshots by name; systems made with 0.9.0-rc1 update from its ISOs |
 | Reference snapshots | Tooling ready; none published yet ([list](references/README.md)) |
-| apkg 0.9 | Release candidate of the common engine, developed with its co-author, not tagged yet; the kit and the nightlies after 20261213 carry it as `C:apkg`; nightlies up to 20261213 carry an earlier commit |
+| apkg 0.9 | Release candidate of the common engine, developed with its co-author, not tagged yet; the kit carries it; the next nightly will carry it as `C:apkg` (none published since 20261213, as mainline has not changed); nightlies 20261210 to 20261213 carry an earlier commit (20406a6) |
 | Automatic system update through an update partition | Experimental prototype, tested in QEMU only |
 | Updating an installed Raspberry Pi through a channel | Not tested yet |
 

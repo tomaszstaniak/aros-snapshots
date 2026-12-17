@@ -3,7 +3,10 @@
 You can make a distribution from a snapshot your own way, with your own
 build process, and still update it with apkg. You need curl, xorriso,
 python3 and [apkg-fusion](https://github.com/pomaros/apkg-fusion) built on
-your machine (`make build/apkg`); nothing of this repository. Every step
+your machine (`make build/apkg`) from its branch `integration-0.9.0` (its
+default branch has no `tools/apkg-build` and `tools/apkg-channel`; the commit
+this page is tested with is in `.github/apkg-ref` here); nothing else of this
+repository. Every step
 below is what [tests/distribution-by-hand/maintainer.sh](../tests/distribution-by-hand/maintainer.sh)
 runs, and [its workflow](../.github/workflows/test-distribution-by-hand.yml)
 installs, registers and updates the result in AROS.
