@@ -36,7 +36,7 @@ def nightly(root, tag, date, short, targets, commit, body=None, leave_out=()):
         put(f'{p}-sdk.tar.xz', b'sdk', group)
         if t != 'pc-x86_64':
             put(f'{p}-system.tar.xz', b'system', group)
-        put(f'{p}-files.sha256', b'', group)
+        put(f'{p}-files.sha256', b'0' * 64 + b'  ./C/Dir\n', group)
         put(f'{p}-manifest.json', json.dumps({'sources': {'commit': commit, 'commit_date': '2026-12-13T16:50:38+01:00'}}).encode(), group)
     put(f'{src}.tar.xz', b'sources', 'SHA256SUMS' if 'pc-x86_64' in targets else f'{src}-SHA256SUMS')
     for group, lines in sums.items():
@@ -153,6 +153,12 @@ class Reference(unittest.TestCase):
                 '7cb8a16d' + 'b' * 32, leave_out=('-sdk.tar.xz',))
         done = self.promote('--name', '2026.12', '--target', 'pc-x86_64', '--snapshot', 'snapshot-20261212-7cb8a16d', ok=False)
         self.assertIn('lacks what a reference keeps', done.stderr)
+        nightly(self.root, 'snapshot-20261211-46131605', '20261211', '46131605', ['pc-x86_64'], '46131605' + 'b' * 32)
+        (self.root / 'releases/snapshot-20261211-46131605/aros-pc-x86_64-20261211-46131605-sdk.tar.xz').write_bytes(b'')
+        sums = self.root / 'releases/snapshot-20261211-46131605/SHA256SUMS'
+        sums.write_text(sums.read_text().replace(sha(b'sdk'), sha(b'')))
+        done = self.promote('--name', '2026.12', '--target', 'pc-x86_64', '--snapshot', 'snapshot-20261211-46131605', ok=False)
+        self.assertIn('is empty', done.stderr)
 
     def test_without_test_evidence_refused(self):
         for i, (body, why) in enumerate([('', 'no build and test run'), ('| apkg-runs | FAIL |\n/actions/runs/123', 'failed checks'),

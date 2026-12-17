@@ -237,6 +237,8 @@ def prepare(name, target, snapshot, out):
             subprocess.run(['curl', '-fsSL', '--retry', '3', '-o', str(dest), f'{RELEASES}/{tag}/{fname}'], check=True)
         if sha256(dest) != digest:
             sys.exit(f'{fname}: SHA-256 does not match the SHA256SUMS of {tag}')
+        if dest.stat().st_size == 0:
+            sys.exit(f'{fname} of {tag} is empty: not a complete nightly')
     files = {n: want[n] for n in sorted(want)}
     files.update({s: sha256(drawer / s) for s in sums_names})
 
