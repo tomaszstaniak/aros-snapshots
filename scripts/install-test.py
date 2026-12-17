@@ -130,10 +130,13 @@ def run_guest(a, name, tests, hd, checks):
     cd = os.path.join(a.out, 'input.iso')
     gt.make_results_disk(results)
     gt.make_input_iso(tests, cd)
-    drives = [drive(a, hd, 0), drive(a, results, 1), drive(a, cd, 2, ',media=cdrom,readonly=on')]
+    # The results disk is the primary slave and the extra disk the
+    # secondary slave, behind the CD; --extra-disk-primary swaps the two.
+    ri, ei = (3, 1) if a.extra_disk_primary else (1, 3)
+    drives = [drive(a, hd, 0), drive(a, results, ri), drive(a, cd, 2, ',media=cdrom,readonly=on')]
     if a.extra_disk:
-        # A fourth disk that stays from run to run (secondary slave).
-        drives.append(drive(a, os.path.abspath(a.extra_disk), 3))
+        # A fourth disk that stays from run to run.
+        drives.append(drive(a, os.path.abspath(a.extra_disk), ei))
     m = Machine(a, name, drives, 'c')
     started = finished = False
     restarts = 0
@@ -234,6 +237,8 @@ def main():
     ap.add_argument('--nic', help='a network card on QEMU user networking, e.g. rtl8139')
     ap.add_argument('--extra-disk', help='with --run-on-disk: a disk image to attach as the fourth disk; made empty if missing')
     ap.add_argument('--extra-disk-mb', type=int, default=512)
+    ap.add_argument('--extra-disk-primary', action='store_true',
+                    help='the extra disk as the primary slave (ATA unit 1), the results disk as the secondary slave')
     ap.add_argument('--reset-wait', help='with --run-on-disk: after reset N that the script announced with RESULTS:envwantN, wait for RESULTS:<this>N before the desktop')
     ap.add_argument('--boot-timeout', type=int, default=300)
     ap.add_argument('--install-timeout', type=int, default=1800)

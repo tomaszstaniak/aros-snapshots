@@ -19,6 +19,9 @@ on:
       variants:
         description: The variants to run, as a JSON list (empty for all)
         default: ''
+      repeats:
+        description: The runs of each variant, as a JSON list
+        default: '[1, 2]'
 
 env:
   AROS_REPO: https://github.com/aros-development-team/AROS
@@ -33,8 +36,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: ${{ fromJSON(inputs.variants || '["whole", "whole-noblob", "minimal", "whole-blobfirst", "whole-fullformat", "whole-1g", "whole-8g", "many-small", "main-volume", "seq-whole", "seq-nodelete", "seq-nodu", "seq-minimal", "seq-du-upd", "seq-dir", "seq-flush-du", "seq-norecycled", "seq-check", "flush-reset-min", "flush-reset-whole", "flush-reset-seq", "seq-whole-nodma", "main-du"]') }}
-        repeat: [1, 2]
+        variant: ${{ fromJSON(inputs.variants || '["whole", "whole-noblob", "minimal", "whole-blobfirst", "whole-fullformat", "whole-1g", "whole-8g", "many-small", "main-volume", "seq-whole", "seq-nodelete", "seq-nodu", "seq-minimal", "seq-du-upd", "seq-dir", "seq-flush-du", "seq-norecycled", "seq-check", "flush-reset-min", "flush-reset-whole", "flush-reset-seq", "seq-whole-nodma", "main-du", "seq-whole-primary"]') }}
+        repeat: ${{ fromJSON(inputs.repeats || '[1, 2]') }}
     steps:
       - uses: actions/checkout@v4
 
@@ -83,6 +86,7 @@ jobs:
             many-small) drawers=""; small=20000 ;;
             main-volume) partition=no; target="DH0:SFSLoad"; volume="DH0:" ;;
             main-du) partition=no; target="DH0:SFSLoad"; volume="DH0:"; du=yes ;;
+            seq-whole-primary) seq=yes; target="UPD:"; blob=no; primary=yes ;;
             seq-whole-nodma) seq=yes; target="UPD:"; blob=no; nodma=yes ;;
             flush-reset-min) drawers="$min"; settle=no ;;
             flush-reset-whole) settle=no ;;
@@ -151,7 +155,8 @@ jobs:
             echo "Echo \"filled\" >RESULTS:fill-done"
           } > "$i/fill"
           fi
-          printf 'SetEnv partition %s\nSetEnv format %s\nSetEnv target %s\nSetEnv volume %s\nSetEnv settle %s\nSetEnv nodma %s\n' "$partition" "$format" "$target" "$volume" "${settle:-yes}" "${nodma:-no}" > "$i/settings"
+          printf 'SetEnv partition %s\nSetEnv format %s\nSetEnv target %s\nSetEnv volume %s\nSetEnv settle %s\nSetEnv nodma %s\nSetEnv unit %s\n' "$partition" "$format" "$target" "$volume" "${settle:-yes}" "${nodma:-no}" "$([ "${primary:-no}" = yes ] && echo 1 || echo 3)" > "$i/settings"
+          echo "PRIMARY=${primary:-no}" >> "$GITHUB_ENV"
           cp tests/sfs/run tests/sfs/expected "$i/"
           if [ "${settle:-yes}" = no ]; then printf '%s\n' filled flushed info-after-restart listed-after-restart > "$i/expected"; fi
           echo "MB=$mb" >> "$GITHUB_ENV"
@@ -167,7 +172,7 @@ jobs:
           s="--summary $GITHUB_STEP_SUMMARY"
           python3 scripts/install-test.py --iso "$(ls "$ROOT"/snapshot/*.iso)" --out "$ROOT/results/install" --accel "$accel" --keep-disk "$ROOT/disk.img" $s
           python3 scripts/install-test.py --run-on-disk "$ROOT/disk.img" --tests-input "$ROOT/input" --name sfs \
-            --extra-disk "$ROOT/load.img" --extra-disk-mb "$MB" --max-restarts 2 \
+            --extra-disk "$ROOT/load.img" --extra-disk-mb "$MB" --max-restarts 2 $([ "$PRIMARY" = yes ] && echo --extra-disk-primary) \
             --title "SFS under load: ${{ matrix.variant }}" --out "$ROOT/results/sfs" --accel "$accel" --run-timeout 1800 $s
 
       - name: What the volume held before and after the reset

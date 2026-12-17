@@ -20,7 +20,7 @@ Echo "started" >RESULTS:started
 ; The harness resets the machine for RESULTS:reboot1, then reboot2, in
 ; that order: a variant without a partition restarts once more here.
 If "$partition" EQ "yes"
-  Partition DEVICE=ata.device UNIT=3 SYSNAME=UPD SYSTYPE=SFS WIPE FORCE QUIET >RESULTS:partition.txt
+  Partition DEVICE=ata.device UNIT=$unit SYSNAME=UPD SYSTYPE=SFS WIPE FORCE QUIET >RESULTS:partition.txt
 EndIf
 If "$nodma" EQ "yes"
   ; ata.device without DMA from the next start on: GRUB's default entry
