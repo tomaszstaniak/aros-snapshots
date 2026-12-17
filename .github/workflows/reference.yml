@@ -1,11 +1,19 @@
 name: Make a reference snapshot
 
 # Promotes one tested nightly to a reference snapshot (references/README.md):
-# its files are copied from its release and checked, reference.json is
-# written, the index is extended. With publish unset (the default) the
-# result is only kept as this run's artifact; with publish set the release
-# reference-NAME-TARGET is created and references/index.json committed.
-# A name and target already in the index are refused.
+# its files are copied from its release and checked, with its test
+# evidence, reference.json is written, the index and README are extended.
+# With publish unset (the default) the result is kept only as this run's
+# artifact. With publish set, the release reference-NAME-TARGET is made (a
+# draft until every file is there and checked), then the index and README
+# are committed. A run that stopped half way is finished by running it
+# again with the same inputs; nothing published is replaced. Two runs for
+# one release wait for each other (a concurrency group per name and
+# target); runs for different targets (PC, Pi, Pi SMP) go at once, and an
+# index push refused because another run pushed first is made again on
+# top of it.
+# action = rebuild-index adds index entries for complete published
+# releases the index lacks, and fails on entries without a release.
 
 on:
   workflow_dispatch:
@@ -24,6 +32,15 @@ on:
         description: Publish the release and the index (otherwise a dry run)
         type: boolean
         default: false
+      action:
+        description: promote, or rebuild-index (name, target and snapshot are then ignored)
+        type: choice
+        options: [promote, rebuild-index]
+        default: promote
+
+concurrency:
+  group: reference-${{ inputs.action }}-${{ inputs.name }}-${{ inputs.target }}
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -31,46 +48,43 @@ permissions:
 jobs:
   promote:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
-      - name: Copy and check the nightly's files
+      - name: Who commits the index
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - name: Copy and check the nightly's files (dry run)
+        if: ${{ inputs.action == 'promote' && !inputs.publish }}
         run: |
           python3 scripts/promote-reference.py --name "${{ inputs.name }}" --target "${{ inputs.target }}" \
-            --snapshot "${{ inputs.snapshot }}" --index references/index.json --out "$RUNNER_TEMP/ref" | tee "$RUNNER_TEMP/promote.json"
+            --snapshot "${{ inputs.snapshot }}" --index references/index.json --readme references/README.md --out "$RUNNER_TEMP/ref"
           release="reference-${{ inputs.name }}-${{ inputs.target }}"
-          echo "RELEASE=$release" >> "$GITHUB_ENV"
-          { echo "### $release"; echo '```'; head -40 "$RUNNER_TEMP/ref/$release/reference.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "### $release (dry run)"; echo '```'; head -40 "$RUNNER_TEMP/ref/$release/reference.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Keep the dry run
-        if: ${{ !inputs.publish }}
+        if: ${{ inputs.action == 'promote' && !inputs.publish }}
         uses: actions/upload-artifact@v4
         with:
           name: reference-dry-run
           retention-days: 3
           path: |
             ${{ runner.temp }}/ref/index.json
+            ${{ runner.temp }}/ref/README.md
             ${{ runner.temp }}/ref/*/reference.json
             ${{ runner.temp }}/ref/*/tests.md
-      - name: Publish the release and the index
-        if: ${{ inputs.publish }}
+      - name: Publish the release, then the index and README
+        if: ${{ inputs.action == 'promote' && inputs.publish }}
         run: |
-          d="$RUNNER_TEMP/ref/$RELEASE"
-          if gh release view "$RELEASE" >/dev/null 2>&1; then echo "::error::$RELEASE exists already"; exit 1; fi
-          python3 - "$d/reference.json" > "$RUNNER_TEMP/notes.md" <<'PY'
-          import json, sys
-          r = json.load(open(sys.argv[1]))
-          print(f"Reference snapshot {r['name']} for {r['target']}: the nightly {r['snapshot']}, built from "
-                f"[aros-development-team/AROS@{r['commit'][:8]}](https://github.com/aros-development-team/AROS/commit/{r['commit']}).\n")
-          print("These are the nightly's own files, copied and checked; nothing was built again. "
-                "tests.md holds the checks it passed; reference.json the SHA-256 of every file. "
-                "This release does not change, and it promises no ABI compatibility with later nightlies.")
-          PY
-          gh release create "$RELEASE" "$d"/* --title "AROS reference snapshot ${{ inputs.name }} (${{ inputs.target }})" --notes-file "$RUNNER_TEMP/notes.md"
-          cp "$RUNNER_TEMP/ref/index.json" references/index.json
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add references/index.json
-          git commit -m "Reference snapshot ${{ inputs.name }} for ${{ inputs.target }}: ${{ inputs.snapshot }}"
-          git push origin HEAD:main
+          python3 scripts/promote-reference.py --name "${{ inputs.name }}" --target "${{ inputs.target }}" \
+            --snapshot "${{ inputs.snapshot }}" --index references/index.json --readme references/README.md \
+            --out "$RUNNER_TEMP/ref" --publish-to github --git-push
+          echo "Published reference-${{ inputs.name }}-${{ inputs.target }}; index: $(git log -1 --format=%h -- references/index.json)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Index from the published releases
+        if: ${{ inputs.action == 'rebuild-index' }}
+        run: |
+          python3 scripts/promote-reference.py --rebuild-index --publish-to github --index references/index.json \
+            --readme references/README.md ${{ inputs.publish && '--git-push' || '' }}
+          git diff --stat >> "$GITHUB_STEP_SUMMARY"

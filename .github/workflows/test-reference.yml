@@ -17,6 +17,8 @@ on:
 
 jobs:
   reference:
+    permissions:
+      contents: write
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
@@ -66,3 +68,41 @@ jobs:
           xorriso -osirrox on -indev "$w/out.iso" -extract /S/Release "$w/Release" >/dev/null 2>&1
           { echo '### SYS:S/Release of the built ISO'; echo '```'; cat "$w/Release"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           grep -q "Reference snapshot: 2026.12" "$w/Release"
+      # The GitHub side of publishing, on a made-up nightly served from a
+      # drawer: a draft release that is never published and is deleted at
+      # the end (reference-2099.01-pc-x86_64). A run stopped after its first
+      # upload is finished by the next run without uploading again; a draft
+      # whose file was replaced is refused.
+      - name: GitHub drafts, stopped and resumed (never published)
+        shell: bash
+        run: |
+          f="$RUNNER_TEMP/fake"
+          python3 - "$f" <<'PY'
+          import importlib.util, sys
+          from pathlib import Path
+          spec = importlib.util.spec_from_file_location('t', 'tests/reference/test_reference.py')
+          t = importlib.util.module_from_spec(spec); spec.loader.exec_module(t)
+          t.nightly(Path(sys.argv[1]), 'snapshot-20991201-ac8f8469', '20991201', 'ac8f8469', ['pc-x86_64'], 'ac8f8469' + 'd' * 32)
+          PY
+          export AROS_SNAPSHOTS_RELEASES="file://$f/releases" AROS_SNAPSHOTS_API="file://$f/api"
+          echo '{"format":"aros-reference-snapshots-1","references":[]}' > "$RUNNER_TEMP/idx.json"
+          rel=reference-2099.01-pc-x86_64
+          state() { gh release view $rel --json isDraft,assets -q '"\(.isDraft) \(.assets|length)"'; }
+          # Only a draft of an earlier run of this test can be there.
+          if gh release view $rel >/dev/null 2>&1; then [ "$(gh release view $rel --json isDraft -q .isDraft)" = true ]; gh release delete $rel --yes; fi
+          trap 'gh release delete $rel --yes >/dev/null 2>&1 || true' EXIT
+          promote() { REFERENCE_TEST_FAIL_AT=$1 python3 scripts/promote-reference.py --name 2099.01 --target pc-x86_64 \
+            --snapshot snapshot-20991201-ac8f8469 --out "$RUNNER_TEMP/gout" --index "$RUNNER_TEMP/idx.json" --publish-to github; }
+          if promote after-first-upload; then echo "::error::did not stop"; exit 1; fi
+          [ "$(state)" = "true 1" ] || { echo "::error::after the first upload: $(state)"; exit 1; }
+          if promote before-publish; then echo "::error::did not stop"; exit 1; fi
+          n=$(python3 -c "import json,sys;print(len(json.load(open(sys.argv[1]))['files'])+1)" "$RUNNER_TEMP/gout/$rel/reference.json")
+          [ "$(state)" = "true $n" ] || { echo "::error::resumed draft: $(state), want true $n"; exit 1; }
+          echo "- draft $rel: stopped after the first upload, resumed, all $n files there, still a draft" >> "$GITHUB_STEP_SUMMARY"
+          # A draft whose file is not the reference's is refused, nothing replaced.
+          gh release delete-asset $rel tests.md --yes
+          printf 'changed' > "$RUNNER_TEMP/tests.md" && gh release upload $rel "$RUNNER_TEMP/tests.md"
+          if promote before-publish 2> "$RUNNER_TEMP/err.txt"; then echo "::error::a changed file was accepted"; exit 1; fi
+          grep -q "nothing was replaced" "$RUNNER_TEMP/err.txt"
+          [ "$(gh release download $rel --pattern tests.md --output -)" = changed ]
+          echo "- a draft holding another tests.md was refused and left as it was" >> "$GITHUB_STEP_SUMMARY"

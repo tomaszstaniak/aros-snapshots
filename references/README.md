@@ -5,9 +5,11 @@ for at least twelve months under a readable name such as `2026.12`. Use it
 as the base of a distribution when you want a system that many others use
 too and that stays downloadable; use a nightly when you need a newer fix.
 
+<!-- index: written from index.json by scripts/promote-reference.py -->
 | Name | PC x86_64 | Raspberry Pi | Raspberry Pi SMP |
 |---|---|---|---|
 | none yet | | | |
+<!-- /index -->
 
 Each reference snapshot is the nightly itself: the same ISO or SD card
 image, SDK, sources, file list, manifest and checksums, copied into a
