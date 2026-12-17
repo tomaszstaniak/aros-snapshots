@@ -30,13 +30,17 @@ the aros-snapshots commit of the scripts. `SHA256SUMS` covers every file.
 
 ## Your first build
 
-You need Linux or macOS with Python 3.11 or later, xorriso, curl, a C
-compiler, make and zlib (on Debian or Ubuntu:
-`apt install python3 xorriso curl build-essential zlib1g-dev`).
+You need Linux with Python 3.11 or later, xorriso, curl, a C compiler,
+make and zlib (on Debian or Ubuntu:
+`apt install python3 xorriso curl build-essential zlib1g-dev`). The kit
+is tested on Ubuntu 24.04. It does not work on macOS: apkg's package
+builder refuses the extended attributes macOS adds to files.
 
 1. Copy `example/` to a drawer of your own and edit `distribution.toml`:
-   your distribution's name and version, the snapshot (a reference
-   snapshot such as `"2026.12"`, or a nightly's tag), and the two
+   your distribution's name and version, the snapshot (a nightly's tag
+   such as `"snapshot-20261213-ac8f8469"`, or the name of a published
+   reference snapshot, `"YYYY.MM"`, listed in `references/README.md` of
+   aros-snapshots), and the two
    addresses where you will publish `channel/` (`system_source`) and
    `repository/` (`[repository] endpoint`). Put your files into `overlay/`
    and your own packages into `packages/`. Every key is explained in

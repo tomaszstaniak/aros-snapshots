@@ -13,8 +13,8 @@ to the configuration file):
 
     name = "Example AROS"          # ISO volume name
     version = "1.0"                # your version of aros-base and apkg
-    snapshot = "2026.12"           # a reference snapshot, or a nightly:
-                                   # "snapshot-20261213-ac8f8469"
+    snapshot = "snapshot-20261213-ac8f8469"   # a nightly, or a published
+                                   # reference snapshot by name: "YYYY.MM"
     # iso = "aros-pc-x86_64-20261213-ac8f8469.iso"   # or a local ISO instead
     keys = "keys"                  # your keys, from scripts/make-channel-keys.sh
     channel = "channel"            # your system channel, written here; publish it

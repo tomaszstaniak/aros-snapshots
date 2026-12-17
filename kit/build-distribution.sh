@@ -1,8 +1,8 @@
 #!/bin/bash
 # Builds a distribution's boot ISO, its software repository and its system
 # channel from a distribution drawer (distribution.toml and what it names),
-# with the tools of this kit. Runs on Linux (and macOS) with Python 3.11 or
-# later, xorriso, curl, a C compiler, make and zlib.
+# with the tools of this kit. Runs on Linux (tested on Ubuntu 24.04) with
+# Python 3.11 or later, xorriso, curl, a C compiler, make and zlib.
 #
 #   build-distribution.sh DRAWER OUT [--previous DIR] [--publish COMMAND | --test-build]
 #
