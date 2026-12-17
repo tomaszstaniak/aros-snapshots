@@ -23,7 +23,7 @@ Protect SYS:C/Which +rwed QUIET
 Delete SYS:C/Which QUIET
 C:apkg >RESULTS:repair.txt *>RESULTS:repair-errors.txt repair SYS: aros-base --yes
 Echo "STATUS running-system-repair-refused repair.txt refused" >>RESULTS:results.txt
-Echo "CONTAINS refusal-says-why repair-errors.txt This root is the running system" >>RESULTS:results.txt
+Echo "CONTAINS refusal-says-why repair-errors.txt root is the running system" >>RESULTS:results.txt
 C:apkg >RESULTS:verify-damaged.txt verify SYS: aros-base --strict
 Echo "TOTALS nothing-written-by-the-refusal verify-damaged.txt 0 1" >>RESULTS:results.txt
 ; The application updated with the new engine.
