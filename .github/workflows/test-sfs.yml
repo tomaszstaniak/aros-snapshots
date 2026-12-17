@@ -36,7 +36,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: ${{ fromJSON(inputs.variants || '["whole", "whole-noblob", "minimal", "whole-blobfirst", "whole-fullformat", "whole-1g", "whole-8g", "many-small", "main-volume", "seq-whole", "seq-nodelete", "seq-nodu", "seq-minimal", "seq-du-upd", "seq-dir", "seq-flush-du", "seq-norecycled", "seq-check", "flush-reset-min", "flush-reset-whole", "flush-reset-seq", "seq-whole-nodma", "main-du", "seq-whole-primary"]') }}
+        variant: ${{ fromJSON(inputs.variants || '["whole", "whole-noblob", "minimal", "whole-blobfirst", "whole-fullformat", "whole-1g", "whole-8g", "many-small", "main-volume", "seq-whole", "seq-nodelete", "seq-nodu", "seq-minimal", "seq-du-upd", "seq-dir", "seq-flush-du", "seq-norecycled", "seq-check", "flush-reset-min", "flush-reset-whole", "flush-reset-seq", "seq-whole-nodma", "main-du", "seq-whole-primary", "seq-whole-swap", "seq-whole-noatapi", "seq-whole-sata"]') }}
         repeat: ${{ fromJSON(inputs.repeats || '[1, 2]') }}
     steps:
       - uses: actions/checkout@v4
@@ -64,6 +64,7 @@ jobs:
         run: |
           sudo apt-get update -y
           sudo apt-get install -y qemu-system-x86 mtools xorriso netpbm
+          echo "- $(qemu-system-x86_64 --version | head -1)" >> "$GITHUB_STEP_SUMMARY"
 
       - name: The variant's load
         shell: bash
@@ -87,6 +88,9 @@ jobs:
             main-volume) partition=no; target="DH0:SFSLoad"; volume="DH0:" ;;
             main-du) partition=no; target="DH0:SFSLoad"; volume="DH0:"; du=yes ;;
             seq-whole-primary) seq=yes; target="UPD:"; blob=no; primary=yes ;;
+            seq-whole-swap) seq=yes; target="UPD:"; blob=no; layout=swap; unit=2 ;;
+            seq-whole-noatapi) seq=yes; target="UPD:"; blob=no; layout=noatapi ;;
+            seq-whole-sata) seq=yes; target="UPD:"; blob=no; bus=sata; dev=ahci.device ;;
             seq-whole-nodma) seq=yes; target="UPD:"; blob=no; nodma=yes ;;
             flush-reset-min) drawers="$min"; settle=no ;;
             flush-reset-whole) settle=no ;;
@@ -155,7 +159,8 @@ jobs:
             echo "Echo \"filled\" >RESULTS:fill-done"
           } > "$i/fill"
           fi
-          printf 'SetEnv partition %s\nSetEnv format %s\nSetEnv target %s\nSetEnv volume %s\nSetEnv settle %s\nSetEnv nodma %s\nSetEnv unit %s\n' "$partition" "$format" "$target" "$volume" "${settle:-yes}" "${nodma:-no}" "$([ "${primary:-no}" = yes ] && echo 1 || echo 3)" > "$i/settings"
+          printf 'SetEnv partition %s\nSetEnv format %s\nSetEnv target %s\nSetEnv volume %s\nSetEnv settle %s\nSetEnv nodma %s\nSetEnv unit %s\nSetEnv dev %s\n' "$partition" "$format" "$target" "$volume" "${settle:-yes}" "${nodma:-no}" "$([ "${primary:-no}" = yes ] && echo 1 || echo "${unit:-3}")" "${dev:-ata.device}" > "$i/settings"
+          echo "LAYOUT=${layout:-default}" >> "$GITHUB_ENV"; echo "BUS=${bus:-ide}" >> "$GITHUB_ENV"
           echo "PRIMARY=${primary:-no}" >> "$GITHUB_ENV"
           cp tests/sfs/run tests/sfs/expected "$i/"
           if [ "${settle:-yes}" = no ]; then printf '%s\n' filled flushed info-after-restart listed-after-restart > "$i/expected"; fi
@@ -170,9 +175,9 @@ jobs:
           accel=tcg
           if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; accel=kvm; fi
           s="--summary $GITHUB_STEP_SUMMARY"
-          python3 scripts/install-test.py --iso "$(ls "$ROOT"/snapshot/*.iso)" --out "$ROOT/results/install" --accel "$accel" --keep-disk "$ROOT/disk.img" $s
+          python3 scripts/install-test.py --iso "$(ls "$ROOT"/snapshot/*.iso)" --out "$ROOT/results/install" --accel "$accel" --disk-bus "$BUS" --keep-disk "$ROOT/disk.img" $s
           python3 scripts/install-test.py --run-on-disk "$ROOT/disk.img" --tests-input "$ROOT/input" --name sfs \
-            --extra-disk "$ROOT/load.img" --extra-disk-mb "$MB" --max-restarts 2 $([ "$PRIMARY" = yes ] && echo --extra-disk-primary) \
+            --extra-disk "$ROOT/load.img" --extra-disk-mb "$MB" --max-restarts 2 --layout "$LAYOUT" --disk-bus "$BUS" $([ "$PRIMARY" = yes ] && echo --extra-disk-primary) \
             --title "SFS under load: ${{ matrix.variant }}" --out "$ROOT/results/sfs" --accel "$accel" --run-timeout 1800 $s
 
       - name: What the volume held before and after the reset

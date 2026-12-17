@@ -156,6 +156,22 @@ class StepWatch:
         return None
 
 
+def make_input_disk(tests, path, mb=1024):
+    # The tests on a FAT hard disk (volume TESTINPUT) for a machine without
+    # an ATAPI drive: one partition at 1 MiB, like the results disk.
+    size = mb * 1024 * 1024
+    with open(path, 'wb') as f:
+        f.truncate(size)
+        first = gt.PART_OFFSET // 512
+        entry = struct.pack('<B3sB3sII', 0, b'\xfe\xff\xff', 0x0c, b'\xfe\xff\xff', first, size // 512 - first)
+        f.seek(446); f.write(entry); f.seek(510); f.write(b'\x55\xaa')
+    subprocess.run(['mformat', '-i', f'{path}@@{gt.PART_OFFSET}', '-F', '-v', 'TESTINPUT', '::'], check=True)
+    kids = sorted(os.listdir(tests))
+    if kids:
+        subprocess.run(['mcopy', '-s', '-b', '-i', f'{path}@@{gt.PART_OFFSET}', *[os.path.join(tests, k) for k in kids], '::'],
+                       check=True, capture_output=True)
+
+
 def drive(a, path, index, extra=''):
     return f'file={path},format=raw,if=ide,index={index}{extra}'
 
@@ -168,10 +184,20 @@ def run_guest(a, name, tests, hd, checks):
     cd = os.path.join(a.out, 'input.iso')
     gt.make_results_disk(results)
     gt.make_input_iso(tests, cd)
-    # The results disk is the primary slave and the extra disk the
-    # secondary slave, behind the CD; --extra-disk-primary swaps the two.
-    ri, ei = (3, 1) if a.extra_disk_primary else (1, 3)
-    drives = [drive(a, hd, 0), drive(a, results, ri), drive(a, cd, 2, ',media=cdrom,readonly=on')]
+    # Where each disk goes (IDE index 0 primary master, 1 primary slave,
+    # 2 secondary master, 3 secondary slave):
+    #   default  results 1, tests CD 2, extra disk 3 (behind the CD)
+    #   primary  extra disk 1, results 3 (--extra-disk-primary)
+    #   swap     extra disk 2, tests CD 3 (the CD behind the disk)
+    #   noatapi  no CD drive: the tests on a FAT hard disk at 2, extra disk 3
+    layout = 'primary' if a.extra_disk_primary else a.layout
+    ri, ci, ei = {'default': (1, 2, 3), 'primary': (3, 2, 1), 'swap': (1, 3, 2), 'noatapi': (1, 2, 3)}[layout]
+    if layout == 'noatapi':
+        make_input_disk(tests, cd)
+        tests_drive = drive(a, cd, ci)
+    else:
+        tests_drive = drive(a, cd, ci, ',media=cdrom,readonly=on')
+    drives = [drive(a, hd, 0), drive(a, results, ri), tests_drive]
     if a.extra_disk:
         # A fourth disk that stays from run to run.
         drives.append(drive(a, os.path.abspath(a.extra_disk), ei))
@@ -290,6 +316,8 @@ def main():
     ap.add_argument('--nic', help='a network card on QEMU user networking, e.g. rtl8139')
     ap.add_argument('--extra-disk', help='with --run-on-disk: a disk image to attach as the fourth disk; made empty if missing')
     ap.add_argument('--extra-disk-mb', type=int, default=512)
+    ap.add_argument('--layout', choices=('default', 'primary', 'swap', 'noatapi'), default='default',
+                    help='with --run-on-disk: where the results disk, the tests medium and the extra disk go')
     ap.add_argument('--extra-disk-primary', action='store_true',
                     help='the extra disk as the primary slave (ATA unit 1), the results disk as the secondary slave')
     ap.add_argument('--reset-wait', help='with --run-on-disk: after reset N that the script announced with RESULTS:envwantN, wait for RESULTS:<this>N before the desktop')
