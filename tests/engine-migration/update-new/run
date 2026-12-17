@@ -1,0 +1,19 @@
+; Engine migration, step 2 (new): the trial ISO's C:apkg (the new engine) updates the
+; system to the trial build, whose aros-base holds C:apkg of the new
+; engine. The registry and the policy were written by the old engine.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute testinput:settings
+C:apkg >RESULTS:version.txt --version
+C:apkg >RESULTS:update.txt *>RESULTS:update-errors.txt channel-update AROS: testinput:channel-2 $chan aros-base --policy testinput:policy.json --yes
+Echo "STATUS system-updated-to-the-trial update.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:verify.txt verify AROS: aros-base
+Echo "VERIFY system-is-the-trial verify.txt aros-base $v2" >>RESULTS:results.txt
+Copy AROS:.apkg/state RESULTS:state-new.txt
+Copy testinput:state-old.txt RESULTS:state-old.txt
+Echo "ROOTID same root-kept state-old.txt state-new.txt" >>RESULTS:results.txt
+Echo "SAMEFIELD policy-kept body.policy state-old.txt state-new.txt" >>RESULTS:results.txt
+Copy AROS:C/apkg RESULTS:apkg-installed
+Echo "SHA256 installed-c-apkg-is-the-new-engine apkg-installed $newapkg" >>RESULTS:results.txt
+Echo "done" >RESULTS:done

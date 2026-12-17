@@ -176,6 +176,20 @@ def read_checks(files):
                     break
             checks.append({'result': 'PASS' if outcome in ('outcome=1', 'outcome=2') else 'FAIL',
                            'name': f'{parts[1]} ({outcome or "no recovery succeeded"})'})
+        elif len(parts) == 5 and parts[0] == 'SAMEFIELD':
+            # SAMEFIELD name dotted.path fileA fileB: two JSON files hold the
+            # same value at the path (for example body.policy of two states).
+            vals = []
+            for name in parts[3:5]:
+                try:
+                    with open(os.path.join(files, name), errors='replace') as f:
+                        v = json.loads(f.read())
+                    for key in parts[2].split('.'):
+                        v = v[key]
+                    vals.append(json.dumps(v, sort_keys=True))
+                except (OSError, ValueError, KeyError, TypeError):
+                    vals.append(None)
+            checks.append({'result': 'PASS' if None not in vals and vals[0] == vals[1] else 'FAIL', 'name': parts[1]})
         elif len(parts) == 5 and parts[0] == 'WHOLEORABSENT':
             # WHOLEORABSENT name listfile verifyfile package: the package is
             # either not listed, or listed and apkg verify found it whole.

@@ -1,0 +1,21 @@
+; Engine migration, step 1: the installed nightly is registered by its own
+; C:apkg (the old engine, from the nightly's boot ISO, with the disk as
+; AROS:), and an application is installed into a root of its own with it.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute testinput:settings
+C:apkg >RESULTS:version.txt --version
+C:apkg >RESULTS:register.txt *>RESULTS:register-errors.txt channel-update AROS: testinput:channel-1 $chan aros-base --policy testinput:policy.json --target x86_64-aros-v1-native --takeover --yes
+Echo "STATUS old-engine-registers-the-system register.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:verify.txt verify AROS: aros-base
+Echo "VERIFY registered-as-the-old-nightly verify.txt aros-base $v1" >>RESULTS:results.txt
+C:apkg >RESULTS:init.txt *>RESULTS:init-errors.txt init AROS:MigApps x86_64-aros-v1-native testinput:policy.json --yes
+Echo "STATUS old-engine-makes-an-application-root init.txt ok" >>RESULTS:results.txt
+testinput:confirm RESULTS:source-add.txt C:apkg source-add AROS:MigApps Test testinput:apps-1 $chan
+Echo "STATUS old-engine-adds-the-source source-add.txt ok" >>RESULTS:results.txt
+testinput:confirm RESULTS:install.txt C:apkg source-install AROS:MigApps hello
+Echo "STATUS old-engine-installs-the-application install.txt ok" >>RESULTS:results.txt
+Copy AROS:.apkg/state RESULTS:state-old.txt
+Copy AROS:MigApps/.apkg/state RESULTS:apps-state-old.txt
+Echo "done" >RESULTS:done

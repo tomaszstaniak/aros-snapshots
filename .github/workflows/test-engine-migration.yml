@@ -1,0 +1,174 @@
+name: Test moving installed nightlies to a newer apkg engine
+
+# Installed systems of the nightlies carry C:apkg of the engine pinned in
+# .github/apkg-ref-nightly. A trial build with a newer engine (build.yml
+# with apkg_ref, its release files kept as an artifact) holds C:apkg of
+# that engine inside aros-base. This test (tests/engine-migration):
+#   1. installs the published nightly, registers it with its own C:apkg
+#      (the old engine) from a system channel, and installs an application
+#      into a root of its own with it;
+#   2. (a) a copy of that disk: the old engine itself fetches the trial's
+#      aros-base from the channel; (b) the trial ISO's C:apkg (the new
+#      engine) updates the disk registered by the old one;
+#   3. each disk started: C:apkg is the new engine, reading what the old
+#      one wrote: the registry, the policy (byte for byte), the
+#      application root; verify, repair, an application update;
+#   4. (b) the next system update with the new engine.
+# The channels are made with the new engine's tools, as the nightly
+# channel would be after the switch.
+
+on:
+  workflow_dispatch:
+    inputs:
+      old:
+        description: The published nightly (with the old engine)
+        default: snapshot-20261213-ac8f8469
+      trial_run:
+        description: The build.yml run of the trial (apkg_ref set)
+        required: true
+      trial_name:
+        description: The trial's name (date-commit)
+        default: 20261213-ac8f8469
+
+env:
+  AROS_REPO: https://github.com/aros-development-team/AROS
+  TARGET: pc-x86_64
+  ROOT: /home/runner/aros
+  APKG_REPO: https://github.com/pomaros/apkg-fusion
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  migrate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The nightly and the trial
+        id: src
+        shell: bash
+        run: |
+          mkdir -p "$ROOT/old" "$ROOT/trial"
+          gh release download "${{ inputs.old }}" --pattern '*.iso' --pattern '*-files.sha256' --dir "$ROOT/old"
+          gh run download "${{ inputs.trial_run }}" -n "trial-release-${{ inputs.trial_name }}" -D "$ROOT/trial"
+          (cd "$ROOT/trial" && sha256sum -c --quiet SHA256SUMS)
+          python3 -c "import json,sys;m=json.load(open(sys.argv[1]));print('- trial manifest:', m.get('extra', m.get('extras', {})))" "$ROOT"/trial/*-manifest.json >> "$GITHUB_STEP_SUMMARY" || true
+          short=$(echo "${{ inputs.old }}" | cut -d- -f3)
+          sha=$(gh api "repos/aros-development-team/AROS/commits/$short" -q .sha)
+          git init -q "$ROOT/src" && cd "$ROOT/src"
+          git fetch -q --depth 1 "$AROS_REPO" "$sha" && git checkout -q FETCH_HEAD
+          key=$(git ls-tree -r HEAD tools/crosstools configure | sha256sum | cut -c1-16)
+          echo "key=toolchain-$TARGET-$key" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the toolchain
+        uses: actions/cache/restore@v4
+        with:
+          path: /home/runner/aros/toolchain
+          key: ${{ steps.src.outputs.key }}
+          fail-on-cache-miss: true
+
+      - name: Install tools
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y qemu-system-x86 mtools xorriso netpbm
+
+      - name: Channels made with the new engine's tools
+        shell: bash
+        run: |
+          git init -q "$ROOT/apkg" && cd "$ROOT/apkg"
+          git fetch -q --depth 1 "$APKG_REPO" "$(cat "$GITHUB_WORKSPACE/.github/apkg-ref")" && git checkout -q FETCH_HEAD
+          make -s build/apkg
+          A="$ROOT/apkg/build/apkg"; T="$ROOT/apkg/tools"
+          cd "$GITHUB_WORKSPACE"
+          for s in old trial; do
+            xorriso -osirrox on -indev "$ROOT"/$s/*.iso -extract / "$ROOT/tree-$s" >/dev/null 2>&1; chmod -R u+w "$ROOT/tree-$s"
+            sed -E 's/^[0-9a-f]+ +(\.\/)?//' "$ROOT"/$s/*-files.sha256 > "$ROOT/files-$s.lst"
+          done
+          cmp -s "$ROOT/tree-old/C/apkg" "$ROOT/tree-trial/C/apkg" && { echo "::error::the trial's C:apkg is the nightly's"; exit 1; }
+          echo "- C:apkg: nightly $(sha256sum < "$ROOT/tree-old/C/apkg" | cut -c1-12), trial $(sha256sum < "$ROOT/tree-trial/C/apkg" | cut -c1-12)" >> "$GITHUB_STEP_SUMMARY"
+          "$ROOT/toolchain/x86_64-aros-gcc" --sysroot="$ROOT/tree-old/Developer" -O2 -Wall -Werror=implicit-function-declaration tests/tools/confirm.c -o "$ROOT/confirm"
+          K="$ROOT/keys"; C="$ROOT/channel"
+          scripts/make-channel-keys.sh "$ROOT/apkg" "$K" pc-x86_64 >/dev/null
+          pub() { python3 scripts/make-system-channel.py --apkg-source "$ROOT/apkg" --keys "$K" --channel "$C" --platform pc-x86_64 "$@" >/dev/null; }
+          pub --tree "$ROOT/tree-old" --version 20261213 --files "$ROOT/files-old.lst"; cp -R "$C" "$ROOT/channel-1"
+          pub --tree "$ROOT/tree-trial" --version 20261214 --files "$ROOT/files-trial.lst"; cp -R "$C" "$ROOT/channel-2"
+          pub --tree "$ROOT/tree-trial" --version 20261215 --files "$ROOT/files-trial.lst"; cp -R "$C" "$ROOT/channel-3"
+          chan=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['channels']['pc-x86_64'])" "$K/identities.json")
+          auth=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['authority'])" "$K/identities.json")
+          # The application hello 1.0 and 2.0, signed with the same keys.
+          for v in 1 2; do
+            d="$ROOT/src-hello-$v"; mkdir -p "$d/Hello"; printf 'Echo "Hello %s"\n' "$v" > "$d/Hello/Hello"
+            printf 'id = "hello"\nversion = "%s.0"\nrevision = 1\nsummary = "test"\ncategory = "Utilities"\nkind = "data"\nsubdir = "Hello"\narch = "x86_64"\nabi = "v1"\ndepends_checked = true\n' "$v" > "$d/Hello.arospkg.toml"
+            python3 "$T/apkg-build" "$d/Hello" --output "$ROOT/hello-$v.pkg" --sign "$K/author.key" --authority "$auth" --runtime native --engine "$A" >/dev/null
+            [ "$v" = 1 ] || cp -R "$ROOT/apps-1" "$ROOT/apps-2"
+            python3 "$T/apkg-channel" "$ROOT/hello-$v.pkg" --directory "$ROOT/apps-$v" --id "$chan" --sign "$K/channel.key" --engine "$A" >/dev/null
+          done
+          cp "$K/policy.json" "$ROOT/policy.json"; rm -rf "$K"
+          newapkg=$(sha256sum < "$ROOT/tree-trial/C/apkg" | cut -d' ' -f1)
+          printf 'SetEnv chan %s\nSetEnv v1 20261213\nSetEnv v2 20261214\nSetEnv v3 20261215\nSetEnv newapkg %s\n' "$chan" "$newapkg" > "$ROOT/settings"
+          # stage NAME KIND INPUT...: one input drawer for a guest run.
+          cat > "$ROOT/stage.sh" <<'SH'
+          #!/bin/bash
+          set -e
+          i="$ROOT/in-$1"; rm -rf "$i"; mkdir -p "$i"; cp tests/engine-migration/$2/* "$ROOT/settings" "$ROOT/policy.json" "$ROOT/confirm" "$i/"
+          shift 2
+          for x in "$@"; do cp -R "$x" "$i/"; done
+          SH
+          chmod +x "$ROOT/stage.sh"
+          rm -rf "$ROOT/tree-old" "$ROOT/tree-trial"
+
+      - name: Install the nightly, register it with the old engine
+        shell: bash
+        run: |
+          accel=tcg
+          if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; accel=kvm; fi
+          s="--summary $GITHUB_STEP_SUMMARY"; export ROOT
+          "$ROOT/stage.sh" register register "$ROOT/channel-1" "$ROOT/apps-1"
+          python3 scripts/install-test.py --iso "$(ls "$ROOT"/old/*.iso)" --out "$ROOT/results/install" --accel "$accel" --keep-disk "$ROOT/disk.img" $s
+          python3 scripts/guest-test.py --iso "$(ls "$ROOT"/old/*.iso)" --tests "$ROOT/in-register" --attach "$ROOT/disk.img" \
+            --out "$ROOT/results/register" --accel "$accel" --run-timeout 1800 --title "The old engine registers the system and installs an application" $s
+          cp --sparse=always "$ROOT/disk.img" "$ROOT/disk-a.img"
+          echo "- C:apkg of the nightly: $(head -1 "$ROOT/results/register/files/version.txt")" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: (b) The new engine's ISO updates the disk; started; the next update
+        shell: bash
+        run: |
+          accel=tcg
+          if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; accel=kvm; fi
+          s="--summary $GITHUB_STEP_SUMMARY"; export ROOT
+          cp "$ROOT/results/register/files/state-old.txt" "$ROOT/state-old.txt"
+          "$ROOT/stage.sh" update-new update-new "$ROOT/channel-2" "$ROOT/state-old.txt"
+          "$ROOT/stage.sh" after-b after "$ROOT/apps-2"
+          trial=$(ls "$ROOT"/trial/*.iso)
+          python3 scripts/guest-test.py --iso "$trial" --tests "$ROOT/in-update-new" --attach "$ROOT/disk.img" \
+            --out "$ROOT/results/update-new" --accel "$accel" --run-timeout 2400 --title "(b) The trial ISO's new engine updates a system the old one registered" $s
+          python3 scripts/install-test.py --run-on-disk "$ROOT/disk.img" --tests-input "$ROOT/in-after-b" --name after \
+            --title "(b) Started: the new engine reads the old one's registry, policy and application root" --out "$ROOT/results/after-b" --accel "$accel" $s
+          cp "$ROOT/results/after-b/after/state-after.txt" "$ROOT/state-after.txt"
+          "$ROOT/stage.sh" next next "$ROOT/channel-3" "$ROOT/state-after.txt"
+          python3 scripts/guest-test.py --iso "$trial" --tests "$ROOT/in-next" --attach "$ROOT/disk.img" \
+            --out "$ROOT/results/next" --accel "$accel" --run-timeout 2400 --title "(b) The next system update with the new engine" $s
+
+      - name: (a) The old engine fetches the new one; started
+        shell: bash
+        run: |
+          accel=tcg
+          if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; accel=kvm; fi
+          s="--summary $GITHUB_STEP_SUMMARY"; export ROOT
+          "$ROOT/stage.sh" update-old update-old "$ROOT/channel-2" "$ROOT/state-old.txt"
+          "$ROOT/stage.sh" after-a after "$ROOT/apps-2"
+          python3 scripts/guest-test.py --iso "$(ls "$ROOT"/old/*.iso)" --tests "$ROOT/in-update-old" --attach "$ROOT/disk-a.img" \
+            --out "$ROOT/results/update-old" --accel "$accel" --run-timeout 2400 --title "(a) The old engine fetches aros-base with the new engine" $s
+          python3 scripts/install-test.py --run-on-disk "$ROOT/disk-a.img" --tests-input "$ROOT/in-after-a" --name after \
+            --title "(a) Started: the new engine reads the old one's registry, policy and application root" --out "$ROOT/results/after-a" --accel "$accel" $s
+
+      - name: Keep the results
+        if: always()
+        run: find /home/runner/aros/results -name '*.ppm' | while read -r f; do pnmtopng "$f" > "${f%.ppm}.png" && rm "$f"; done
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: engine-migration
+          retention-days: 7
+          path: /home/runner/aros/results

@@ -1,0 +1,32 @@
+; Engine migration, step 3: the updated disk started; its C:apkg is the
+; new engine, reading what the old one wrote: the system's registry and
+; policy, the application root. Verify, repair, an application update and
+; the next system update from the channel, all with the new engine.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute testinput:settings
+C:apkg >RESULTS:version.txt --version
+C:apkg >RESULTS:list.txt list SYS:
+Echo "CONTAINS system-listed-as-the-trial list.txt aros-base $v2" >>RESULTS:results.txt
+C:apkg >RESULTS:verify.txt verify SYS: aros-base --strict
+Echo "VERIFY system-whole verify.txt aros-base $v2" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-app.txt verify SYS:MigApps hello --strict
+Echo "VERIFY application-of-the-old-engine-whole verify-app.txt hello 1.0" >>RESULTS:results.txt
+C:apkg >RESULTS:sources.txt source-list SYS:MigApps
+Echo "CONTAINS application-source-kept sources.txt apps-1" >>RESULTS:results.txt
+Copy SYS:.apkg/state RESULTS:state-after.txt
+; Repair with the new engine.
+Delete SYS:C/Which QUIET
+C:apkg >RESULTS:repair.txt *>RESULTS:repair-errors.txt repair SYS: aros-base --yes
+Echo "STATUS new-engine-repairs-the-system repair.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-repaired.txt verify SYS: aros-base --strict
+Echo "VERIFY system-whole-after-repair verify-repaired.txt aros-base $v2" >>RESULTS:results.txt
+; The application updated with the new engine.
+C:apkg >NIL: source-remove SYS:MigApps Test --yes
+C:apkg >RESULTS:source-2.txt source-add SYS:MigApps Test testinput:apps-2 $chan --yes
+C:apkg >RESULTS:app-update.txt *>RESULTS:app-update-errors.txt source-install SYS:MigApps hello --yes
+Echo "STATUS new-engine-updates-the-application app-update.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-app-2.txt verify SYS:MigApps hello --strict
+Echo "VERIFY application-updated verify-app-2.txt hello 2.0" >>RESULTS:results.txt
+Echo "done" >RESULTS:done
