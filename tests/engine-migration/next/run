@@ -1,10 +1,15 @@
 ; Engine migration, step 4: the next system update, from the trial ISO
-; again: the new engine updates a registry it now keeps itself.
+; again: the new engine repairs the file deleted in step 3 and updates a
+; registry it now keeps itself.
 FailAt 21
 Echo "started" >RESULTS:started
 Stack 8388608
 Execute testinput:settings
 C:apkg >RESULTS:version.txt --version
+C:apkg >RESULTS:repair.txt *>RESULTS:repair-errors.txt repair AROS: aros-base --yes
+Echo "STATUS new-engine-repairs-from-the-iso repair.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-repaired.txt verify AROS: aros-base --strict
+Echo "VERIFY system-whole-after-repair verify-repaired.txt aros-base $v2" >>RESULTS:results.txt
 C:apkg >RESULTS:update.txt *>RESULTS:update-errors.txt channel-update AROS: testinput:channel-3 $chan aros-base --policy testinput:policy.json --yes
 Echo "STATUS next-system-update-applied update.txt ok" >>RESULTS:results.txt
 C:apkg >RESULTS:verify.txt verify AROS: aros-base

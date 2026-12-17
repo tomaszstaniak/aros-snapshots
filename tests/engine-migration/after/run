@@ -16,12 +16,15 @@ Echo "VERIFY application-of-the-old-engine-whole verify-app.txt hello 1.0" >>RES
 C:apkg >RESULTS:sources.txt source-list SYS:MigApps
 Echo "CONTAINS application-source-kept sources.txt apps-1" >>RESULTS:results.txt
 Copy SYS:.apkg/state RESULTS:state-after.txt
-; Repair with the new engine.
+; Repair of the running system is refused by design (its files are placed
+; one by one); nothing is written. The repair itself is made from the ISO
+; in the next step. The deleted file stays deleted until then.
 Delete SYS:C/Which QUIET
 C:apkg >RESULTS:repair.txt *>RESULTS:repair-errors.txt repair SYS: aros-base --yes
-Echo "STATUS new-engine-repairs-the-system repair.txt ok" >>RESULTS:results.txt
-C:apkg >RESULTS:verify-repaired.txt verify SYS: aros-base --strict
-Echo "VERIFY system-whole-after-repair verify-repaired.txt aros-base $v2" >>RESULTS:results.txt
+Echo "STATUS running-system-repair-refused repair.txt refused" >>RESULTS:results.txt
+Echo "CONTAINS refusal-says-why repair-errors.txt This root is the running system" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-damaged.txt verify SYS: aros-base --strict
+Echo "TOTALS nothing-written-by-the-refusal verify-damaged.txt 0 1" >>RESULTS:results.txt
 ; The application updated with the new engine.
 C:apkg >NIL: source-remove SYS:MigApps Test --yes
 C:apkg >RESULTS:source-2.txt source-add SYS:MigApps Test testinput:apps-2 $chan --yes
