@@ -1,8 +1,10 @@
 ; How AmigaDOS scripts started with Execute return a status on AROS:
 ; the last command's return code, defaults for a missing key, and
 ; whether If/Else/EndIf after the last command change the return code.
-; (Quit in a called script ends the calling one too: shown by an earlier
-; run, so it is not repeated here.)
+; Quit in a called script ends the calling one too (run 50027072868), so
+; it is not repeated here. Results on 20261213: the last command's code is
+; the script's, {key$default} works, .DEF/.DEFAULT are not read, and an
+; EndIf after the last command makes the code 0.
 FailAt 21
 Echo "started" >RESULTS:started
 C:apkg verify RAM:no-such-root no-such-package
@@ -18,5 +20,8 @@ Execute testinput:child-default one
 Execute testinput:child-dollar one
 Execute testinput:child-if one
 Echo "status=$RC." >RESULTS:child-if.txt
+Echo "CONTAINS key-default-in-brackets-used child-dollar-one.txt channel=the-default" >>RESULTS:results.txt
+Echo "CONTAINS dot-default-not-read child-default-one.txt channel=" >>RESULTS:results.txt
+Echo "CONTAINS endif-after-the-last-command-resets-the-code child-if.txt status=0." >>RESULTS:results.txt
 Echo "PASS caller-goes-on-after-execute" >>RESULTS:results.txt
 Echo "done" >RESULTS:done

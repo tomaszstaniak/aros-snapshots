@@ -741,16 +741,16 @@ SYSTEM_COMMAND = """; {name}: {what} the installed system on TARGET from the dis
 ;
 ; The channel can also be a drawer holding a copy of it (CHANNEL=...),
 ; for a machine without a network. apkg runs last, so its status is this
-; command's return code (0: done); no Quit, which would also end a script
-; that called this one.
+; command's return code (0: done). On AROS (tested): If/EndIf after it
+; would reset the code to 0, Quit would also end a script that called this
+; one, and .DEF is not read; the default is given in the key's brackets.
 .KEY target/A,channel/K
 .BRA {{
 .KET }}
-.DEF channel "{source}"
 FailAt 21
 Stack 8388608
 Echo "If apkg stops with a status other than 0, nothing was changed that running this command again cannot finish."
-C:apkg channel-update {{target}} {{channel}} {channel} aros-base --policy SYS:S/SystemPolicy{extra} --yes
+C:apkg channel-update {{target}} {{channel${source}}} {channel} aros-base --policy SYS:S/SystemPolicy{extra} --yes
 """
 # Files of the ISO medium, not of a system.
 MEDIUM_FILES = ['boot.catalog', 'efi.img', '.backdrop', 'disk.info', 'mach_kernel',
