@@ -32,7 +32,11 @@ env:
 jobs:
   env:
     runs-on: ubuntu-24.04
-    timeout-minutes: 150
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        contents: [whole, minimal]
     steps:
       - uses: actions/checkout@v4
 
@@ -95,28 +99,64 @@ jobs:
               b = ('# GRUB Environment Block\n' + text).encode()
               open(f'{d}/{name}', 'wb').write(b + b'#' * (1024 - len(b)))
           block('env-normal', 'apkg_mode=normal\n')
-          for t in range(4):
-              block(f'env-update-{t}', f'apkg_mode=update\napkg_tries={t}\n')
+          block('env-update', 'apkg_mode=update\napkg_tries=0\n')
           PY
-          # The two entries, with the modules of the installed system's first entry.
-          mods=$(awk '/^menuentry/{n++} n==1 && /module2/' "$ROOT/tree-older/boot/grub/grub.cfg")
+          # GRUB counts each start of the environment before it makes it
+          # (save_env), and makes the rescue entry after three. Both entries
+          # load the kernel and modules from Update: (found by the file
+          # apkg-update-volume), not from the installed system.
+          mods=$(awk '/^menuentry/{n++} n==1 && /module2/' "$ROOT/tree-older/boot/grub/grub.cfg" | sed 's#module2 /#module2 ($apkg_upd)/#')
           boot=$(awk '/^menuentry/{n++} n==1 && /multiboot2/{print $2; exit}' "$ROOT/tree-older/boot/grub/grub.cfg")
+          kernel=$(awk '/^menuentry/{n++} n==1 && /module2/{print $2; exit}' "$ROOT/tree-older/boot/grub/grub.cfg" | sed 's#^/##')
+          echo "SetEnv kernel $kernel" >> "$i/settings"
           {
             echo ''
             echo '# apkg: a one-time start of the update environment (Update:, device UPD).'
+            echo 'insmod part_amiga'
+            echo 'insmod sfs'
+            echo 'search --no-floppy --set=apkg_upd --file /apkg-update-volume'
             echo 'load_env -f /boot/grub/apkg-env'
             echo 'if [ "$apkg_mode" = "update" ]; then'
-            echo '  if [ "$apkg_tries" = "3" ]; then set default="AROS rescue environment"; else set default="AROS update environment"; fi'
+            echo '  if [ "$apkg_tries" = "3" ]; then'
+            echo '    set apkg_mode=rescue'
+            echo '    save_env -f /boot/grub/apkg-env apkg_mode apkg_tries'
+            echo '    set default="AROS rescue environment"'
+            echo '  else'
+            echo '    if [ "$apkg_tries" = "2" ]; then set apkg_tries=3; elif [ "$apkg_tries" = "1" ]; then set apkg_tries=2; else set apkg_tries=1; fi'
+            echo '    save_env -f /boot/grub/apkg-env apkg_mode apkg_tries'
+            echo '    set default="AROS update environment"'
+            echo '  fi'
             echo '  set timeout=1'
             echo 'fi'
             for e in update rescue; do
               echo "menuentry \"AROS $e environment\" {"
-              echo "    multiboot2 $boot ATA=32bit bootdevice=UPD debug=serial \$bootstrap_flags"
+              echo "    multiboot2 (\$apkg_upd)$boot ATA=32bit bootdevice=UPD debug=serial \$bootstrap_flags"
               echo "$mods"
               echo '}'
             done
           } > "$i/grub-add.cfg"
           cat "$i/grub-add.cfg"
+          # What the environment holds: everything of the system, or the minimum.
+          if [ "${{ matrix.contents }}" = minimal ]; then drawers="C L Libs Devs S"; else drawers="C L Libs Devs S Classes Fonts Locale Prefs System Storage"; fi
+          for d in $drawers; do echo "Copy SYS:$d Update:$d ALL CLONE QUIET"; done > "$i/fillenv"
+          # Every file system written out before a restart, checked.
+          cat > "$i/flushall" <<'AMIGA'
+          .KEY n/A
+          .BRA {
+          .KET }
+          testinput:apkg >RESULTS:flush-{n}.txt flush DH0:
+          Set fa $RC
+          testinput:apkg >>RESULTS:flush-{n}.txt flush Update:
+          Set fb $RC
+          testinput:apkg >>RESULTS:flush-{n}.txt flush RESULTS:
+          Set fc $RC
+          If "$fa$fb$fc" EQ "000"
+            Echo "PASS flushed-before-restart-{n}" >>RESULTS:results.txt
+          Else
+            Echo "FAIL flushed-before-restart-{n} ($fa $fb $fc)" >>RESULTS:results.txt
+          EndIf
+          AMIGA
+          "$ROOT/toolchain/x86_64-aros-gcc" --sysroot="$ROOT/tree-newer/Developer" -O2 -Wall -Werror=implicit-function-declaration tests/tools/du.c -o "$i/du"
           cp "$ROOT/aros-bin/apkg" tests/update-env/run tests/update-env/expected tests/update-env/envstart "$i/"
 
       - name: Install, then the update environment at work
@@ -127,10 +167,12 @@ jobs:
           s="--summary $GITHUB_STEP_SUMMARY"
           python3 scripts/install-test.py --iso "$(ls "$ROOT"/older/*.iso)" --out "$ROOT/results/install" --accel "$accel" --keep-disk "$ROOT/disk.img" $s
           python3 scripts/install-test.py --run-on-disk "$ROOT/disk.img" --tests-input "$ROOT/input" --name env \
-            --extra-disk "$ROOT/update.img" --extra-disk-mb 3072 --reset-wait envdone --max-restarts 6 \
-            --title "Update environment prototype: takeover, update, interrupted update, rescue" \
+            --extra-disk "$ROOT/update.img" --extra-disk-mb 3072 --reset-wait envdone --max-restarts 8 \
+            --title "Update environment (${{ matrix.contents }}): own kernel, takeover, update, interrupted update, repair of a damaged kernel, three failed starts, rescue" \
             --out "$ROOT/results/env" --accel "$accel" --run-timeout 2400 $s
           { echo "### The update environment's logs"; echo '```'; cat "$ROOT"/results/env/env/env*.txt 2>/dev/null | cut -c1-160; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "### Sizes (bytes)"; for f in "$ROOT"/results/env/env/du-*.txt; do echo "- $(basename "$f" .txt): $(grep -E ' (TOTAL|C|L|Libs|Devs|S|Classes|Fonts|Locale|Prefs|System|Storage|boot|Work|Work/Stage)$' "$f" | tr '\n' ' ')"; done
+            cat "$ROOT"/results/env/env/fail-starts.txt 2>/dev/null; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Keep the results
         if: always()
@@ -139,6 +181,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: update-env
+          name: update-env-${{ matrix.contents }}
           retention-days: 7
           path: /home/runner/aros/results

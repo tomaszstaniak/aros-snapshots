@@ -1,11 +1,10 @@
 ; Prototype update environment: the Startup-Sequence of the volume Update:
-; (device UPD), which GRUB starts with bootdevice=UPD when
-; DH0:boot/grub/apkg-env asks for it. It needs no network and no boot
-; medium: the staged update, the policy and apkg are on this volume.
-; Each start counts an attempt in apkg-env; after three, GRUB starts the
-; rescue entry instead and nothing is applied.
+; (device UPD), which GRUB starts from Update:'s own kernel with
+; bootdevice=UPD when DH0:boot/grub/apkg-env asks for it. GRUB has counted
+; this start in apkg-env already (apkg_tries 1, 2, 3); a start after three
+; it makes the rescue entry, with apkg_mode=rescue. It needs no network and no boot medium: the
+; staged update, the policy and apkg are on this volume.
 FailAt 21
-Echo "the update environment started" >AROS:envboot
 MakeDir RAM:T RAM:ENV >NIL:
 Assign T: RAM:T
 Assign ENV: RAM:ENV
@@ -26,45 +25,68 @@ If NOT EXISTS RESULTS:envwant$k
   Skip find BACK
 EndIf
 Lab found
+Copy DH0:boot/grub/apkg-env RAM:apkg-env QUIET
 Echo "update environment, start for reset $k" >>RESULTS:env$k.txt
-Search >NIL: DH0:boot/grub/apkg-env "apkg_tries=3" QUIET
+Type RAM:apkg-env >>RESULTS:env$k.txt
+Search >NIL: RAM:apkg-env "apkg_mode=rescue" QUIET
 If NOT WARN
   Echo "rescue: three attempts made; nothing applied" >>RESULTS:env$k.txt
   Copy Update:Work/env-normal DH0:boot/grub/apkg-env QUIET
+  If EXISTS Update:Work/fail-starts
+    Delete Update:Work/fail-starts QUIET
+  EndIf
   Skip finish
 EndIf
-; Count this attempt before anything is changed.
-Search >NIL: DH0:boot/grub/apkg-env "apkg_tries=2" QUIET
-If NOT WARN
-  Copy Update:Work/env-update-3 DH0:boot/grub/apkg-env QUIET
-Else
-  Search >NIL: DH0:boot/grub/apkg-env "apkg_tries=1" QUIET
+; A start made to fail (as a crash before anything is done): only GRUB counts.
+If EXISTS Update:Work/fail-starts
+  Set seen unknown
+  Search >NIL: RAM:apkg-env "apkg_tries=1" QUIET
   If NOT WARN
-    Copy Update:Work/env-update-2 DH0:boot/grub/apkg-env QUIET
-  Else
-    Copy Update:Work/env-update-1 DH0:boot/grub/apkg-env QUIET
+    Set seen 1
   EndIf
+  Search >NIL: RAM:apkg-env "apkg_tries=2" QUIET
+  If NOT WARN
+    Set seen 2
+  EndIf
+  Search >NIL: RAM:apkg-env "apkg_tries=3" QUIET
+  If NOT WARN
+    Set seen 3
+  EndIf
+  Echo "failed start, apkg_tries=$seen" >>RESULTS:fail-starts.txt
+  Update:C/apkg >NIL: flush RESULTS:
+  C:Reboot
 EndIf
 If EXISTS Update:Work/takeover
   Update:C/apkg >>RESULTS:env$k.txt *>RESULTS:env$k-errors.txt channel-update AROS: Update:Work/channel $chan aros-base --policy Update:Work/policy.json --target x86_64-aros-v1-native --takeover --yes
   ; Not "rc": AmigaDOS names ignore case, Set rc would overwrite RC itself.
   Set result $RC
-Else
-  If EXISTS Update:Work/crash
-    ; The prototype's own interruption: a hard reboot while files are placed.
-    Delete Update:Work/crash QUIET
-    Echo "interrupting the update with a reboot" >>RESULTS:env$k.txt
-    Run >NIL: <NIL: Update:C/apkg >NIL: system-boot AROS: Update:Work/Stage $chan aros-base --policy Update:Work/policy.json --yes
-    Lab waiting
-    If NOT EXISTS DH0:.apkg-transaction/decision
-      Skip waiting BACK
-    EndIf
-    C:Reboot
-  EndIf
-  Info >>RESULTS:env$k-space.txt
-  Update:C/apkg >>RESULTS:env$k.txt *>RESULTS:env$k-errors.txt system-boot AROS: Update:Work/Stage $chan aros-base --policy Update:Work/policy.json --yes
-  Set result $RC
+  Skip applied
 EndIf
+If EXISTS Update:Work/repair
+  Update:C/apkg >>RESULTS:env$k.txt *>RESULTS:env$k-errors.txt repair AROS: aros-base --yes
+  Set result $RC
+  If $result EQ 0 VAL
+    Delete Update:Work/repair QUIET
+  EndIf
+  Skip applied
+EndIf
+If EXISTS Update:Work/crash
+  ; The prototype's own interruption: a hard reboot while files are placed.
+  Delete Update:Work/crash QUIET
+  Echo "interrupting the update with a reboot" >>RESULTS:env$k.txt
+  Update:C/apkg >NIL: flush Update:
+  Update:C/apkg >NIL: flush RESULTS:
+  Run >NIL: <NIL: Update:C/apkg >NIL: system-boot AROS: Update:Work/Stage $chan aros-base --policy Update:Work/policy.json --yes
+  Lab waiting
+  If NOT EXISTS DH0:.apkg-transaction/decision
+    Skip waiting BACK
+  EndIf
+  C:Reboot
+EndIf
+Info >>RESULTS:env$k-space.txt
+Update:C/apkg >>RESULTS:env$k.txt *>RESULTS:env$k-errors.txt system-boot AROS: Update:Work/Stage $chan aros-base --policy Update:Work/policy.json --yes
+Set result $RC
+Lab applied
 Echo "rc=$result" >>RESULTS:env$k.txt
 If $result EQ 0 VAL
   Copy Update:Work/env-normal DH0:boot/grub/apkg-env QUIET
@@ -73,6 +95,9 @@ If $result EQ 0 VAL
   EndIf
 EndIf
 Lab finish
+; Everything written before the restart: the system, this volume, the results.
+Update:C/apkg >>RESULTS:env$k-flush.txt flush AROS:
+Update:C/apkg >>RESULTS:env$k-flush.txt flush Update:
 Echo "done" >RESULTS:envdone$k
-Wait 3
+Update:C/apkg >NIL: flush RESULTS:
 C:Reboot

@@ -1,16 +1,27 @@
-; Prototype of an automatic system update on AROS x86_64 ABIv1: the
-; installed older snapshot (DH0), and a second disk made from AROS into the
-; update environment (Update:, device UPD). GRUB starts it once when the
-; running system asks (DH0:boot/grub/apkg-env); it applies the staged
-; update offline and starts the system again.
+; Prototype of an automatic system update on AROS x86_64 ABIv1, second
+; stage: the installed older snapshot (DH0), and a second disk made from
+; AROS into the update environment (Update:, device UPD) with a kernel of
+; its own. GRUB counts every start of the environment in
+; DH0:boot/grub/apkg-env before it starts it (save_env), so a start that
+; fails anywhere counts; after three it starts the rescue entry.
 ;  0. the second disk is partitioned (restart) and formatted;
-;  1. the environment is filled; it takes the installed system over;
+;  1. the environment is filled (all of the system, or the minimum) and
+;     takes the installed system over; a plain restart keeps Update:;
 ;  2. the running system stages the newer snapshot; the environment applies it;
 ;  3. a staged update interrupted by a reboot is finished by the next start;
-;  4. three failed starts lead to the rescue entry, which applies nothing.
+;  4. the installed system's kernel is damaged: the environment starts from
+;     its own kernel and repairs the system;
+;  5. three starts of the environment fail one after the other: the fourth
+;     start is the rescue entry, which applies nothing.
+; Before each restart the script asks the file systems to write everything
+; (apkg flush) and checks that they did; it does not wait.
 FailAt 21
 Stack 8388608
 Execute testinput:settings
+If EXISTS RESULTS:reboot7
+  Echo "started" >RESULTS:started7
+  Skip after7
+EndIf
 If EXISTS RESULTS:reboot6
   Echo "started" >RESULTS:started6
   Skip after6
@@ -43,36 +54,29 @@ Quit
 
 Lab after1
 Format DRIVE=UPD: NAME=Update QUICK NOICONS <NIL: >RESULTS:format.txt
-Copy SYS:C Update:C ALL CLONE QUIET
-Copy SYS:L Update:L ALL CLONE QUIET
-Copy SYS:Libs Update:Libs ALL CLONE QUIET
-Copy SYS:Devs Update:Devs ALL CLONE QUIET
-Copy SYS:S Update:S ALL CLONE QUIET
-Copy SYS:Classes Update:Classes ALL CLONE QUIET
-Copy SYS:Fonts Update:Fonts ALL CLONE QUIET
-Copy SYS:Locale Update:Locale ALL CLONE QUIET
-Copy SYS:Prefs Update:Prefs ALL CLONE QUIET
-Copy SYS:System Update:System ALL CLONE QUIET
-Copy SYS:Storage Update:Storage ALL CLONE QUIET
+; The environment: the drawers testinput:fillenv names, the kernel and its
+; modules (boot), apkg, the start script, and what GRUB searches for.
+Execute TESTINPUT:fillenv
+Copy SYS:boot Update:boot ALL CLONE QUIET
+Delete Update:boot/grub ALL QUIET >NIL:
 ; DOSBoot starts only from a volume whose AROS.boot names the CPU
 ; (rom/dos/isbootable.c); without it bootdevice=UPD falls back to DH0.
 Copy SYS:AROS.boot Update:AROS.boot QUIET
+Echo "apkg update environment" >Update:apkg-update-volume
 Copy TESTINPUT:envstart Update:S/Startup-Sequence QUIET
 Copy TESTINPUT:apkg Update:C/apkg QUIET
 MakeDir Update:Work Update:Work/Stage
-Copy TESTINPUT:settings TESTINPUT:policy.json TESTINPUT:env-normal TESTINPUT:env-update-1 TESTINPUT:env-update-2 TESTINPUT:env-update-3 Update:Work/ QUIET
+Copy TESTINPUT:settings TESTINPUT:policy.json TESTINPUT:env-normal Update:Work/ QUIET
 Copy TESTINPUT:channel-old Update:Work/channel ALL QUIET
 Copy DH0:boot/grub/grub.cfg RESULTS:grub-before.cfg
 Join DH0:boot/grub/grub.cfg TESTINPUT:grub-add.cfg AS RAM:grub.cfg
 Copy RAM:grub.cfg DH0:boot/grub/grub.cfg
 Copy TESTINPUT:env-normal DH0:boot/grub/apkg-env
 Echo "takeover" >Update:Work/takeover
-MakeDir Update:Work/Stage
+TESTINPUT:du Update: >RESULTS:du-update-filled.txt
+TESTINPUT:du SYS: >RESULTS:du-system-1.txt
 Info >RESULTS:info-1.txt
-List >RESULTS:grub-dir.txt DH0:boot/grub
-List >RESULTS:update-dir.txt Update: Update:S Update:Work
-; Give the file systems time to write everything out before the reset.
-Wait 15
+Execute TESTINPUT:flushall 1
 Echo "reboot" >RESULTS:reboot2
 Wait 300
 Quit
@@ -85,9 +89,8 @@ If EXISTS Update:S/Startup-Sequence
 Else
   Echo "FAIL update-volume-survives-a-restart" >>RESULTS:results.txt
 EndIf
-Copy TESTINPUT:env-update-0 DH0:boot/grub/apkg-env
-Copy DH0:boot/grub/apkg-env RESULTS:apkg-env-before-3.txt
-Wait 15
+Copy TESTINPUT:env-update DH0:boot/grub/apkg-env
+Execute TESTINPUT:flushall 2
 Echo "env" >RESULTS:envwant3
 Echo "reboot" >RESULTS:reboot3
 Wait 300
@@ -95,22 +98,21 @@ Quit
 
 Lab after3
 Info >RESULTS:info-3.txt
-If EXISTS AROS:envboot
-  Copy AROS:envboot RESULTS:envboot-3.txt
-EndIf
 Copy DH0:boot/grub/apkg-env RESULTS:apkg-env-after-3.txt
-Copy RESULTS:env3.txt RESULTS:env2-seen.txt
 Echo "STATUS environment-took-the-system-over env3.txt ok" >>RESULTS:results.txt
+Echo "CONTAINS grub-counted-the-start env3.txt apkg_tries=1" >>RESULTS:results.txt
 C:apkg >RESULTS:list-2.txt list SYS:
 Echo "CONTAINS system-registered-as-older list-2.txt aros-base $older" >>RESULTS:results.txt
 Echo "mine" >SYS:update-env-user-file
 Copy SYS:.apkg/state RESULTS:state-before-stage.txt
 testinput:apkg >RESULTS:stage.txt *>RESULTS:stage-errors.txt system-stage SYS: Update:Work/Stage $chan aros-base TESTINPUT:channel-new
 Echo "CONTAINS running-system-stages-the-update stage.txt system=staged" >>RESULTS:results.txt
+TESTINPUT:du Update: >RESULTS:du-update-staged.txt
 Info >RESULTS:info-staged.txt
 Copy SYS:.apkg/state RESULTS:state-after-stage.txt
 Echo "SAME staging-leaves-the-running-system state-before-stage.txt state-after-stage.txt" >>RESULTS:results.txt
-Copy TESTINPUT:env-update-0 DH0:boot/grub/apkg-env
+Copy TESTINPUT:env-update DH0:boot/grub/apkg-env
+Execute TESTINPUT:flushall 3
 Echo "env" >RESULTS:envwant4
 Echo "reboot" >RESULTS:reboot4
 Wait 300
@@ -127,10 +129,13 @@ Else
 EndIf
 Copy DH0:boot/grub/apkg-env RESULTS:env-after-3.txt
 Echo "CONTAINS normal-start-again env-after-3.txt apkg_mode=normal" >>RESULTS:results.txt
+TESTINPUT:du Update: >RESULTS:du-update-applied.txt
+TESTINPUT:du SYS: >RESULTS:du-system-4.txt
 testinput:apkg >RESULTS:stage-next.txt *>RESULTS:stage-next-errors.txt system-stage SYS: Update:Work/Stage $chan aros-base TESTINPUT:channel-next
 Echo "CONTAINS next-update-staged stage-next.txt system=staged" >>RESULTS:results.txt
 Echo "crash" >Update:Work/crash
-Copy TESTINPUT:env-update-0 DH0:boot/grub/apkg-env
+Copy TESTINPUT:env-update DH0:boot/grub/apkg-env
+Execute TESTINPUT:flushall 4
 Echo "env" >RESULTS:envwant5
 Echo "reboot" >RESULTS:reboot5
 Wait 300
@@ -141,16 +146,43 @@ Echo "STATUS interrupted-update-finished-at-the-next-start env5.txt ok" >>RESULT
 Echo "CONTAINS the-update-was-interrupted env5.txt interrupting the update" >>RESULTS:results.txt
 testinput:apkg >RESULTS:verify-4.txt verify SYS: aros-base --strict
 Echo "VERIFY system-is-next verify-4.txt aros-base $next" >>RESULTS:results.txt
-; Three failed attempts already counted: GRUB starts the rescue entry.
-Copy TESTINPUT:env-update-3 DH0:boot/grub/apkg-env
+; The installed system's kernel is damaged; the environment must start
+; from its own and repair the system.
+Echo "damaged" >SYS:$kernel
+testinput:apkg >RESULTS:verify-damaged.txt verify SYS: aros-base --strict
+Echo "TOTALS kernel-damage-seen verify-damaged.txt 1 0" >>RESULTS:results.txt
+Echo "repair" >Update:Work/repair
+Copy TESTINPUT:env-update DH0:boot/grub/apkg-env
+Execute TESTINPUT:flushall 5
 Echo "env" >RESULTS:envwant6
 Echo "reboot" >RESULTS:reboot6
 Wait 300
 Quit
 
 Lab after6
-Echo "CONTAINS rescue-applies-nothing env6.txt rescue" >>RESULTS:results.txt
+Echo "CONTAINS environment-started-with-the-system-kernel-damaged env6.txt start for reset 6" >>RESULTS:results.txt
+Echo "STATUS environment-repaired-the-system env6.txt ok" >>RESULTS:results.txt
 testinput:apkg >RESULTS:verify-5.txt verify SYS: aros-base --strict
-Echo "VERIFY system-unchanged-by-rescue verify-5.txt aros-base $next" >>RESULTS:results.txt
+Echo "VERIFY system-whole-after-repair verify-5.txt aros-base $next" >>RESULTS:results.txt
+; Three starts of the environment fail (each restarts the machine before
+; doing anything, as a crash would); GRUB counts them, not the environment.
+Echo "3" >Update:Work/fail-starts
+Copy TESTINPUT:env-update DH0:boot/grub/apkg-env
+Execute TESTINPUT:flushall 6
+Echo "env" >RESULTS:envwant7
+Echo "reboot" >RESULTS:reboot7
+Wait 300
+Quit
+
+Lab after7
+Echo "CONTAINS first-failed-start-counted fail-starts.txt failed start, apkg_tries=1" >>RESULTS:results.txt
+Echo "CONTAINS second-failed-start-counted fail-starts.txt failed start, apkg_tries=2" >>RESULTS:results.txt
+Echo "CONTAINS third-failed-start-counted fail-starts.txt failed start, apkg_tries=3" >>RESULTS:results.txt
+Echo "CONTAINS fourth-start-is-the-rescue env7.txt rescue" >>RESULTS:results.txt
+testinput:apkg >RESULTS:verify-6.txt verify SYS: aros-base --strict
+Echo "VERIFY system-unchanged-by-rescue verify-6.txt aros-base $next" >>RESULTS:results.txt
+Copy DH0:boot/grub/apkg-env RESULTS:env-after-7.txt
+Echo "CONTAINS normal-start-after-rescue env-after-7.txt apkg_mode=normal" >>RESULTS:results.txt
+TESTINPUT:du Update: >RESULTS:du-update-end.txt
 Copy DH0:boot/grub/grub.cfg RESULTS:grub-after.cfg
 Echo "done" >RESULTS:done
