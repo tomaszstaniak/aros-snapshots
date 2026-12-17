@@ -159,18 +159,19 @@ jobs:
           .KEY n/A
           .BRA {
           .KET }
-          Execute testinput:step begin flush-{n}
-          testinput:apkg >RESULTS:flush-{n}.txt flush DH0:
+          Set lbl {n}
+          Execute testinput:step begin flush-$lbl
+          testinput:apkg >RESULTS:flush-$lbl.txt flush DH0:
           Set fa $RC
-          testinput:apkg >>RESULTS:flush-{n}.txt flush Update:
+          testinput:apkg >>RESULTS:flush-$lbl.txt flush Update:
           Set fb $RC
-          testinput:apkg >>RESULTS:flush-{n}.txt flush RESULTS:
+          testinput:apkg >>RESULTS:flush-$lbl.txt flush RESULTS:
           Set fc $RC
-          Execute testinput:step end flush-{n} "$fa$fb$fc"
+          Execute testinput:step end flush-$lbl "$fa$fb$fc"
           If "$fa$fb$fc" EQ "000"
-            Echo "PASS flushed-before-restart-{n}" >>RESULTS:results.txt
+            Echo "PASS flushed-before-restart-$lbl" >>RESULTS:results.txt
           Else
-            Echo "FAIL flushed-before-restart-{n} ($fa $fb $fc)" >>RESULTS:results.txt
+            Echo "FAIL flushed-before-restart-$lbl ($fa $fb $fc)" >>RESULTS:results.txt
           EndIf
           AMIGA
           "$ROOT/toolchain/x86_64-aros-gcc" --sysroot="$ROOT/tree-newer/Developer" -O2 -Wall -Werror=implicit-function-declaration tests/tools/du.c -o "$i/du"

@@ -6,19 +6,21 @@
 .KEY n/A
 .BRA {
 .KET }
-Info >RESULTS:info-before-format-{n}.txt
-Assign >RESULTS:assign-before-format-{n}.txt
-Execute testinput:step begin format-{n}
-Format DRIVE=UPD: NAME=Update QUICK NOICONS <NIL: >RESULTS:format-{n}.txt
-Echo "format-{n} $RC" >>RESULTS:rc.txt
-Execute testinput:step end format-{n}
-Execute testinput:step begin mount-{n}
-Info >RESULTS:info-after-format-{n}.txt
-Assign >RESULTS:assign-after-format-{n}.txt
-List Update: >RESULTS:list-after-format-{n}.txt
-Echo "list-after-format-{n} $RC" >>RESULTS:rc.txt
-Execute testinput:step end mount-{n}
-Execute testinput:step begin copy-{n}
+; {n} is not substituted after a nested Execute: a local variable instead.
+Set lbl {n}
+Info >RESULTS:info-before-format-$lbl.txt
+Assign >RESULTS:assign-before-format-$lbl.txt
+Execute testinput:step begin format-$lbl
+Format DRIVE=UPD: NAME=Update QUICK NOICONS <NIL: >RESULTS:format-$lbl.txt
+Echo "format-$lbl $RC" >>RESULTS:rc.txt
+Execute testinput:step end format-$lbl
+Execute testinput:step begin mount-$lbl
+Info >RESULTS:info-after-format-$lbl.txt
+Assign >RESULTS:assign-after-format-$lbl.txt
+List Update: >RESULTS:list-after-format-$lbl.txt
+Echo "list-after-format-$lbl $RC" >>RESULTS:rc.txt
+Execute testinput:step end mount-$lbl
+Execute testinput:step begin copy-$lbl
 Execute TESTINPUT:fillenv
 Copy SYS:boot Update:boot ALL CLONE QUIET
 Delete Update:boot/grub ALL QUIET >NIL:
@@ -29,5 +31,5 @@ Copy TESTINPUT:apkg Update:C/apkg QUIET
 MakeDir Update:Work Update:Work/Stage
 Copy TESTINPUT:settings TESTINPUT:policy.json TESTINPUT:env-normal Update:Work/ QUIET
 Copy TESTINPUT:channel-old Update:Work/channel ALL QUIET
-Echo "copy-{n} $RC" >>RESULTS:rc.txt
-Execute testinput:step end copy-{n}
+Echo "copy-$lbl $RC" >>RESULTS:rc.txt
+Execute testinput:step end copy-$lbl
