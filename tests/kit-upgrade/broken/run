@@ -1,0 +1,23 @@
+; Kit upgrade: the distribution's server gives damaged archives. The ISO's
+; S:apkg-update-system stops with apkg's status as its return code and
+; leaves the installed system as it was; a later run (next step, with the
+; server repaired) finishes the update.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute testinput:settings
+Execute testinput:startnet example.org
+Execute SYS:S/apkg-update-system AROS: >RESULTS:update.txt *>RESULTS:update-errors.txt
+Set updrc $RC
+Echo "status=$updrc." >RESULTS:update-status.txt
+If $updrc GT 0 VAL
+  Echo "PASS damaged-archives-refused-with-a-status" >>RESULTS:results.txt
+Else
+  Echo "FAIL damaged-archives-refused-with-a-status" >>RESULTS:results.txt
+EndIf
+Echo "STATUS apkg-reports-the-refusal update.txt refused" >>RESULTS:results.txt
+C:apkg >RESULTS:verify.txt verify AROS: aros-base --strict
+Echo "VERIFY system-left-as-it-was verify.txt aros-base $prev" >>RESULTS:results.txt
+C:apkg >RESULTS:list.txt list AROS:
+Echo "CONTAINS still-the-installed-release list.txt aros-base $prev" >>RESULTS:results.txt
+Echo "done" >RESULTS:done

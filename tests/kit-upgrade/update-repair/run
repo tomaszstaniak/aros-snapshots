@@ -1,0 +1,42 @@
+; Kit upgrade: with the server repaired, the ISO's S:apkg-update-system
+; updates the system and returns 0. Then system files are damaged (one
+; deleted, one overwritten) and S:apkg-repair-system puts them back,
+; returning 0, without touching the user's setting and data.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute testinput:settings
+Execute testinput:startnet example.org
+Execute SYS:S/apkg-update-system AROS: >RESULTS:update.txt *>RESULTS:update-errors.txt
+Set updrc $RC
+Echo "status=$updrc." >RESULTS:update-status.txt
+Echo "CONTAINS update-returns-0 update-status.txt status=0." >>RESULTS:results.txt
+C:apkg >RESULTS:verify.txt verify AROS: aros-base --strict
+Echo "VERIFY system-updated verify.txt aros-base $ver" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-apkg.txt verify AROS: apkg --strict
+Echo "VERIFY apkg-updated-with-it verify-apkg.txt apkg $ver" >>RESULTS:results.txt
+; Damage: one system file deleted, one overwritten.
+Delete AROS:C/Which QUIET
+Echo "damaged" >AROS:C/Version
+C:apkg >RESULTS:verify-damaged.txt verify AROS: aros-base --strict
+Echo "TOTALS damage-seen-by-verify verify-damaged.txt 1 1" >>RESULTS:results.txt
+Execute SYS:S/apkg-repair-system AROS: >RESULTS:repair.txt *>RESULTS:repair-errors.txt
+Set reprc $RC
+Echo "status=$reprc." >RESULTS:repair-status.txt
+Echo "CONTAINS repair-returns-0 repair-status.txt status=0." >>RESULTS:results.txt
+C:apkg >RESULTS:verify-repaired.txt verify AROS: aros-base --strict
+Echo "VERIFY system-repaired verify-repaired.txt aros-base $ver" >>RESULTS:results.txt
+If EXISTS AROS:C/Which
+  Echo "PASS deleted-file-put-back" >>RESULTS:results.txt
+Else
+  Echo "FAIL deleted-file-put-back" >>RESULTS:results.txt
+EndIf
+Copy AROS:Prefs/Env-Archive/SYS/theme.var RESULTS:theme-after-repair.txt
+Echo "CONTAINS users-setting-kept-by-repair theme-after-repair.txt user's theme" >>RESULTS:results.txt
+If EXISTS AROS:lifecycle-user-data
+  Echo "PASS user-data-kept-by-repair" >>RESULTS:results.txt
+Else
+  Echo "FAIL user-data-kept-by-repair" >>RESULTS:results.txt
+EndIf
+Copy AROS:.apkg/state RESULTS:system-state.txt
+Echo "done" >RESULTS:done
