@@ -9,9 +9,9 @@ C:apkg >RESULTS:verify.txt verify SYS: my-base
 Echo "VERIFY release-installed verify.txt my-base $ver" >>RESULTS:results.txt
 C:apkg >RESULTS:init.txt *>RESULTS:init-errors.txt init SYS:Packages x86_64-aros-v1-native testinput:policy.json --yes
 Echo "STATUS applications-root-made init.txt ok" >>RESULTS:results.txt
-C:apkg >RESULTS:source.txt *>RESULTS:source-errors.txt source-add SYS:Packages Mine testinput:app-channel $appchan --yes
+testinput:confirm RESULTS:source.txt C:apkg source-add SYS:Packages Mine testinput:app-channel $appchan
 Echo "STATUS application-channel-added source.txt ok" >>RESULTS:results.txt
-C:apkg >RESULTS:install.txt *>RESULTS:install-errors.txt source-install SYS:Packages hello --yes
+testinput:confirm RESULTS:install.txt C:apkg source-install SYS:Packages hello
 Echo "STATUS application-installed install.txt ok" >>RESULTS:results.txt
 Echo "mine" >SYS:by-hand-user-file
 Echo "THEMES:Darkness" >SYS:Prefs/Env-Archive/SYS/theme.var

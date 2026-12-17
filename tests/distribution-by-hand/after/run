@@ -29,9 +29,9 @@ Else
 EndIf
 Copy SYS:Prefs/Env-Archive/SYS/theme.var RESULTS:theme.txt
 Echo "CONTAINS users-setting-kept theme.txt THEMES:Darkness" >>RESULTS:results.txt
-C:apkg >RESULTS:source.txt *>RESULTS:source-errors.txt source-remove SYS:Packages Mine --yes
-C:apkg >RESULTS:source-2.txt *>RESULTS:source-errors-2.txt source-add SYS:Packages Mine testinput:app-channel $appchan --yes
-C:apkg >RESULTS:app.txt *>RESULTS:app-errors.txt source-install SYS:Packages hello --yes
+testinput:confirm RESULTS:source.txt C:apkg source-remove SYS:Packages Mine
+testinput:confirm RESULTS:source-2.txt C:apkg source-add SYS:Packages Mine testinput:app-channel $appchan
+testinput:confirm RESULTS:app.txt C:apkg source-install SYS:Packages hello
 Echo "STATUS application-updated app.txt ok" >>RESULTS:results.txt
 C:apkg >RESULTS:verify-hello.txt verify SYS:Packages hello
 Echo "VERIFY application-is-the-new-release verify-hello.txt hello $ver" >>RESULTS:results.txt

@@ -81,8 +81,13 @@ installs, registers and updates the result in AROS.
    Applications go into an applications root on the running system:
 
        C:apkg init SYS:Packages x86_64-aros-v1-native POLICY --yes
-       C:apkg source-add SYS:Packages Mine ADDRESS-OR-DRAWER APP-CHANNEL-ID --yes
-       C:apkg source-install SYS:Packages hello --yes
+       C:apkg source-add SYS:Packages Mine ADDRESS-OR-DRAWER APP-CHANNEL-ID
+       C:apkg source-install SYS:Packages hello
+
+   The snapshots' `C:apkg` shows the plan and asks before it changes
+   anything; a script passes the plan's digest back with `--confirm DIGEST`
+   (newer apkg also accepts `--yes`). An argument it does not know makes it
+   stop without a message.
 
 9. **The next release.** Steps 4 to 7 on another snapshot with a higher
    version, adding to the same channels. From the new ISO, the same

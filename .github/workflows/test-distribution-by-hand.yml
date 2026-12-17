@@ -38,6 +38,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Test harness only: the AROS compiler for tests/tools/confirm.c, which
+      # answers apkg's confirmation in scripts (the snapshots' C:apkg has no
+      # --yes for source commands; a person answers it at the prompt).
+      - name: The toolchain's cache key
+        id: src
+        run: |
+          sha=$(gh api "repos/aros-development-team/AROS/commits/$(echo '${{ inputs.newer }}' | cut -d- -f3)" -q .sha)
+          git init -q "$ROOT/src" && cd "$ROOT/src"
+          git fetch -q --depth 1 https://github.com/aros-development-team/AROS "$sha" && git checkout -q FETCH_HEAD
+          echo "key=toolchain-pc-x86_64-$(git ls-tree -r HEAD tools/crosstools configure | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the toolchain
+        uses: actions/cache/restore@v4
+        with:
+          path: /home/runner/aros/toolchain
+          key: ${{ steps.src.outputs.key }}
+          fail-on-cache-miss: true
+
       - name: Install tools
         run: |
           sudo apt-get update -y
@@ -64,6 +82,10 @@ jobs:
             tag=$([ $k = older ] && echo "${{ inputs.older }}" || echo "${{ inputs.newer }}")
             gh release download "$tag" --pattern '*-files.sha256' -O "$ROOT/$k.sha256"
           done
+          xorriso -osirrox on:auto_chmod_on -indev "$(ls "$m"/work/aros-pc-x86_64-*.iso | head -n 1)" -extract /Developer "$ROOT/sdk" >/dev/null 2>&1
+          chmod -R u+w "$ROOT/sdk"
+          "$ROOT/toolchain/x86_64-aros-gcc" --sysroot="$ROOT/sdk" -O2 -Wall -Werror=implicit-function-declaration \
+            tests/tools/confirm.c -o "$ROOT/confirm"
 
       - name: Install 1.0, register it, use it
         shell: bash
@@ -73,7 +95,7 @@ jobs:
           m="$ROOT/maintainer/work"; s="--summary $GITHUB_STEP_SUMMARY"
           stage() {  # stage NAME VERSION [from|to]
             i="$ROOT/in-$1"; rm -rf "$i"; mkdir -p "$i"; cp tests/distribution-by-hand/$1/* "$i/"
-            cp "$m/settings-$2" "$i/settings"; cp "$m/policy.json" "$i/policy.json"; cp -R "$m/app-channel" "$i/app-channel"
+            cp "$m/settings-$2" "$i/settings"; cp "$m/policy.json" "$i/policy.json"; cp -R "$m/app-channel" "$i/app-channel"; cp "$ROOT/confirm" "$i/"
             if [ -n "${3:-}" ]; then
               python3 tests/kit-lifecycle/basefiles.py "$ROOT/older.sha256" "$ROOT/newer.sha256" --label "base-$1" --expect "$3" \
                 --script "$i/base" --expected "$i/expected" | tee -a "$GITHUB_STEP_SUMMARY"
@@ -100,7 +122,7 @@ jobs:
           m="$m/work"
           for n in update after; do
             i="$ROOT/in-$n"; rm -rf "$i"; mkdir -p "$i"; cp tests/distribution-by-hand/$n/* "$i/"
-            cp "$m/settings-1.1" "$i/settings"; cp "$m/policy.json" "$i/policy.json"; cp -R "$m/app-channel" "$i/app-channel"
+            cp "$m/settings-1.1" "$i/settings"; cp "$m/policy.json" "$i/policy.json"; cp -R "$m/app-channel" "$i/app-channel"; cp "$ROOT/confirm" "$i/"
           done
           python3 tests/kit-lifecycle/basefiles.py "$ROOT/older.sha256" "$ROOT/newer.sha256" --label base-after --expect to \
             --script "$ROOT/in-after/base" --expected "$ROOT/in-after/expected" | tee -a "$GITHUB_STEP_SUMMARY"
