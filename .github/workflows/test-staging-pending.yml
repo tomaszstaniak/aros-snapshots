@@ -1,0 +1,41 @@
+name: Test a staged system update whose store is lost (host)
+
+# tests/staging/pending_store.py with apkg's own commands on Linux: update A
+# staged, its store removed, system-boot; update B staged; system-boot again
+# with A's channel reachable and not; and a normal staged update applied
+# with every channel removed (offline). The observations are the result.
+
+on:
+  workflow_dispatch:
+    inputs:
+      apkg_ref:
+        description: Commit of pomaros/apkg-fusion (empty for .github/apkg-ref)
+        default: ''
+
+jobs:
+  pending:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build apkg
+        run: |
+          ref="${{ inputs.apkg_ref }}"; ref="${ref:-$(cat .github/apkg-ref)}"
+          git init -q "$RUNNER_TEMP/apkg" && cd "$RUNNER_TEMP/apkg"
+          git fetch -q --depth 1 https://github.com/pomaros/apkg-fusion "$ref" && git checkout -q FETCH_HEAD
+          echo "apkg-fusion $(git rev-parse --short HEAD)" >> "$GITHUB_STEP_SUMMARY"
+          make -s build/apkg
+      - name: The scenario
+        run: |
+          python3 tests/staging/pending_store.py --apkg-source "$RUNNER_TEMP/apkg" --keep "$RUNNER_TEMP/pending" | tee "$RUNNER_TEMP/pending.log"
+          { echo '```'; grep '^\[' "$RUNNER_TEMP/pending.log" | cut -c1-400; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: staging-pending
+          retention-days: 14
+          path: |
+            ${{ runner.temp }}/pending.log
+            ${{ runner.temp }}/pending/main-work
+            ${{ runner.temp }}/pending/reachable-work
+            ${{ runner.temp }}/pending/unreachable-work
