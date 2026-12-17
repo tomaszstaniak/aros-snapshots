@@ -1,0 +1,9 @@
+.KEY target/A,channel/K
+.BRA {
+.KET }
+FailAt 21
+If "{channel}" EQ ""
+  C:apkg verify RAM:no-such-root no-such-package
+Else
+  C:apkg verify RAM:no-such-root no-such-package
+EndIf

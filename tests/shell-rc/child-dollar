@@ -1,0 +1,5 @@
+.KEY target/A,channel/K
+.BRA {
+.KET }
+FailAt 21
+Echo "channel={channel$the-default}" >RESULTS:child-dollar-{target}.txt

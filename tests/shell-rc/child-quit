@@ -1,7 +1,0 @@
-.KEY target/A
-.BRA {
-.KET }
-FailAt 21
-C:apkg verify RAM:no-such-root no-such-package
-Set st $RC
-Quit $st

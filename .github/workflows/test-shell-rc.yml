@@ -25,7 +25,7 @@ jobs:
           accel=tcg; if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; accel=kvm; fi
           python3 scripts/guest-test.py --iso "$(ls "$RUNNER_TEMP"/iso/*.iso)" --tests tests/shell-rc --out "$RUNNER_TEMP/out" \
             --accel "$accel" --run-timeout 300 --title "Script return codes" --summary "$GITHUB_STEP_SUMMARY" || rc=$?
-          for f in direct child quit; do echo "- $f: $(cat "$RUNNER_TEMP/out/files/$f.txt" 2>/dev/null)" >> "$GITHUB_STEP_SUMMARY"; done
+          for f in direct child child-if child-default-one child-dollar-one child-channel-one; do echo "- $f: $(cat "$RUNNER_TEMP/out/files/$f.txt" 2>/dev/null)" >> "$GITHUB_STEP_SUMMARY"; done
           exit ${rc:-0}
       - uses: actions/upload-artifact@v4
         if: always()

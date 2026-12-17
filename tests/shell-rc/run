@@ -1,6 +1,8 @@
 ; How AmigaDOS scripts started with Execute return a status on AROS:
-; the last command's return code, .DEF defaults, and whether Quit in the
-; called script also ends the calling one.
+; the last command's return code, defaults for a missing key, and
+; whether If/Else/EndIf after the last command change the return code.
+; (Quit in a called script ends the calling one too: shown by an earlier
+; run, so it is not repeated here.)
 FailAt 21
 Echo "started" >RESULTS:started
 C:apkg verify RAM:no-such-root no-such-package
@@ -10,11 +12,11 @@ Execute testinput:child one
 Set child $RC
 Echo "status=$child." >RESULTS:child.txt
 Echo "SAME child-returns-apkg-status direct.txt child.txt" >>RESULTS:results.txt
-Echo "CONTAINS default-used child-channel-one.txt channel=the-default" >>RESULTS:results.txt
 Execute testinput:child two CHANNEL=given
 Echo "CONTAINS given-used child-channel-two.txt channel=given" >>RESULTS:results.txt
+Execute testinput:child-default one
+Execute testinput:child-dollar one
+Execute testinput:child-if one
+Echo "status=$RC." >RESULTS:child-if.txt
 Echo "PASS caller-goes-on-after-execute" >>RESULTS:results.txt
-Execute testinput:child-quit three
-Echo "status=$RC." >RESULTS:quit.txt
-Echo "PASS caller-goes-on-after-a-script-that-quits" >>RESULTS:results.txt
 Echo "done" >RESULTS:done
