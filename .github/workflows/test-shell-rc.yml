@@ -27,3 +27,9 @@ jobs:
             --accel "$accel" --run-timeout 300 --title "Script return codes" --summary "$GITHUB_STEP_SUMMARY" || rc=$?
           for f in direct child quit; do echo "- $f: $(cat "$RUNNER_TEMP/out/files/$f.txt" 2>/dev/null)" >> "$GITHUB_STEP_SUMMARY"; done
           exit ${rc:-0}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shell-rc
+          retention-days: 3
+          path: ${{ runner.temp }}/out/files
