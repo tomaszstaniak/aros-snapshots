@@ -88,6 +88,10 @@ jobs:
           chan=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['channels']['pc-x86_64'])" "$K/identities.json")
           cp "$K/policy.json" "$i/policy.json"; rm -rf "$K"
           printf 'SetEnv chan %s\nSetEnv older %s\n' "$chan" "$old" > "$i/settings"
+          # The update disk is the primary slave (ATA unit 1): as secondary slave,
+          # behind the CD, its SFS volume was damaged under load
+          # (AROS-dev docs/platform/sfs-ata-damage-under-load-20261217.md).
+          echo "SetEnv updunit 1" >> "$i/settings"
           for n in 1 2 3 4 5; do echo "SetEnv v$n $((new + n - 1))" >> "$i/settings"; done
           # GRUB's environment block: exactly 1024 bytes.
           python3 - "$i" <<'PY'
@@ -166,7 +170,7 @@ jobs:
           s="--summary $GITHUB_STEP_SUMMARY"
           python3 scripts/install-test.py --iso "$(ls "$ROOT"/older/*.iso)" --out "$ROOT/results/install" --accel "$accel" --keep-disk "$ROOT/disk.img" $s
           python3 scripts/install-test.py --run-on-disk "$ROOT/disk.img" --tests-input "$ROOT/input" --name series \
-            --extra-disk "$ROOT/update.img" --extra-disk-mb 3072 --reset-wait envdone --max-restarts 8 \
+            --extra-disk "$ROOT/update.img" --extra-disk-mb 3072 --extra-disk-primary --reset-wait envdone --max-restarts 8 \
             --title "Update environment (minimal): three updates, a lost staging store, the environment made again" \
             --out "$ROOT/results/series" --accel "$accel" --run-timeout 3000 $s
           { echo "### Space on Update: (bytes)"; for f in "$ROOT"/results/series/series/du-*.txt; do echo "- $(basename "$f" .txt): $(grep -E ' (Work|Work/Stage|Work/channel)$' "$f" | tr '\n' ' ')"; done

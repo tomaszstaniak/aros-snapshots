@@ -48,7 +48,7 @@ If EXISTS RESULTS:reboot1
   Skip after1
 EndIf
 Echo "started" >RESULTS:started
-Partition DEVICE=ata.device UNIT=3 SYSNAME=UPD SYSTYPE=SFS WIPE FORCE QUIET >RESULTS:partition.txt
+Partition DEVICE=ata.device UNIT=$updunit SYSNAME=UPD SYSTYPE=SFS WIPE FORCE QUIET >RESULTS:partition.txt
 Echo "reboot" >RESULTS:reboot1
 Wait 300
 Quit
