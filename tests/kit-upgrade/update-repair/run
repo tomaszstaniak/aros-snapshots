@@ -7,7 +7,7 @@ Echo "started" >RESULTS:started
 Stack 8388608
 Execute testinput:settings
 Execute testinput:startnet example.org
-Execute SYS:S/apkg-update-system AROS: >RESULTS:update.txt *>RESULTS:update-errors.txt
+Execute SYS:S/apkg-update-system AROS:
 Set updrc $RC
 Echo "status=$updrc." >RESULTS:update-status.txt
 Echo "CONTAINS update-returns-0 update-status.txt status=0." >>RESULTS:results.txt
@@ -23,7 +23,7 @@ Delete AROS:C/Which QUIET
 Echo "damaged" >AROS:C/Version
 C:apkg >RESULTS:verify-damaged.txt verify AROS: aros-base --strict
 Echo "TOTALS damage-seen-by-verify verify-damaged.txt 1 1" >>RESULTS:results.txt
-Execute SYS:S/apkg-repair-system AROS: >RESULTS:repair.txt *>RESULTS:repair-errors.txt
+Execute SYS:S/apkg-repair-system AROS:
 Set reprc $RC
 Echo "status=$reprc." >RESULTS:repair-status.txt
 Echo "CONTAINS repair-returns-0 repair-status.txt status=0." >>RESULTS:results.txt

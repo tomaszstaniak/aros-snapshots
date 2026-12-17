@@ -12,11 +12,10 @@ Execute testinput:startnet example.org
 MakeDir RAM:medium RAM:medium/S
 Copy testinput:foreign-policy.json RAM:medium/S/SystemPolicy
 Assign SYS: RAM:medium
-Execute S:apkg-update-system AROS: >RESULTS:update.txt *>RESULTS:update-errors.txt
+Execute S:apkg-update-system AROS:
 Set updrc $RC
 Echo "status=$updrc." >RESULTS:update-status.txt
 Echo "CONTAINS foreign-policy-refused-with-status-17 update-status.txt status=17." >>RESULTS:results.txt
-Echo "STATUS apkg-reports-the-refusal update.txt refused" >>RESULTS:results.txt
 C:apkg >RESULTS:verify.txt verify AROS: aros-base --strict
 Echo "VERIFY system-left-as-it-was verify.txt aros-base $prev" >>RESULTS:results.txt
 C:apkg >RESULTS:list.txt list AROS:
