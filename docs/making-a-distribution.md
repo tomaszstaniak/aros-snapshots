@@ -371,7 +371,11 @@ and a drawer with a copy of your channel.
   store grows with every update. `apkg prune ROOT` (for example
   `apkg prune SYS:Packages`) removes what the installed versions do not
   need; nothing removes it automatically, and after a prune an earlier
-  version can no longer be restored from the disk alone.
+  version can no longer be restored from the disk alone. Measured on AROS:
+  a 5 MB application takes 15 MB once installed and 72 MB after five
+  updates (each archive is kept whole, and the files each update replaced);
+  `apkg prune` brings it down to 46 MB, as the replaced files stay. A
+  system package takes about twice its size and does not grow with updates.
 - apkg records each change before it makes it, and an update cut off by a
   reset is finished or undone later. We test this with resets in QEMU. A
   disk or file system that loses data it already reported as written can
