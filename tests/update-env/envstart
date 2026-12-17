@@ -63,7 +63,9 @@ If EXISTS Update:Work/takeover
   Skip applied
 EndIf
 If EXISTS Update:Work/repair
-  Update:C/apkg >>RESULTS:env$k.txt *>RESULTS:env$k-errors.txt repair AROS: aros-base --yes
+  ; The system was last placed from the staged update: its bytes are in the
+  ; staging store, not in the root's own (apkg names --store in its refusal).
+  Update:C/apkg >>RESULTS:env$k.txt *>RESULTS:env$k-errors.txt repair AROS: aros-base --store Update:Work/Stage/Store --yes
   Set result $RC
   If $result EQ 0 VAL
     Delete Update:Work/repair QUIET
