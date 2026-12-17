@@ -1,7 +1,7 @@
 name: Test moving installed nightlies to a newer apkg engine
 
-# Installed systems of the nightlies carry C:apkg of the engine pinned in
-# .github/apkg-ref-nightly. A trial build with a newer engine (build.yml
+# Installed systems of the nightlies up to 20261213 carry C:apkg of
+# apkg-fusion 20406a6, the engine .github/apkg-ref-nightly pinned then. A trial build with a newer engine (build.yml
 # with apkg_ref, its release files kept as an artifact) holds C:apkg of
 # that engine inside aros-base. This test (tests/engine-migration):
 #   1. installs the published nightly, registers it with its own C:apkg
