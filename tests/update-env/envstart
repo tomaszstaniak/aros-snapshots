@@ -46,25 +46,26 @@ Else
   EndIf
 EndIf
 If EXISTS Update:Work/takeover
-  Update:C/apkg >>RESULTS:env$k.txt channel-update DH0: Update:Work/channel $chan aros-base --policy Update:Work/policy.json --target x86_64-aros-v1-native --takeover --yes
-  Set rc $RC
+  Update:C/apkg >>RESULTS:env$k.txt *>RESULTS:env$k-errors.txt channel-update AROS: Update:Work/channel $chan aros-base --policy Update:Work/policy.json --target x86_64-aros-v1-native --takeover --yes
+  ; Not "rc": AmigaDOS names ignore case, Set rc would overwrite RC itself.
+  Set result $RC
 Else
   If EXISTS Update:Work/crash
     ; The prototype's own interruption: a hard reboot while files are placed.
     Delete Update:Work/crash QUIET
     Echo "interrupting the update with a reboot" >>RESULTS:env$k.txt
-    Run >NIL: <NIL: Update:C/apkg >NIL: system-boot DH0: Update:Work/Stage $chan aros-base --policy Update:Work/policy.json --yes
+    Run >NIL: <NIL: Update:C/apkg >NIL: system-boot AROS: Update:Work/Stage $chan aros-base --policy Update:Work/policy.json --yes
     Lab waiting
     If NOT EXISTS DH0:.apkg-transaction/decision
       Skip waiting BACK
     EndIf
     C:Reboot
   EndIf
-  Update:C/apkg >>RESULTS:env$k.txt system-boot DH0: Update:Work/Stage $chan aros-base --policy Update:Work/policy.json --yes
-  Set rc $RC
+  Update:C/apkg >>RESULTS:env$k.txt *>RESULTS:env$k-errors.txt system-boot AROS: Update:Work/Stage $chan aros-base --policy Update:Work/policy.json --yes
+  Set result $RC
 EndIf
-Echo "rc=$rc" >>RESULTS:env$k.txt
-If $rc EQ 0 VAL
+Echo "rc=$result" >>RESULTS:env$k.txt
+If $result EQ 0 VAL
   Copy Update:Work/env-normal DH0:boot/grub/apkg-env QUIET
   If EXISTS Update:Work/takeover
     Delete Update:Work/takeover QUIET

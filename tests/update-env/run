@@ -100,7 +100,7 @@ If EXISTS AROS:envboot
 EndIf
 Copy DH0:boot/grub/apkg-env RESULTS:apkg-env-after-3.txt
 Copy RESULTS:env3.txt RESULTS:env2-seen.txt
-Echo "CONTAINS environment-took-the-system-over env3.txt rc=0" >>RESULTS:results.txt
+Echo "STATUS environment-took-the-system-over env3.txt ok" >>RESULTS:results.txt
 C:apkg >RESULTS:list-2.txt list SYS:
 Echo "CONTAINS system-registered-as-older list-2.txt aros-base $older" >>RESULTS:results.txt
 Echo "mine" >SYS:update-env-user-file
@@ -116,8 +116,8 @@ Wait 300
 Quit
 
 Lab after4
-Echo "CONTAINS environment-applied-the-update env4.txt rc=0" >>RESULTS:results.txt
-C:apkg >RESULTS:verify-3.txt verify SYS: aros-base --strict
+Echo "STATUS environment-applied-the-update env4.txt ok" >>RESULTS:results.txt
+testinput:apkg >RESULTS:verify-3.txt verify SYS: aros-base --strict
 Echo "VERIFY system-is-newer verify-3.txt aros-base $newer" >>RESULTS:results.txt
 If EXISTS SYS:update-env-user-file
   Echo "PASS user-file-kept" >>RESULTS:results.txt
@@ -136,9 +136,9 @@ Wait 300
 Quit
 
 Lab after5
-Echo "CONTAINS interrupted-update-finished-at-the-next-start env5.txt rc=0" >>RESULTS:results.txt
+Echo "STATUS interrupted-update-finished-at-the-next-start env5.txt ok" >>RESULTS:results.txt
 Echo "CONTAINS the-update-was-interrupted env5.txt interrupting the update" >>RESULTS:results.txt
-C:apkg >RESULTS:verify-4.txt verify SYS: aros-base --strict
+testinput:apkg >RESULTS:verify-4.txt verify SYS: aros-base --strict
 Echo "VERIFY system-is-next verify-4.txt aros-base $next" >>RESULTS:results.txt
 ; Three failed attempts already counted: GRUB starts the rescue entry.
 Copy TESTINPUT:env-update-3 DH0:boot/grub/apkg-env
@@ -149,7 +149,7 @@ Quit
 
 Lab after6
 Echo "CONTAINS rescue-applies-nothing env6.txt rescue" >>RESULTS:results.txt
-C:apkg >RESULTS:verify-5.txt verify SYS: aros-base --strict
+testinput:apkg >RESULTS:verify-5.txt verify SYS: aros-base --strict
 Echo "VERIFY system-unchanged-by-rescue verify-5.txt aros-base $next" >>RESULTS:results.txt
 Copy DH0:boot/grub/grub.cfg RESULTS:grub-after.cfg
 Echo "done" >RESULTS:done
