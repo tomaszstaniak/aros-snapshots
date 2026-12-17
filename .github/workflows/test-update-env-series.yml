@@ -163,6 +163,8 @@ jobs:
           cp tests/update-env/series "$i/run"; cp tests/update-env/expected-series "$i/expected"
 
       - name: Install, then a series of updates through one update partition
+        id: series
+        continue-on-error: true
         shell: bash
         run: |
           accel=tcg
@@ -191,6 +193,10 @@ jobs:
             --out "$ROOT/results/recover" --accel "$accel" --run-timeout 900 --title "Recovered from the boot ISO of the newer snapshot, without the update partition" $s
           python3 scripts/install-test.py --run-on-disk "$ROOT/disk.img" --tests-input "$ROOT/input-after" --name after \
             --title "The recovered system started from its disk" --out "$ROOT/results/after" --accel "$accel" $s
+
+      - name: The series' own result
+        if: steps.series.outcome != 'success'
+        run: exit 1
 
       - name: Keep the results
         if: always()
