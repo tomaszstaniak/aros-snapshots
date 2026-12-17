@@ -16,6 +16,9 @@ on:
       snapshot:
         description: Tag of the snapshot installed
         default: snapshot-20261213-ac8f8469
+      variants:
+        description: The variants to run, as a JSON list (empty for all)
+        default: ''
 
 env:
   AROS_REPO: https://github.com/aros-development-team/AROS
@@ -30,7 +33,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [whole, whole-noblob, minimal, whole-blobfirst, whole-fullformat, whole-1g, whole-8g, many-small, main-volume]
+        variant: ${{ fromJSON(inputs.variants || '["whole", "whole-noblob", "minimal", "whole-blobfirst", "whole-fullformat", "whole-1g", "whole-8g", "many-small", "main-volume", "seq-whole", "seq-nodelete", "seq-nodu", "seq-minimal"]') }}
         repeat: [1, 2]
     steps:
       - uses: actions/checkout@v4
@@ -65,6 +68,7 @@ jobs:
           i="$ROOT/input"; mkdir -p "$i"
           xorriso -osirrox on -indev "$ROOT"/snapshot/*.iso -extract /Developer "$ROOT/sdk" >/dev/null 2>&1; chmod -R u+w "$ROOT/sdk"
           "$ROOT/toolchain/x86_64-aros-gcc" --sysroot="$ROOT/sdk" -O2 -Wall -Werror=implicit-function-declaration tests/tools/flush.c -o "$i/flush"
+          "$ROOT/toolchain/x86_64-aros-gcc" --sysroot="$ROOT/sdk" -O2 -Wall -Werror=implicit-function-declaration tests/tools/du.c -o "$i/du"
           all="C L Libs Devs S Classes Fonts Locale Prefs System Storage"; min="C L Libs Devs S"
           v="${{ matrix.variant }}"
           drawers="$all"; blob=yes; order=drawers-first; format=quick; mb=3072; partition=yes; small=0
@@ -78,7 +82,9 @@ jobs:
             whole-8g) mb=8192 ;;
             many-small) drawers=""; small=20000 ;;
             main-volume) partition=no; target="DH0:SFSLoad"; volume="DH0:" ;;
+            seq-*) seq=yes; target="UPD:"; blob=no ;;
           esac
+          [ "$v" = seq-minimal ] && drawers="$min"
           # The large file: the size of the archive of aros-base the
           # update partition held (258,883,070 bytes), random bytes.
           if [ $blob = yes ]; then head -c 258883070 /dev/urandom > "$i/blob"; fi
@@ -93,6 +99,36 @@ jobs:
                   f.write(os.urandom(512 + (k * 37) % 3000))
           PY
           fi
+          if [ "${seq:-no}" = yes ]; then
+            # The update partition test's own sequence, apkg left out: the
+            # drawers, the kernel's drawer copied and its grub drawer deleted,
+            # small files at the top, a drawer laid out like the channel it
+            # copied (one large archive, a 0-byte lock file, snapshots), then
+            # du (a POSIX walk of both volumes) and Info.
+            c="$i/channel"; mkdir -p "$c/archives" "$c/snapshots/$(printf '%064d' 1)"
+            head -c 258883070 /dev/urandom > "$c/archives/$(printf 'a%063d' 0).pkg"
+            head -c 1311000 /dev/urandom > "$c/snapshots/$(printf '%064d' 1)/channel.json"
+            printf '%064d\n' 1 > "$c/current"; : > "$c/.publish.lock"
+            head -c 1100000 /dev/urandom > "$i/program"
+            {
+              for d in $drawers; do echo "Copy SYS:$d UPD:$d ALL CLONE QUIET"; done
+              echo "Copy SYS:boot UPD:boot ALL CLONE QUIET"
+              [ "$v" != seq-nodelete ] && echo "Delete UPD:boot/grub ALL QUIET >NIL:"
+              echo "Copy SYS:AROS.boot UPD:AROS.boot QUIET"
+              echo "Echo \"marker\" >UPD:volume-marker"
+              echo "Copy testinput:run UPD:S/Startup-Sequence QUIET"
+              echo "Copy testinput:program UPD:C/program QUIET"
+              echo "MakeDir UPD:Work UPD:Work/Stage"
+              echo "Copy testinput:settings testinput:expected UPD:Work/ QUIET"
+              echo "Copy testinput:channel UPD:Work/channel ALL QUIET"
+              echo "Echo \"takeover\" >UPD:Work/takeover"
+              if [ "$v" != seq-nodu ]; then
+                echo "testinput:du UPD: >RESULTS:du-upd.txt"
+                echo "testinput:du SYS: >RESULTS:du-sys.txt"
+              fi
+              echo "Echo \"filled\" >RESULTS:fill-done"
+            } > "$i/fill"
+          else
           {
             [ $order = blob-first ] && [ $blob = yes ] && echo "Copy testinput:blob $target/blob QUIET"
             for d in $drawers; do
@@ -103,6 +139,7 @@ jobs:
             [ "$small" -gt 0 ] && echo "Copy testinput:small $target/small ALL QUIET"
             echo "Echo \"filled\" >RESULTS:fill-done"
           } > "$i/fill"
+          fi
           printf 'SetEnv partition %s\nSetEnv format %s\nSetEnv target %s\nSetEnv volume %s\n' "$partition" "$format" "$target" "$volume" > "$i/settings"
           cp tests/sfs/run tests/sfs/expected "$i/"
           echo "MB=$mb" >> "$GITHUB_ENV"
