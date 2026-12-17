@@ -95,6 +95,15 @@ If $result EQ 0 VAL
   If EXISTS Update:Work/takeover
     Delete Update:Work/takeover QUIET
   EndIf
+Else
+  ; Refused before anything was decided (the staged update is gone or
+  ; damaged): the system is as it was. Say so and start it normally; a
+  ; decided transaction stays, and the next start finishes it.
+  If NOT EXISTS DH0:.apkg-transaction/decision
+    Echo "not applied, status $result; the system is unchanged" >>RESULTS:env$k.txt
+    Echo "status $result" >Update:Work/last-failure
+    Copy Update:Work/env-normal DH0:boot/grub/apkg-env QUIET
+  EndIf
 EndIf
 Lab finish
 ; Everything written before the restart: the system, this volume, the results.

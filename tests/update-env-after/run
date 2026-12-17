@@ -1,0 +1,13 @@
+; Prototype, third stage: the recovered system started from its disk.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute testinput:settings
+testinput:apkg >RESULTS:verify.txt verify SYS: aros-base --strict
+Echo "VERIFY recovered-system-starts-and-verifies verify.txt aros-base $v5" >>RESULTS:results.txt
+If EXISTS SYS:update-env-user-file
+  Echo "PASS user-file-kept-to-the-end" >>RESULTS:results.txt
+Else
+  Echo "FAIL user-file-kept-to-the-end" >>RESULTS:results.txt
+EndIf
+Echo "done" >RESULTS:done

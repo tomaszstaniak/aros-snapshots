@@ -1,0 +1,186 @@
+; Prototype of an automatic system update, third stage (minimal
+; environment): one update partition used for a series of updates.
+;  1. the second disk is partitioned (restart), formatted and filled; the
+;     environment takes the installed system over;
+;  2. three updates one after the other on the same partition, its space
+;     measured after each;
+;  3. the staging store lost after staging: the environment refuses before
+;     deciding anything, says so and starts the system normally (no three
+;     attempts); staged again, the update applies;
+;  4. the environment made again from nothing (formatted, filled) by the
+;     running system; the next update applies from it;
+;  5. the system kernel damaged and the environment unusable: the system is
+;     recovered from a boot ISO alone (tests/update-env/recover, the
+;     workflow's next step).
+FailAt 21
+Stack 8388608
+Execute testinput:settings
+If EXISTS RESULTS:reboot8
+  Echo "started" >RESULTS:started8
+  Skip after8
+EndIf
+If EXISTS RESULTS:reboot7
+  Echo "started" >RESULTS:started7
+  Skip after7
+EndIf
+If EXISTS RESULTS:reboot6
+  Echo "started" >RESULTS:started6
+  Skip after6
+EndIf
+If EXISTS RESULTS:reboot5
+  Echo "started" >RESULTS:started5
+  Skip after5
+EndIf
+If EXISTS RESULTS:reboot4
+  Echo "started" >RESULTS:started4
+  Skip after4
+EndIf
+If EXISTS RESULTS:reboot3
+  Echo "started" >RESULTS:started3
+  Skip after3
+EndIf
+If EXISTS RESULTS:reboot2
+  Echo "started" >RESULTS:started2
+  Skip after2
+EndIf
+If EXISTS RESULTS:reboot1
+  Echo "started" >RESULTS:started1
+  Skip after1
+EndIf
+Echo "started" >RESULTS:started
+Partition DEVICE=ata.device UNIT=3 SYSNAME=UPD SYSTYPE=SFS WIPE FORCE QUIET >RESULTS:partition.txt
+Echo "reboot" >RESULTS:reboot1
+Wait 300
+Quit
+
+Lab after1
+Execute TESTINPUT:makeenv
+Copy DH0:boot/grub/grub.cfg RESULTS:grub-before.cfg
+Join DH0:boot/grub/grub.cfg TESTINPUT:grub-add.cfg AS RAM:grub.cfg
+Copy RAM:grub.cfg DH0:boot/grub/grub.cfg
+Echo "takeover" >Update:Work/takeover
+Copy TESTINPUT:env-update DH0:boot/grub/apkg-env
+Execute TESTINPUT:flushall 1
+Echo "env" >RESULTS:envwant2
+Echo "reboot" >RESULTS:reboot2
+Wait 300
+Quit
+
+Lab after2
+Echo "STATUS environment-took-the-system-over env2.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:list-2.txt list SYS:
+Echo "CONTAINS system-registered-as-older list-2.txt aros-base $older" >>RESULTS:results.txt
+Echo "mine" >SYS:update-env-user-file
+TESTINPUT:du Update: >RESULTS:du-1-registered.txt
+testinput:apkg >RESULTS:stage-1.txt *>RESULTS:stage-1-errors.txt system-stage SYS: Update:Work/Stage $chan aros-base TESTINPUT:channel-1
+Echo "CONTAINS update-1-staged stage-1.txt system=staged" >>RESULTS:results.txt
+TESTINPUT:du Update: >RESULTS:du-1-staged.txt
+Copy TESTINPUT:env-update DH0:boot/grub/apkg-env
+Execute TESTINPUT:flushall 2
+Echo "env" >RESULTS:envwant3
+Echo "reboot" >RESULTS:reboot3
+Wait 300
+Quit
+
+Lab after3
+Echo "STATUS update-1-applied env3.txt ok" >>RESULTS:results.txt
+testinput:apkg >RESULTS:verify-1.txt verify SYS: aros-base --strict
+Echo "VERIFY system-is-update-1 verify-1.txt aros-base $v1" >>RESULTS:results.txt
+TESTINPUT:du Update: >RESULTS:du-1-applied.txt
+testinput:apkg >RESULTS:stage-2.txt *>RESULTS:stage-2-errors.txt system-stage SYS: Update:Work/Stage $chan aros-base TESTINPUT:channel-2
+Echo "CONTAINS update-2-staged stage-2.txt system=staged" >>RESULTS:results.txt
+TESTINPUT:du Update: >RESULTS:du-2-staged.txt
+Copy TESTINPUT:env-update DH0:boot/grub/apkg-env
+Execute TESTINPUT:flushall 3
+Echo "env" >RESULTS:envwant4
+Echo "reboot" >RESULTS:reboot4
+Wait 300
+Quit
+
+Lab after4
+Echo "STATUS update-2-applied env4.txt ok" >>RESULTS:results.txt
+testinput:apkg >RESULTS:verify-2.txt verify SYS: aros-base --strict
+Echo "VERIFY system-is-update-2 verify-2.txt aros-base $v2" >>RESULTS:results.txt
+TESTINPUT:du Update: >RESULTS:du-2-applied.txt
+testinput:apkg >RESULTS:stage-3.txt *>RESULTS:stage-3-errors.txt system-stage SYS: Update:Work/Stage $chan aros-base TESTINPUT:channel-3
+Echo "CONTAINS update-3-staged stage-3.txt system=staged" >>RESULTS:results.txt
+TESTINPUT:du Update: >RESULTS:du-3-staged.txt
+Copy TESTINPUT:env-update DH0:boot/grub/apkg-env
+Execute TESTINPUT:flushall 4
+Echo "env" >RESULTS:envwant5
+Echo "reboot" >RESULTS:reboot5
+Wait 300
+Quit
+
+Lab after5
+Echo "STATUS update-3-applied env5.txt ok" >>RESULTS:results.txt
+testinput:apkg >RESULTS:verify-3.txt verify SYS: aros-base --strict
+Echo "VERIFY system-is-update-3 verify-3.txt aros-base $v3" >>RESULTS:results.txt
+If EXISTS SYS:update-env-user-file
+  Echo "PASS user-file-kept-through-three-updates" >>RESULTS:results.txt
+Else
+  Echo "FAIL user-file-kept-through-three-updates" >>RESULTS:results.txt
+EndIf
+TESTINPUT:du Update: >RESULTS:du-3-applied.txt
+; The staging store is lost after staging (a damaged or cleared partition).
+testinput:apkg >RESULTS:stage-4.txt *>RESULTS:stage-4-errors.txt system-stage SYS: Update:Work/Stage $chan aros-base TESTINPUT:channel-4
+Echo "CONTAINS update-4-staged stage-4.txt system=staged" >>RESULTS:results.txt
+Delete Update:Work/Stage/Store ALL QUIET FORCE >NIL:
+If EXISTS Update:Work/Stage/Store
+  Echo "FAIL staging-store-removed" >>RESULTS:results.txt
+Else
+  Echo "PASS staging-store-removed" >>RESULTS:results.txt
+EndIf
+Copy TESTINPUT:env-update DH0:boot/grub/apkg-env
+Execute TESTINPUT:flushall 5
+Echo "env" >RESULTS:envwant6
+Echo "reboot" >RESULTS:reboot6
+Wait 300
+Quit
+
+Lab after6
+Echo "CONTAINS lost-store-refused env6.txt not applied" >>RESULTS:results.txt
+Copy DH0:boot/grub/apkg-env RESULTS:env-after-6.txt
+Echo "CONTAINS normal-start-after-refusal env-after-6.txt apkg_mode=normal" >>RESULTS:results.txt
+testinput:apkg >RESULTS:verify-4a.txt verify SYS: aros-base --strict
+Echo "VERIFY system-unchanged-after-refusal verify-4a.txt aros-base $v3" >>RESULTS:results.txt
+testinput:apkg >RESULTS:stage-4b.txt *>RESULTS:stage-4b-errors.txt system-stage SYS: Update:Work/Stage $chan aros-base TESTINPUT:channel-4
+Echo "CONTAINS update-4-staged-again stage-4b.txt system=staged" >>RESULTS:results.txt
+Copy TESTINPUT:env-update DH0:boot/grub/apkg-env
+Execute TESTINPUT:flushall 6
+Echo "env" >RESULTS:envwant7
+Echo "reboot" >RESULTS:reboot7
+Wait 300
+Quit
+
+Lab after7
+Echo "STATUS update-4-applied env7.txt ok" >>RESULTS:results.txt
+testinput:apkg >RESULTS:verify-4.txt verify SYS: aros-base --strict
+Echo "VERIFY system-is-update-4 verify-4.txt aros-base $v4" >>RESULTS:results.txt
+; The environment made again from nothing by the running system.
+Execute TESTINPUT:makeenv
+If EXISTS Update:Work/Stage
+  Echo "PASS environment-made-again" >>RESULTS:results.txt
+Else
+  Echo "FAIL environment-made-again" >>RESULTS:results.txt
+EndIf
+TESTINPUT:du Update: >RESULTS:du-5-remade.txt
+testinput:apkg >RESULTS:stage-5.txt *>RESULTS:stage-5-errors.txt system-stage SYS: Update:Work/Stage $chan aros-base TESTINPUT:channel-5
+Echo "CONTAINS update-5-staged-on-the-new-environment stage-5.txt system=staged" >>RESULTS:results.txt
+Copy TESTINPUT:env-update DH0:boot/grub/apkg-env
+Execute TESTINPUT:flushall 7
+Echo "env" >RESULTS:envwant8
+Echo "reboot" >RESULTS:reboot8
+Wait 300
+Quit
+
+Lab after8
+Echo "STATUS update-5-applied-from-the-new-environment env8.txt ok" >>RESULTS:results.txt
+testinput:apkg >RESULTS:verify-5.txt verify SYS: aros-base --strict
+Echo "VERIFY system-is-update-5 verify-5.txt aros-base $v5" >>RESULTS:results.txt
+TESTINPUT:du Update: >RESULTS:du-5-applied.txt
+; The kernel damaged and the environment unusable: only a boot ISO is left.
+Echo "damaged" >SYS:$kernel
+Delete Update:S/Startup-Sequence Update:apkg-update-volume QUIET FORCE >NIL:
+Execute TESTINPUT:flushall 8
+Echo "done" >RESULTS:done

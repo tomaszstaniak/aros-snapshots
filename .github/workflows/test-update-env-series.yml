@@ -1,0 +1,200 @@
+name: Prototype of an automatic system update, a series on one partition
+
+# A prototype, not a product: the minimal update environment of the
+# second stage (test-update-env.yml) used for a series (tests/update-env/
+# series): three updates one after the other on one partition with its
+# space measured; the staging store lost after staging (refused before
+# anything is decided, the system starts normally); the environment made
+# again from nothing; then, with the system kernel damaged and the
+# environment unusable, the system recovered from a boot ISO alone
+# (tests/update-env-recover) and started (tests/update-env-after).
+
+on:
+  workflow_dispatch:
+    inputs:
+      older:
+        description: Snapshot installed
+        default: snapshot-20261212-7cb8a16d
+      newer:
+        description: Snapshot it is updated to
+        default: snapshot-20261213-ac8f8469
+      apkg_ref:
+        description: Commit of pomaros/apkg-fusion (empty for the one in apkg-ref)
+        default: ''
+
+env:
+  AROS_REPO: https://github.com/aros-development-team/AROS
+  TARGET: pc-x86_64
+  ROOT: /home/runner/aros
+  APKG_REPO: https://github.com/pomaros/apkg-fusion
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  env:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch the snapshots
+        id: src
+        run: |
+          for s in older newer; do
+            tag=$([ $s = older ] && echo "${{ inputs.older }}" || echo "${{ inputs.newer }}")
+            mkdir -p "$ROOT/$s"
+            gh release download "$tag" --pattern '*.iso' --pattern '*-files.sha256' --dir "$ROOT/$s"
+          done
+          short=$(echo "${{ inputs.newer }}" | cut -d- -f3)
+          sha=$(gh api "repos/aros-development-team/AROS/commits/$short" -q .sha)
+          git init -q "$ROOT/src" && cd "$ROOT/src"
+          git fetch -q --depth 1 "$AROS_REPO" "$sha" && git checkout -q FETCH_HEAD
+          key=$(git ls-tree -r HEAD tools/crosstools configure | sha256sum | cut -c1-16)
+          echo "key=toolchain-$TARGET-$key" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the toolchain
+        uses: actions/cache/restore@v4
+        with:
+          path: /home/runner/aros/toolchain
+          key: ${{ steps.src.outputs.key }}
+          fail-on-cache-miss: true
+
+      - name: Install tools
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y qemu-system-x86 mtools xorriso netpbm
+
+      - name: apkg, the three releases, the GRUB pieces
+        shell: bash
+        run: |
+          ref="${{ inputs.apkg_ref }}"; ref="${ref:-$(cat .github/apkg-ref)}"
+          git init -q "$ROOT/apkg" && cd "$ROOT/apkg"
+          git fetch -q --depth 1 "$APKG_REPO" "$ref" && git checkout -q FETCH_HEAD
+          echo "apkg-fusion $(git rev-parse --short HEAD)" >> "$GITHUB_STEP_SUMMARY"
+          make -s build/apkg
+          for s in older newer; do
+            xorriso -osirrox on -indev "$ROOT"/$s/*.iso -extract / "$ROOT/tree-$s" >/dev/null 2>&1; chmod -R u+w "$ROOT/tree-$s"
+            sed -E 's/^[0-9a-f]+ +(\.\/)?//' "$ROOT"/$s/*-files.sha256 > "$ROOT/files-$s.lst"
+          done
+          AROS_V1_TC="$ROOT/toolchain" AROS_V1_SDK="$ROOT/tree-newer/Developer" OUT="$ROOT/aros-bin" sh tools/build-pkgmanager-mainline.sh >/dev/null
+          cd "$GITHUB_WORKSPACE"
+          old=$(echo "${{ inputs.older }}" | cut -d- -f2); new=$(echo "${{ inputs.newer }}" | cut -d- -f2); next=$((new + 1))
+          K="$ROOT/keys"; C="$ROOT/channel"; i="$ROOT/input"; mkdir -p "$i"
+          pub() { python3 scripts/make-system-channel.py --apkg-source "$ROOT/apkg" --keys "$K" --channel "$C" --platform pc-x86_64 "$@" >/dev/null; }
+          scripts/make-channel-keys.sh "$ROOT/apkg" "$K" pc-x86_64 >/dev/null
+          pub --tree "$ROOT/tree-older" --version "$old" --files "$ROOT/files-older.lst"; cp -R "$C" "$i/channel-old"
+          for n in 1 2 3 4 5; do
+            pub --tree "$ROOT/tree-newer" --version "$((new + n - 1))" --files "$ROOT/files-newer.lst"; cp -R "$C" "$i/channel-$n"
+          done
+          chan=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['channels']['pc-x86_64'])" "$K/identities.json")
+          cp "$K/policy.json" "$i/policy.json"; rm -rf "$K"
+          printf 'SetEnv chan %s\nSetEnv older %s\n' "$chan" "$old" > "$i/settings"
+          for n in 1 2 3 4 5; do echo "SetEnv v$n $((new + n - 1))" >> "$i/settings"; done
+          # GRUB's environment block: exactly 1024 bytes.
+          python3 - "$i" <<'PY'
+          import sys
+          d = sys.argv[1]
+          def block(name, text):
+              b = ('# GRUB Environment Block\n' + text).encode()
+              open(f'{d}/{name}', 'wb').write(b + b'#' * (1024 - len(b)))
+          block('env-normal', 'apkg_mode=normal\n')
+          block('env-update', 'apkg_mode=update\napkg_tries=0\n')
+          PY
+          # GRUB counts each start of the environment before it makes it
+          # (save_env), and makes the rescue entry after three. Both entries
+          # load the kernel and modules from Update: (found by the file
+          # apkg-update-volume), not from the installed system.
+          mods=$(awk '/^menuentry/{n++} n==1 && /module2/' "$ROOT/tree-older/boot/grub/grub.cfg" | sed 's#module2 /#module2 ($apkg_upd)/#')
+          boot=$(awk '/^menuentry/{n++} n==1 && /multiboot2/{print $2; exit}' "$ROOT/tree-older/boot/grub/grub.cfg")
+          kernel=$(awk '/^menuentry/{n++} n==1 && /module2/{print $2; exit}' "$ROOT/tree-older/boot/grub/grub.cfg" | sed 's#^/##')
+          echo "SetEnv kernel $kernel" >> "$i/settings"
+          {
+            echo ''
+            echo '# apkg: a one-time start of the update environment (Update:, device UPD).'
+            echo 'insmod part_amiga'
+            echo 'insmod sfs'
+            echo 'search --no-floppy --set=apkg_upd --file /apkg-update-volume'
+            echo 'load_env -f /boot/grub/apkg-env'
+            echo 'if [ "$apkg_mode" = "update" ]; then'
+            echo '  if [ "$apkg_tries" = "3" ]; then'
+            echo '    set apkg_mode=rescue'
+            echo '    save_env -f /boot/grub/apkg-env apkg_mode apkg_tries'
+            echo '    set default="AROS rescue environment"'
+            echo '  else'
+            echo '    if [ "$apkg_tries" = "2" ]; then set apkg_tries=3; elif [ "$apkg_tries" = "1" ]; then set apkg_tries=2; else set apkg_tries=1; fi'
+            echo '    save_env -f /boot/grub/apkg-env apkg_mode apkg_tries'
+            echo '    set default="AROS update environment"'
+            echo '  fi'
+            echo '  set timeout=1'
+            echo 'fi'
+            for e in update rescue; do
+              echo "menuentry \"AROS $e environment\" {"
+              echo "    multiboot2 (\$apkg_upd)$boot ATA=32bit bootdevice=UPD debug=serial \$bootstrap_flags"
+              echo "$mods"
+              echo '}'
+            done
+          } > "$i/grub-add.cfg"
+          cat "$i/grub-add.cfg"
+          # What the environment holds: everything of the system, or the minimum.
+          drawers="C L Libs Devs S"
+          for d in $drawers; do echo "Copy SYS:$d Update:$d ALL CLONE QUIET"; done > "$i/fillenv"
+          # Every file system written out before a restart, checked.
+          cat > "$i/flushall" <<'AMIGA'
+          .KEY n/A
+          .BRA {
+          .KET }
+          testinput:apkg >RESULTS:flush-{n}.txt flush DH0:
+          Set fa $RC
+          testinput:apkg >>RESULTS:flush-{n}.txt flush Update:
+          Set fb $RC
+          testinput:apkg >>RESULTS:flush-{n}.txt flush RESULTS:
+          Set fc $RC
+          If "$fa$fb$fc" EQ "000"
+            Echo "PASS flushed-before-restart-{n}" >>RESULTS:results.txt
+          Else
+            Echo "FAIL flushed-before-restart-{n} ($fa $fb $fc)" >>RESULTS:results.txt
+          EndIf
+          AMIGA
+          "$ROOT/toolchain/x86_64-aros-gcc" --sysroot="$ROOT/tree-newer/Developer" -O2 -Wall -Werror=implicit-function-declaration tests/tools/du.c -o "$i/du"
+          cp "$ROOT/aros-bin/apkg" tests/update-env/envstart tests/update-env/makeenv "$i/"
+          cp tests/update-env/series "$i/run"; cp tests/update-env/expected-series "$i/expected"
+
+      - name: Install, then a series of updates through one update partition
+        shell: bash
+        run: |
+          accel=tcg
+          if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; accel=kvm; fi
+          s="--summary $GITHUB_STEP_SUMMARY"
+          python3 scripts/install-test.py --iso "$(ls "$ROOT"/older/*.iso)" --out "$ROOT/results/install" --accel "$accel" --keep-disk "$ROOT/disk.img" $s
+          python3 scripts/install-test.py --run-on-disk "$ROOT/disk.img" --tests-input "$ROOT/input" --name series \
+            --extra-disk "$ROOT/update.img" --extra-disk-mb 3072 --reset-wait envdone --max-restarts 8 \
+            --title "Update environment (minimal): three updates, a lost staging store, the environment made again" \
+            --out "$ROOT/results/series" --accel "$accel" --run-timeout 3000 $s
+          { echo "### Space on Update: (bytes)"; for f in "$ROOT"/results/series/series/du-*.txt; do echo "- $(basename "$f" .txt): $(grep -E ' (Work|Work/Stage|Work/channel)$' "$f" | tr '\n' ' ')"; done
+            echo; echo '```'; cat "$ROOT"/results/series/series/env*.txt 2>/dev/null | cut -c1-160; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: The system recovered from a boot ISO alone, then started
+        shell: bash
+        run: |
+          accel=tcg
+          if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; accel=kvm; fi
+          s="--summary $GITHUB_STEP_SUMMARY"
+          for d in recover after; do
+            mkdir -p "$ROOT/input-$d"
+            cp tests/update-env-$d/* "$ROOT/input/settings" "$ROOT/input/policy.json" "$ROOT/aros-bin/apkg" "$ROOT/input-$d/"
+          done
+          cp -R "$ROOT/input/channel-5" "$ROOT/input-recover/"
+          python3 scripts/guest-test.py --iso "$(ls "$ROOT"/newer/*.iso)" --tests "$ROOT/input-recover" --attach "$ROOT/disk.img" \
+            --out "$ROOT/results/recover" --accel "$accel" --run-timeout 900 --title "Recovered from the boot ISO of the newer snapshot, without the update partition" $s
+          python3 scripts/install-test.py --run-on-disk "$ROOT/disk.img" --tests-input "$ROOT/input-after" --name after \
+            --title "The recovered system started from its disk" --out "$ROOT/results/after" --accel "$accel" $s
+
+      - name: Keep the results
+        if: always()
+        run: find /home/runner/aros/results -name '*.ppm' | while read -r f; do pnmtopng "$f" > "${f%.ppm}.png" && rm "$f"; done
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: update-env-series
+          retention-days: 7
+          path: /home/runner/aros/results

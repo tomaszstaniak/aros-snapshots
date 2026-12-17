@@ -1,0 +1,14 @@
+; The update environment made from nothing on Update: (device UPD): the
+; drawers testinput:fillenv names, the kernel and its modules (boot), the
+; start script, apkg and what GRUB searches for.
+Format DRIVE=UPD: NAME=Update QUICK NOICONS <NIL: >RESULTS:format.txt
+Execute TESTINPUT:fillenv
+Copy SYS:boot Update:boot ALL CLONE QUIET
+Delete Update:boot/grub ALL QUIET >NIL:
+Copy SYS:AROS.boot Update:AROS.boot QUIET
+Echo "apkg update environment" >Update:apkg-update-volume
+Copy TESTINPUT:envstart Update:S/Startup-Sequence QUIET
+Copy TESTINPUT:apkg Update:C/apkg QUIET
+MakeDir Update:Work Update:Work/Stage
+Copy TESTINPUT:settings TESTINPUT:policy.json TESTINPUT:env-normal Update:Work/ QUIET
+Copy TESTINPUT:channel-old Update:Work/channel ALL QUIET

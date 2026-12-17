@@ -120,6 +120,11 @@ Experimental:
   running system prepared, finishing one cut off by a reset, repairing a
   system whose kernel was damaged, and falling back to a rescue entry
   after three failed starts. It is a prototype; no release uses it.
+- `Prototype of an automatic system update, a series on one partition`:
+  three updates one after the other on one update partition, a staging
+  store lost after staging, the environment made again from nothing, and
+  a system whose kernel and environment are both damaged recovered from a
+  boot ISO alone.
 
 The apkg keys are made for each run and thrown away. Nothing apkg publishes here is meant to be installed.
 

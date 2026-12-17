@@ -1,0 +1,16 @@
+; Prototype, third stage, last step: from a boot ISO, with the installed
+; disk attached (AROS:). Its kernel is damaged and the update environment
+; is unusable; apkg on the boot medium repairs aros-base from the
+; distribution's channel, without the update partition.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute testinput:settings
+testinput:apkg >RESULTS:damaged.txt verify AROS: aros-base --strict
+Echo "TOTALS kernel-damage-seen-from-the-iso damaged.txt 1 0" >>RESULTS:results.txt
+testinput:apkg >RESULTS:repair.txt *>RESULTS:repair-errors.txt channel-update AROS: TESTINPUT:channel-5 $chan aros-base --policy TESTINPUT:policy.json --repair --yes
+Echo "STATUS repaired-from-the-iso repair.txt ok" >>RESULTS:results.txt
+testinput:apkg >RESULTS:verify.txt verify AROS: aros-base --strict
+Echo "VERIFY system-whole-again verify.txt aros-base $v5" >>RESULTS:results.txt
+testinput:apkg >NIL: flush AROS:
+Echo "done" >RESULTS:done
