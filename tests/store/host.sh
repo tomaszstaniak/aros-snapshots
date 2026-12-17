@@ -56,10 +56,11 @@ size after-prune
 confirm rollback-last "$R/apps" app > rb-app-2.txt 2>&1; echo "rollback app after prune: $(st rb-app-2.txt) $(grep -v '^status' rb-app-2.txt | head -1)"
 confirm rollback-last "$R/sys" sysdemo > rb-sys-2.txt 2>&1; echo "rollback sys after prune: $(st rb-sys-2.txt) $(grep -v '^status' rb-sys-2.txt | head -1)"
 "$A" verify "$R/apps" app --strict | tail -n 3 | tr '\n' ' '; echo
-rm -f "$R/apps/App/f5"; echo damaged > "$R/apps/App/f6"
+d=$(dirname "$(find "$R/apps" -path '*/App/f5' | head -n 1)"); echo "the application's drawer: ${d#$R/}"
+rm -f "$d/f5"; echo damaged > "$d/f6"; "$A" verify "$R/apps" app --strict | grep -E '^(changed|missing) ' | tr '\n' ' '; echo
 "$A" repair "$R/apps" app --yes > repair-app.txt 2>&1; echo "repair app after prune: $(st repair-app.txt)"
 "$A" verify "$R/apps" app --strict | tail -n 3 | tr '\n' ' '; echo
-rm -f "$R/sys/Libs/f9"; echo damaged > "$R/sys/Libs/f10"
+rm -f "$R/sys/Libs/f9"; echo damaged > "$R/sys/Libs/f10"; "$A" verify "$R/sys" sysdemo --strict | grep -E '^(changed|missing) ' | tr '\n' ' '; echo
 "$A" repair "$R/sys" sysdemo --yes > repair-sys.txt 2>&1; echo "repair sys after prune: $(st repair-sys.txt)"
 "$A" verify "$R/sys" sysdemo --strict | tail -n 3 | tr '\n' ' '; echo
 size end

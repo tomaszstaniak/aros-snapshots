@@ -90,8 +90,9 @@ check('VERIFY app-whole-after-rollback-after-prune verify-app-after-prune.txt', 
 check('STATUS rollback-after-prune-refused rollback-app-2.txt refused', 'rollback-after-prune-refused')
 L.append('; Repair after prune: a deleted and a changed file of each.')
 L += ['; apkg places files without write and delete permission: allowed first.',
-      'Protect Store:apps/App/f5 +rwed QUIET', 'Protect Store:apps/App/f6 +rwed QUIET',
-      'Delete Store:apps/App/f5 QUIET', 'Echo "damaged" >Store:apps/App/f6']
+      '; An application is placed in ROOT/<id>/<subdir>.',
+      'Protect Store:apps/app/App/f5 +rwed QUIET', 'Protect Store:apps/app/App/f6 +rwed QUIET',
+      'Delete Store:apps/app/App/f5 QUIET', 'Echo "damaged" >Store:apps/app/App/f6']
 L.append(f'{A} >RESULTS:verify-app-damaged.txt verify Store:apps app --strict')
 check('TOTALS app-damage-seen verify-app-damaged.txt 1 1', 'app-damage-seen')
 L.append(f'{A} >RESULTS:repair-app.txt *>RESULTS:repair-app-errors.txt repair Store:apps app --yes')
