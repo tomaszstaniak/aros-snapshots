@@ -1,0 +1,62 @@
+; Smart File System under load, without apkg: a fresh SFS partition (or a
+; drawer on the system volume) is filled the way one variant says
+; (testinput:fill), then the volume is asked about (Info), listed, flushed
+; with ACTION_FLUSH (testinput:flush) and the machine is reset at once.
+; After the restart the volume is asked about and listed again. A volume
+; the file system finds damaged shows a requester and stops the script:
+; the checks after it do not report, and the last picture shows it.
+FailAt 21
+Stack 8388608
+Execute testinput:settings
+If EXISTS RESULTS:reboot2
+  Echo "started" >RESULTS:started2
+  Skip after2
+EndIf
+If EXISTS RESULTS:reboot1
+  Echo "started" >RESULTS:started1
+  Skip after1
+EndIf
+Echo "started" >RESULTS:started
+If "$partition" EQ "yes"
+  Partition DEVICE=ata.device UNIT=3 SYSNAME=UPD SYSTYPE=SFS WIPE FORCE QUIET >RESULTS:partition.txt
+  Echo "reboot" >RESULTS:reboot1
+  Wait 300
+  Quit
+EndIf
+Echo "no partition" >RESULTS:reboot1-skipped
+
+Lab after1
+If "$partition" EQ "yes"
+  If "$format" EQ "full"
+    Format DRIVE=UPD: NAME=Load NOICONS <NIL: >RESULTS:format.txt
+  Else
+    Format DRIVE=UPD: NAME=Load QUICK NOICONS <NIL: >RESULTS:format.txt
+  EndIf
+EndIf
+MakeDir $target >NIL:
+Info >RESULTS:info-0.txt
+Execute testinput:fill
+Echo "PASS filled" >>RESULTS:results.txt
+Info >RESULTS:info-a.txt
+Echo "PASS info-after-fill" >>RESULTS:results.txt
+List $target ALL FILES LFORMAT "%P%N %L" >RESULTS:list-a.txt
+Echo "PASS listed-after-fill" >>RESULTS:results.txt
+testinput:flush $volume >RESULTS:flush.txt
+If WARN
+  Echo "FAIL flushed" >>RESULTS:results.txt
+Else
+  Echo "PASS flushed" >>RESULTS:results.txt
+EndIf
+Info >RESULTS:info-b.txt
+Echo "PASS info-after-flush" >>RESULTS:results.txt
+testinput:flush RESULTS: >NIL:
+Echo "reboot" >RESULTS:reboot2
+Wait 300
+Quit
+
+Lab after2
+Info >RESULTS:info-c.txt
+Echo "PASS info-after-restart" >>RESULTS:results.txt
+List $target ALL FILES LFORMAT "%P%N %L" >RESULTS:list-c.txt
+Echo "PASS listed-after-restart" >>RESULTS:results.txt
+Echo "done" >RESULTS:done

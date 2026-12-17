@@ -108,6 +108,10 @@ Snapshots:
   from the releases, and a distribution built from a reference name.
 - `Build one contrib target`: the system plus one contrib target, from any
   contrib repository and branch.
+- `Test the Smart File System under load (without apkg)`: a fresh SFS
+  partition, or a drawer on the system volume, filled with system drawers
+  and one large file in several variants (size, file count, order, quick
+  or full format), asked about, flushed and reset at once.
 
 Experimental:
 

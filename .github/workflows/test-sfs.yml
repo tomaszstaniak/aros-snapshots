@@ -1,0 +1,178 @@
+name: Test the Smart File System under load (without apkg)
+
+# The update partition prototype found a fresh SFS volume damaged after it
+# was filled ("blockid error in block 293": a bitmap block that holds a
+# B-tree node container), in the running system, before any flush or
+# reset. This reproduces the load without apkg: a fresh SFS partition of
+# the same size (or a drawer on the installed system volume, SFS too), a
+# copy of system drawers and one large file, then Info, a listing,
+# ACTION_FLUSH (tests/tools/flush.c), an immediate reset, Info and the
+# listing again (tests/sfs). Each variant changes one thing against
+# "whole", the load that failed; each runs twice.
+
+on:
+  workflow_dispatch:
+    inputs:
+      snapshot:
+        description: Tag of the snapshot installed
+        default: snapshot-20261213-ac8f8469
+
+env:
+  AROS_REPO: https://github.com/aros-development-team/AROS
+  TARGET: pc-x86_64
+  ROOT: /home/runner/aros
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  sfs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [whole, whole-noblob, minimal, whole-blobfirst, whole-fullformat, whole-1g, whole-8g, many-small, main-volume]
+        repeat: [1, 2]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch the snapshot
+        id: src
+        run: |
+          mkdir -p "$ROOT/snapshot"
+          gh release download "${{ inputs.snapshot }}" --pattern '*.iso' --dir "$ROOT/snapshot"
+          short=$(echo "${{ inputs.snapshot }}" | cut -d- -f3)
+          sha=$(gh api "repos/aros-development-team/AROS/commits/$short" -q .sha)
+          git init -q "$ROOT/src" && cd "$ROOT/src"
+          git fetch -q --depth 1 "$AROS_REPO" "$sha" && git checkout -q FETCH_HEAD
+          key=$(git ls-tree -r HEAD tools/crosstools configure | sha256sum | cut -c1-16)
+          echo "key=toolchain-$TARGET-$key" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the toolchain
+        uses: actions/cache/restore@v4
+        with:
+          path: /home/runner/aros/toolchain
+          key: ${{ steps.src.outputs.key }}
+          fail-on-cache-miss: true
+
+      - name: Install tools
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y qemu-system-x86 mtools xorriso netpbm
+
+      - name: The variant's load
+        shell: bash
+        run: |
+          i="$ROOT/input"; mkdir -p "$i"
+          xorriso -osirrox on -indev "$ROOT"/snapshot/*.iso -extract /Developer "$ROOT/sdk" >/dev/null 2>&1; chmod -R u+w "$ROOT/sdk"
+          "$ROOT/toolchain/x86_64-aros-gcc" --sysroot="$ROOT/sdk" -O2 -Wall -Werror=implicit-function-declaration tests/tools/flush.c -o "$i/flush"
+          all="C L Libs Devs S Classes Fonts Locale Prefs System Storage"; min="C L Libs Devs S"
+          v="${{ matrix.variant }}"
+          drawers="$all"; blob=yes; order=drawers-first; format=quick; mb=3072; partition=yes; small=0
+          target="UPD:Fill"; volume="UPD:"
+          case "$v" in
+            whole-noblob) blob=no ;;
+            minimal) drawers="$min" ;;
+            whole-blobfirst) order=blob-first ;;
+            whole-fullformat) format=full ;;
+            whole-1g) mb=1024 ;;
+            whole-8g) mb=8192 ;;
+            many-small) drawers=""; small=20000 ;;
+            main-volume) partition=no; target="DH0:SFSLoad"; volume="DH0:" ;;
+          esac
+          # The large file: the size of the archive of aros-base the
+          # update partition held (258,883,070 bytes), random bytes.
+          if [ $blob = yes ]; then head -c 258883070 /dev/urandom > "$i/blob"; fi
+          if [ "$small" -gt 0 ]; then
+            python3 - "$i/small" "$small" <<'PY'
+          import os, sys
+          root, n = sys.argv[1], int(sys.argv[2])
+          for k in range(n):
+              d = os.path.join(root, f"d{k // 200:03d}")
+              os.makedirs(d, exist_ok=True)
+              with open(os.path.join(d, f"f{k:05d}"), "wb") as f:
+                  f.write(os.urandom(512 + (k * 37) % 3000))
+          PY
+          fi
+          {
+            [ $order = blob-first ] && [ $blob = yes ] && echo "Copy testinput:blob $target/blob QUIET"
+            for d in $drawers; do
+              echo "List SYS:$d ALL FILES LFORMAT \"%P%N %L\" >>RESULTS:list-src.txt"
+              echo "Copy SYS:$d $target/$d ALL CLONE QUIET"
+            done
+            [ $order = drawers-first ] && [ $blob = yes ] && echo "Copy testinput:blob $target/blob QUIET"
+            [ "$small" -gt 0 ] && echo "Copy testinput:small $target/small ALL QUIET"
+            echo "Echo \"filled\" >RESULTS:fill-done"
+          } > "$i/fill"
+          printf 'SetEnv partition %s\nSetEnv format %s\nSetEnv target %s\nSetEnv volume %s\n' "$partition" "$format" "$target" "$volume" > "$i/settings"
+          cp tests/sfs/run tests/sfs/expected "$i/"
+          echo "MB=$mb" >> "$GITHUB_ENV"
+          { echo "### Variant $v (run ${{ matrix.repeat }})"
+            echo "- target $target, partition $partition (${mb} MB, format $format), drawers: ${drawers:-none}, large file: $blob, order: $order, small files: $small"; } >> "$GITHUB_STEP_SUMMARY"
+          cat "$i/fill"
+
+      - name: Install, fill, flush, reset
+        shell: bash
+        run: |
+          accel=tcg
+          if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; accel=kvm; fi
+          s="--summary $GITHUB_STEP_SUMMARY"
+          python3 scripts/install-test.py --iso "$(ls "$ROOT"/snapshot/*.iso)" --out "$ROOT/results/install" --accel "$accel" --keep-disk "$ROOT/disk.img" $s
+          python3 scripts/install-test.py --run-on-disk "$ROOT/disk.img" --tests-input "$ROOT/input" --name sfs \
+            --extra-disk "$ROOT/load.img" --extra-disk-mb "$MB" --max-restarts 2 \
+            --title "SFS under load: ${{ matrix.variant }}" --out "$ROOT/results/sfs" --accel "$accel" --run-timeout 1800 $s
+
+      - name: What the volume held before and after the reset
+        if: always()
+        shell: bash
+        run: |
+          r="$ROOT/results/sfs/sfs"
+          python3 - "$r" >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import os, re, sys
+          r = sys.argv[1]
+          def listing(name, strip):
+              p = os.path.join(r, name)
+              if not os.path.exists(p):
+                  return None
+              out = {}
+              for line in open(p, encoding="latin-1"):
+                  line = line.rstrip("\n")
+                  if not line.strip():
+                      continue
+                  path, _, size = line.rpartition(" ")
+                  out[re.sub(strip, "", path, flags=re.I)] = size
+              return out
+          a = listing("list-a.txt", r"^(UPD|DH0|Load|AROS):(Fill|SFSLoad)/")
+          c = listing("list-c.txt", r"^(UPD|DH0|Load|AROS):(Fill|SFSLoad)/")
+          src = listing("list-src.txt", r"^(SYS|AROS|DH0):")
+          print("```")
+          for n in ("info-0.txt", "info-a.txt", "info-b.txt", "info-c.txt", "flush.txt"):
+              p = os.path.join(r, n)
+              if os.path.exists(p):
+                  rows = [l.rstrip() for l in open(p, encoding="latin-1") if re.match(r"^(UPD|DH0):", l)]
+                  print(f"{n}: " + " | ".join(rows) if rows else f"{n}: " + open(p, encoding="latin-1").read().strip()[:200])
+              else:
+                  print(f"{n}: missing")
+          if a is not None:
+              print(f"files after the fill: {len(a)}, bytes {sum(int(x) for x in a.values() if x.isdigit())}")
+          if src is not None and a is not None:
+              miss = [k for k in src if k not in a]
+              diff = [k for k in src if k in a and src[k] != a[k]]
+              print(f"copied from the system: {len(src)}; missing {len(miss)}, other size {len(diff)}")
+          if a is not None and c is not None:
+              miss = [k for k in a if k not in c]
+              diff = [k for k in a if k in c and a[k] != c[k]]
+              print(f"after the reset: {len(c)} files; missing {len(miss)} {miss[:5]}, other size {len(diff)} {diff[:5]}")
+          print("```")
+          PY
+
+      - name: Pictures
+        if: always()
+        run: find /home/runner/aros/results -name '*.ppm' | while read -r f; do pnmtopng "$f" > "${f%.ppm}.png" && rm "$f"; done
+
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sfs-${{ matrix.variant }}-${{ matrix.repeat }}
+          retention-days: 14
+          path: /home/runner/aros/results
