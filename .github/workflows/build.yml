@@ -321,7 +321,7 @@ jobs:
               https://*) ;;
               *) echo "::error::vars.SNAPSHOTS_CHANNEL_BASE (https://...) is not set: a published snapshot names its channel's public address"; exit 1 ;;
             esac
-            : "${CHANNEL_KEYS:?the nightly channel's keys}"
+            : "${CHANNEL_KEYS:?the keys of the nightly channel}"
             printf '%s' "$CHANNEL_KEYS" | base64 -d | tar -xzf - -C "$keys"
             source="${CHANNEL_BASE%/}/nightly/$TARGET"
           else
