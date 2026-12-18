@@ -1224,6 +1224,7 @@ def main():
     path = lambda key: (base / c[key]).resolve() if key in c else None
     work = (a.work or a.output.resolve().parent / f'{a.output.stem}-work').resolve()
     out = a.output.resolve()
+    out.parent.mkdir(parents=True, exist_ok=True)
     keys, channel, apkg_src = path('keys'), path('channel'), path('apkg')
     for key in ('name', 'version', 'keys', 'channel', 'apkg'):
         if key not in c:
