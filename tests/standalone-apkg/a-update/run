@@ -1,0 +1,51 @@
+; Case 1, next start: the test source now offers zipdemo 1.1 (WORKAROUND,
+; as in a-install). Update all in PkgManager on that root; the user's
+; setting and file stay. Then Update all in PkgManager on SYS:Packages
+; (AROS Packages): nothing newer there, nothing changes.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute TESTINPUT:settings
+Execute TESTINPUT:startnet
+Copy TESTINPUT:ca.pem T:test-ca.pem QUIET
+SetEnv PKG_CAFILE T:test-ca.pem
+Run >NIL: SYS:Tools/PackageManager/PkgManager --root SYS:TestApps --no-auto --yes
+TESTINPUT:pmcmd >RESULTS:pm-test-refresh.txt --job UPDATE
+Echo "pm-test-refresh $RC" >>RESULTS:rc.txt
+TESTINPUT:pmcmd >RESULTS:pm-test-upgradeall.txt --job UPGRADEALL
+Set st $RC
+If $st EQ 0 VAL
+  Echo "PASS update-all-in-pkgmanager" >>RESULTS:results.txt
+Else
+  Echo "FAIL update-all-in-pkgmanager" >>RESULTS:results.txt
+EndIf
+TESTINPUT:pmcmd >NIL: QUIT
+Wait 5
+UnSetEnv PKG_CAFILE
+C:apkg >RESULTS:zipdemo-version.txt info SYS:TestApps zipdemo
+Echo "CONTAINS app-updated-to-1.1 zipdemo-version.txt 1.1" >>RESULTS:results.txt
+Copy SYS:TestApps/zipdemo/ZipDemo/ZipDemo RESULTS:zipdemo-program.txt QUIET
+Echo "CONTAINS new-program-in-place zipdemo-program.txt ZipDemo 1.1" >>RESULTS:results.txt
+Copy SYS:TestApps/zipdemo/ZipDemo/demo.prefs RESULTS:demo-prefs.txt QUIET
+Echo "CONTAINS user-setting-kept demo-prefs.txt set by the user" >>RESULTS:results.txt
+Copy SYS:TestApps/zipdemo/ZipDemo/notes.txt RESULTS:notes.txt QUIET
+Echo "CONTAINS user-file-kept notes.txt notes of the user" >>RESULTS:results.txt
+C:apkg >RESULTS:lhademo-version.txt info SYS:TestApps lhademo
+Echo "CONTAINS other-app-unchanged lhademo-version.txt 1.0" >>RESULTS:results.txt
+
+Run >NIL: SYS:Tools/PackageManager/PkgManager --no-auto --yes
+TESTINPUT:pmcmd >RESULTS:pm-refresh.txt --job UPDATE
+Echo "pm-refresh $RC" >>RESULTS:rc.txt
+TESTINPUT:pmcmd >RESULTS:pm-upgradeall.txt --job UPGRADEALL
+Set st $RC
+If $st EQ 0 VAL
+  Echo "PASS update-all-with-aros-packages" >>RESULTS:results.txt
+Else
+  Echo "FAIL update-all-with-aros-packages" >>RESULTS:results.txt
+EndIf
+TESTINPUT:pmcmd >NIL: QUIT
+Wait 5
+C:apkg >RESULTS:fastfetch-version.txt info SYS:Packages fastfetch
+Echo "CONTAINS installed-app-still-there fastfetch-version.txt 2.70.0" >>RESULTS:results.txt
+C:apkg >NIL: flush SYS:
+Echo "done" >RESULTS:done

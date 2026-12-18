@@ -1,0 +1,47 @@
+; Case 4: arospkg 0.8.8 (x86_64 ABIv1 archive) installed as its README says:
+; apkg copied to C:, then apkg update. Install must change nothing, first
+; with C:apkg being 0.8.8 only, then with SYS:Packages/db as well.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute TESTINPUT:settings
+Execute TESTINPUT:startnet
+Copy TESTINPUT:arospkg/apkg C:apkg CLONE QUIET
+C:apkg >RESULTS:version-08.txt --version
+Echo "CONTAINS case-4-apkg-0.8 version-08.txt 0.8.8" >>RESULTS:results.txt
+MakeDir SYS:Downloads >NIL:
+Copy TESTINPUT:apkg-0.9.0-rc1 SYS:Downloads/apkg-0.9.0-rc1 ALL CLONE QUIET
+CD SYS:Downloads/apkg-0.9.0-rc1
+Delete >NIL: T:apkg-install.log QUIET
+Run >NIL: Execute Install
+Execute TESTINPUT:waitlog
+CD SYS:
+Copy T:apkg-install.log RESULTS:install-1.log QUIET
+Echo "CONTAINS refused-with-apkg-0.8 install-1.log RESULT refused: C:apkg is not apkg 0.9" >>RESULTS:results.txt
+C:apkg >RESULTS:update-08.txt update
+If EXISTS SYS:Packages/db
+  Echo "PASS case-4-arospkg-0.8-records" >>RESULTS:results.txt
+Else
+  Echo "FAIL case-4-arospkg-0.8-records" >>RESULTS:results.txt
+EndIf
+CD SYS:Downloads/apkg-0.9.0-rc1
+Delete >NIL: T:apkg-install.log QUIET
+Run >NIL: Execute Install
+Execute TESTINPUT:waitlog
+CD SYS:
+Copy T:apkg-install.log RESULTS:install-2.log QUIET
+Echo "CONTAINS refused-with-arospkg-0.8 install-2.log RESULT refused: arospkg 0.8" >>RESULTS:results.txt
+Copy C:apkg RESULTS:c-apkg-after QUIET
+Copy TESTINPUT:arospkg/apkg RESULTS:apkg-08 QUIET
+Echo "SAME c-apkg-still-0.8 c-apkg-after apkg-08" >>RESULTS:results.txt
+If EXISTS SYS:Tools/PackageManager
+  Echo "FAIL nothing-installed" >>RESULTS:results.txt
+Else
+  Echo "PASS nothing-installed" >>RESULTS:results.txt
+EndIf
+If EXISTS SYS:Packages/.apkg
+  Echo "FAIL packages-not-taken-over" >>RESULTS:results.txt
+Else
+  Echo "PASS packages-not-taken-over" >>RESULTS:results.txt
+EndIf
+Echo "done" >RESULTS:done

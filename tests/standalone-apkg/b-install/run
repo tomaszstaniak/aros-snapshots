@@ -1,0 +1,40 @@
+; Case 2: the installed public snapshot as it is (C:apkg of the snapshot,
+; engine 20406a6; the system not managed by apkg). Install from the Shell.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute TESTINPUT:settings
+Execute TESTINPUT:startnet
+C:apkg >RESULTS:version-before.txt --version
+Copy C:apkg RESULTS:snapshot-apkg QUIET
+If EXISTS SYS:.apkg
+  Echo "FAIL case-2-system-not-managed" >>RESULTS:results.txt
+Else
+  Echo "PASS case-2-system-not-managed" >>RESULTS:results.txt
+EndIf
+MakeDir SYS:Downloads >NIL:
+Copy TESTINPUT:apkg-0.9.0-rc1 SYS:Downloads/apkg-0.9.0-rc1 ALL CLONE QUIET
+CD SYS:Downloads/apkg-0.9.0-rc1
+Delete >NIL: T:apkg-install.log QUIET
+Run >NIL: Execute Install
+Execute TESTINPUT:waitlog
+CD SYS:
+Copy T:apkg-install.log RESULTS:install-shell.log QUIET
+Echo "CONTAINS install-from-the-shell install-shell.log RESULT ok: unmanaged" >>RESULTS:results.txt
+Copy SYS:Tools/PackageManager/apkg-previous RESULTS:apkg-previous QUIET
+Echo "SAME previous-c-apkg-kept apkg-previous snapshot-apkg" >>RESULTS:results.txt
+Copy C:apkg RESULTS:c-apkg QUIET
+Copy TESTINPUT:apkg-0.9.0-rc1/apkg RESULTS:archive-apkg QUIET
+Echo "SAME c-apkg-is-the-archive-apkg c-apkg archive-apkg" >>RESULTS:results.txt
+C:apkg >RESULTS:sources.txt source-list SYS:Packages
+Echo "CONTAINS aros-packages-is-a-source sources.txt $apschan" >>RESULTS:results.txt
+C:apkg >RESULTS:install-fastfetch.txt source-install SYS:Packages fastfetch --yes
+Echo "STATUS zip-app-installed-from-the-shell install-fastfetch.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-fastfetch.txt verify SYS:Packages fastfetch
+Echo "VERIFY zip-app-whole verify-fastfetch.txt fastfetch 2.70.0" >>RESULTS:results.txt
+Run >NIL: SYS:Tools/PackageManager/PkgManager --no-auto
+TESTINPUT:pmcmd >RESULTS:pm-list.txt LIST
+Echo "CONTAINS pkgmanager-shows-the-catalogue pm-list.txt eza" >>RESULTS:results.txt
+TESTINPUT:pmcmd >NIL: QUIT
+C:apkg >NIL: flush SYS:
+Echo "done" >RESULTS:done

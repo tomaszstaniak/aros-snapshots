@@ -1,0 +1,14 @@
+; Waits up to five minutes for the Install script, started from Wanderer
+; or with Run, to write its RESULT line into T:apkg-install.log. (Install
+; is not started with Execute from a test script: its Quit would end the
+; test script as well.)
+Set n 0
+Lab again
+Wait 5
+Set n `Eval $n + 1`
+Search >NIL: T:apkg-install.log "RESULT" QUIET
+If WARN
+  If $n LT 60 VAL
+    Skip again BACK
+  EndIf
+EndIf

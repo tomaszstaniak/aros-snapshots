@@ -1,0 +1,51 @@
+; Case 1, started once more, without a network: what was installed and
+; set is still there, PkgManager starts and quits, and Install run again
+; from the Shell changes nothing it should not.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute TESTINPUT:settings
+C:apkg >RESULTS:version.txt --version
+Echo "CONTAINS c-apkg-is-apkg-0.9 version.txt contract" >>RESULTS:results.txt
+Copy C:apkg RESULTS:c-apkg QUIET
+Copy TESTINPUT:apkg-0.9.0-rc1/apkg RESULTS:archive-apkg QUIET
+Echo "SAME c-apkg-kept c-apkg archive-apkg" >>RESULTS:results.txt
+C:apkg >RESULTS:sources.txt source-list SYS:Packages
+Echo "CONTAINS aros-packages-still-a-source sources.txt $apschan" >>RESULTS:results.txt
+C:apkg >RESULTS:test-sources.txt source-list SYS:TestApps
+Echo "CONTAINS test-source-still-there test-sources.txt $testchan" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-fastfetch.txt verify SYS:Packages fastfetch
+Echo "VERIFY fastfetch-whole verify-fastfetch.txt fastfetch 2.70.0" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-edgesnap.txt verify SYS:Packages edgesnap
+Echo "VERIFY edgesnap-whole verify-edgesnap.txt edgesnap 0.61" >>RESULTS:results.txt
+C:apkg >RESULTS:zipdemo-version.txt info SYS:TestApps zipdemo
+Echo "CONTAINS zipdemo-still-1.1 zipdemo-version.txt 1.1" >>RESULTS:results.txt
+Copy SYS:TestApps/zipdemo/ZipDemo/demo.prefs RESULTS:demo-prefs.txt QUIET
+Echo "CONTAINS user-setting-still-there demo-prefs.txt set by the user" >>RESULTS:results.txt
+Run >NIL: SYS:Tools/PackageManager/PkgManager --no-auto
+TESTINPUT:pmcmd >RESULTS:pm-list.txt LIST
+Echo "CONTAINS kept-catalogue-shown pm-list.txt fastfetch" >>RESULTS:results.txt
+TESTINPUT:pmcmd >NIL: QUIT
+Wait 5
+TESTINPUT:pmcmd >RESULTS:pm-after-quit.txt VERSION
+Set st $RC
+If $st GT 0 VAL
+  Echo "PASS pkgmanager-quits" >>RESULTS:results.txt
+Else
+  Echo "FAIL pkgmanager-quits" >>RESULTS:results.txt
+EndIf
+CD SYS:Downloads/apkg-0.9.0-rc1
+Delete >NIL: T:apkg-install.log QUIET
+Run >NIL: Execute Install
+Execute TESTINPUT:waitlog
+CD SYS:
+Copy T:apkg-install.log RESULTS:install-again.log QUIET
+Echo "CONTAINS install-again-from-the-shell install-again.log RESULT ok: unmanaged" >>RESULTS:results.txt
+If EXISTS SYS:Tools/PackageManager/apkg-previous
+  Echo "FAIL own-apkg-not-taken-for-a-previous-one" >>RESULTS:results.txt
+Else
+  Echo "PASS own-apkg-not-taken-for-a-previous-one" >>RESULTS:results.txt
+EndIf
+C:apkg >RESULTS:sources-again.txt source-list SYS:Packages
+Echo "CONTAINS aros-packages-listed-once sources-again.txt $apschan" >>RESULTS:results.txt
+Echo "done" >RESULTS:done

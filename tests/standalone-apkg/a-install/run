@@ -1,0 +1,119 @@
+; Case 1, a system without apkg: the installed public snapshot with its
+; C:apkg removed. The unpacked archive is copied to SYS:Downloads, as a user
+; copies it; Install is started from Wanderer (WBRun: a double-click, the
+; project icon runs the script through IconX). Then PkgManager from
+; Wanderer and from the Shell, an application from AROS Packages through
+; PkgManager and one through the Shell. Last, the test source (WORKAROUND:
+; AROS Packages has no LHA package and no application in two versions on
+; x86_64 ABIv1): an LHA package and zipdemo 1.0 in a root of their own,
+; SYS:TestApps, then a setting and a file of the user's in zipdemo's drawer.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute TESTINPUT:settings
+Execute TESTINPUT:startnet
+Copy C:apkg RESULTS:snapshot-apkg QUIET
+Delete C:apkg QUIET
+If EXISTS C:apkg
+  Echo "FAIL case-1-system-without-apkg" >>RESULTS:results.txt
+Else
+  Echo "PASS case-1-system-without-apkg" >>RESULTS:results.txt
+EndIf
+MakeDir SYS:Downloads >NIL:
+Copy TESTINPUT:apkg-0.9.0-rc1 SYS:Downloads/apkg-0.9.0-rc1 ALL CLONE QUIET
+Copy TESTINPUT:apkg-0.9.0-rc1.info SYS:Downloads/apkg-0.9.0-rc1.info CLONE QUIET
+
+; Install from Wanderer.
+Delete >NIL: T:apkg-install.log QUIET
+WBRun SYS:Downloads/apkg-0.9.0-rc1/Install
+Execute TESTINPUT:waitlog
+Copy T:apkg-install.log RESULTS:install-wanderer.log QUIET
+Echo "CONTAINS install-from-wanderer install-wanderer.log RESULT ok: fresh" >>RESULTS:results.txt
+C:apkg >RESULTS:version.txt --version
+Echo "CONTAINS c-apkg-is-apkg-0.9 version.txt contract" >>RESULTS:results.txt
+Copy C:apkg RESULTS:c-apkg QUIET
+Copy TESTINPUT:apkg-0.9.0-rc1/apkg RESULTS:archive-apkg QUIET
+Echo "SAME c-apkg-is-the-archive-apkg c-apkg archive-apkg" >>RESULTS:results.txt
+Copy SYS:Tools/PackageManager/PkgManager RESULTS:installed-pkgmanager QUIET
+Copy TESTINPUT:apkg-0.9.0-rc1/PkgManager RESULTS:archive-pkgmanager QUIET
+Echo "SAME pkgmanager-installed installed-pkgmanager archive-pkgmanager" >>RESULTS:results.txt
+If EXISTS SYS:Tools/PackageManager.info
+  Echo "PASS drawer-icon-in-tools" >>RESULTS:results.txt
+Else
+  Echo "FAIL drawer-icon-in-tools" >>RESULTS:results.txt
+EndIf
+C:apkg >RESULTS:sources.txt source-list SYS:Packages
+Echo "CONTAINS aros-packages-is-a-source sources.txt $apschan" >>RESULTS:results.txt
+List >RESULTS:tools-drawer.txt SYS:Tools/PackageManager
+
+; PkgManager from Wanderer, without arguments: it fetches the catalogue
+; itself on its first start.
+WBRun SYS:Tools/PackageManager/PkgManager
+TESTINPUT:pmcmd >RESULTS:pm-wb-version.txt VERSION
+Set st $RC
+If $st EQ 0 VAL
+  Echo "PASS pkgmanager-starts-from-wanderer" >>RESULTS:results.txt
+Else
+  Echo "FAIL pkgmanager-starts-from-wanderer" >>RESULTS:results.txt
+EndIf
+TESTINPUT:pmcmd >RESULTS:pm-wb-refresh.txt --job UPDATE
+Echo "pm-wb-refresh $RC" >>RESULTS:rc.txt
+TESTINPUT:pmcmd >RESULTS:pm-wb-list.txt LIST
+Echo "CONTAINS catalogue-lists-fastfetch pm-wb-list.txt fastfetch" >>RESULTS:results.txt
+Echo "CONTAINS catalogue-lists-eza pm-wb-list.txt eza" >>RESULTS:results.txt
+TESTINPUT:pmcmd >RESULTS:pm-wb-install.txt --job INSTALL fastfetch
+Echo "pm-wb-install $RC" >>RESULTS:rc.txt
+C:apkg >RESULTS:verify-fastfetch.txt verify SYS:Packages fastfetch
+Echo "VERIFY zip-app-installed-by-pkgmanager verify-fastfetch.txt fastfetch 2.70.0" >>RESULTS:results.txt
+TESTINPUT:pmcmd >RESULTS:pm-wb-upgradeall.txt --job UPGRADEALL
+Echo "pm-wb-upgradeall $RC" >>RESULTS:rc.txt
+TESTINPUT:pmcmd >RESULTS:pm-wb-quit.txt QUIT
+Wait 5
+; With PkgManager gone, its port is gone: pmcmd gives up after a minute.
+TESTINPUT:pmcmd >RESULTS:pm-after-quit.txt VERSION
+Set st $RC
+If $st GT 0 VAL
+  Echo "PASS pkgmanager-quits" >>RESULTS:results.txt
+Else
+  Echo "FAIL pkgmanager-quits" >>RESULTS:results.txt
+EndIf
+
+; The Shell.
+C:apkg >RESULTS:install-edgesnap.txt source-install SYS:Packages edgesnap --yes
+Echo "STATUS zip-app-installed-from-the-shell install-edgesnap.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-edgesnap.txt verify SYS:Packages edgesnap
+Echo "VERIFY zip-app-whole verify-edgesnap.txt edgesnap 0.61" >>RESULTS:results.txt
+Run >NIL: SYS:Tools/PackageManager/PkgManager --no-auto
+TESTINPUT:pmcmd >RESULTS:pm-shell-version.txt VERSION
+Set st $RC
+If $st EQ 0 VAL
+  Echo "PASS pkgmanager-starts-from-the-shell" >>RESULTS:results.txt
+Else
+  Echo "FAIL pkgmanager-starts-from-the-shell" >>RESULTS:results.txt
+EndIf
+TESTINPUT:pmcmd >NIL: QUIT
+Wait 5
+C:apkg >RESULTS:list-packages.txt list SYS:Packages
+
+; The test source (WORKAROUND), in its own root.
+Copy TESTINPUT:ca.pem T:test-ca.pem QUIET
+SetEnv PKG_CAFILE T:test-ca.pem
+C:apkg >RESULTS:test-init.txt init SYS:TestApps x86_64-aros-v1-native TESTINPUT:test-policy.json --yes
+C:apkg >RESULTS:test-source.txt source-add SYS:TestApps "Test source" $testurl $testchan --yes
+Echo "STATUS test-source-added test-source.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:install-lhademo.txt source-install SYS:TestApps lhademo --yes
+Echo "STATUS lha-app-installed install-lhademo.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-lhademo.txt verify SYS:TestApps lhademo
+Echo "VERIFY lha-app-whole verify-lhademo.txt lhademo 1.0" >>RESULTS:results.txt
+C:apkg >RESULTS:install-zipdemo.txt source-install SYS:TestApps zipdemo --yes
+Echo "STATUS zipdemo-1.0-installed install-zipdemo.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-zipdemo.txt verify SYS:TestApps zipdemo
+Echo "VERIFY zipdemo-1.0-whole verify-zipdemo.txt zipdemo 1.0" >>RESULTS:results.txt
+UnSetEnv PKG_CAFILE
+; The user's own setting and file.
+Protect SYS:TestApps/zipdemo/ZipDemo/demo.prefs +rwed QUIET
+Echo "level=7 ; set by the user" >>SYS:TestApps/zipdemo/ZipDemo/demo.prefs
+Echo "notes of the user" >SYS:TestApps/zipdemo/ZipDemo/notes.txt
+List >RESULTS:zipdemo-drawer.txt SYS:TestApps/zipdemo ALL
+C:apkg >NIL: flush SYS:
+Echo "done" >RESULTS:done

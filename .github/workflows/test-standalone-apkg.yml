@@ -1,0 +1,235 @@
+name: Build and test the standalone apkg archive
+
+# The standalone archive of apkg 0.9 and PkgManager for AROS x86_64 ABIv1
+# (tomaszstaniak/arospkg tools/make-apkg09-archive.py): built here from an
+# engine commit (the AROS builds of apkg and PkgManager) and kept as the
+# artifact `apkg-standalone`, then installed with its own Install script on
+# the public snapshot installed with InstallAROS (tests/standalone-apkg):
+#   a  no apkg (the snapshot's C:apkg removed): Install from Wanderer,
+#      PkgManager from Wanderer and the Shell, applications from AROS
+#      Packages, the test source (below), Update all, a restart;
+#   b  the snapshot as it is (C:apkg of engine 20406a6, not managed);
+#   c  the system managed by apkg 0.9 (registered from the ISO first);
+#   d  arospkg 0.8.8 installed: Install must change nothing.
+# WORKAROUND, said in the results: AROS Packages has no LHA package and no
+# application in two versions on x86_64 ABIv1, so an LHA package and an
+# update come from a throwaway source (tests/standalone-apkg/prepare.py),
+# made as AROS Packages is and served by this machine, in its own root
+# SYS:TestApps.
+
+on:
+  workflow_dispatch:
+    inputs:
+      engine_repo:
+        description: Repository of the engine
+        default: https://github.com/pomaros/apkg-fusion
+      engine_ref:
+        description: Commit of the engine (apkg and PkgManager are built from it)
+        default: d0e7329f79917f4f9f13e42e1fb65608ceea7be3
+      build_script:
+        description: The engine's script that cross-builds apkg and PkgManager for AROS x86_64 ABIv1
+        default: tools/build-pkgmanager-mainline.sh
+      arospkg_ref:
+        description: Branch or commit of tomaszstaniak/arospkg with tools/make-apkg09-archive.py
+        default: apkg-0.9-standalone
+      version:
+        default: 0.9.0-rc1
+      revision:
+        default: '1'
+      snapshot:
+        description: The snapshot whose SDK builds the archive and which the tests install
+        default: snapshot-20261213-ac8f8469
+      test:
+        description: Install and test the archive on AROS
+        type: boolean
+        default: true
+
+env:
+  AROS_REPO: https://github.com/aros-development-team/AROS
+  TARGET: pc-x86_64
+  ROOT: /home/runner/aros
+  GH_TOKEN: ${{ github.token }}
+  INDEX: https://raw.githubusercontent.com/tomaszstaniak/arospkg-index/channel
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    outputs:
+      key: ${{ steps.src.outputs.key }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The snapshot and the toolchain key
+        id: src
+        run: |
+          mkdir -p "$ROOT/snapshot"
+          gh release download "${{ inputs.snapshot }}" --pattern '*.iso' --dir "$ROOT/snapshot"
+          short=$(echo "${{ inputs.snapshot }}" | cut -d- -f3); sha=$(gh api "repos/aros-development-team/AROS/commits/$short" -q .sha)
+          git init -q "$ROOT/src" && cd "$ROOT/src"
+          git fetch -q --depth 1 "$AROS_REPO" "$sha" && git checkout -q FETCH_HEAD
+          echo "key=toolchain-$TARGET-$(git ls-tree -r HEAD tools/crosstools configure | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the toolchain
+        uses: actions/cache/restore@v4
+        with:
+          path: /home/runner/aros/toolchain
+          key: ${{ steps.src.outputs.key }}
+          fail-on-cache-miss: true
+
+      - name: Build apkg and PkgManager for AROS
+        run: |
+          sudo apt-get update -y && sudo apt-get install -y xorriso zlib1g-dev
+          xorriso -osirrox on:auto_chmod_on -indev "$(ls "$ROOT"/snapshot/*.iso)" -extract /Developer "$ROOT/sdk" >/dev/null 2>&1
+          chmod -R u+w "$ROOT/sdk"
+          git init -q "$ROOT/engine" && cd "$ROOT/engine"
+          git fetch -q --depth 1 "${{ inputs.engine_repo }}" "${{ inputs.engine_ref }}" && git checkout -q FETCH_HEAD
+          echo "- engine: ${{ inputs.engine_repo }} $(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+          AROS_V1_TC="$ROOT/toolchain" AROS_V1_SDK="$ROOT/sdk" OUT="$ROOT/aros-bin" sh "${{ inputs.build_script }}" >/dev/null
+
+      - name: Make the archive
+        run: |
+          git init -q "$ROOT/arospkg" && cd "$ROOT/arospkg"
+          git fetch -q --depth 1 https://github.com/tomaszstaniak/arospkg "${{ inputs.arospkg_ref }}" && git checkout -q FETCH_HEAD
+          echo "- arospkg: $(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+          curl -fsSL -o "$ROOT/policy-apps.json" "$INDEX/policy-apps.json"
+          curl -fsSL -o "$ROOT/channels.json" "$INDEX/channels.json"
+          cat=$(gh api repos/tomaszstaniak/arospkg-index/commits/channel -q .sha)
+          python3 tools/make-apkg09-archive.py --apkg "$ROOT/aros-bin/apkg" --pkgmanager "$ROOT/aros-bin/PkgManager" \
+            --engine-source "$ROOT/engine" --engine-repository "${{ inputs.engine_repo }}" \
+            --policy "$ROOT/policy-apps.json" --channels "$ROOT/channels.json" --catalogue-commit "$cat" \
+            --version "${{ inputs.version }}" --revision "${{ inputs.revision }}" \
+            --build-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            --out "$ROOT/out" | tee "$ROOT/out/make.json"
+          { echo '```'; cat "$ROOT/out/SHA256SUMS"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          # Nothing of the build machine in the archive: contents and names.
+          mkdir "$ROOT/check" && cd "$ROOT/check" && unzip -q "$ROOT"/out/*.zip
+          if grep -rlaE '/home/runner|/Users/|/private/|/Volumes/' . || find . | grep -E 'runner|Users'; then
+            echo "::error::a build machine path in the archive"; exit 1
+          fi
+          rm "$ROOT/out/make.json"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apkg-standalone
+          retention-days: 30
+          path: /home/runner/aros/out
+
+  test:
+    if: inputs.test
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: apkg-standalone
+          path: /home/runner/aros/out
+
+      - name: Restore the toolchain
+        uses: actions/cache/restore@v4
+        with:
+          path: /home/runner/aros/toolchain
+          key: ${{ needs.build.outputs.key }}
+          fail-on-cache-miss: true
+
+      - name: Install tools
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y qemu-system-x86 mtools xorriso netpbm openssl zlib1g-dev jlha-utils zip
+          echo "- $(qemu-system-x86_64 --version | head -1)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: The archive, the test source, a Snapshots channel copy, the guest's inputs
+        shell: bash
+        run: |
+          set -o pipefail
+          gh release download "${{ inputs.snapshot }}" --pattern '*.iso' --pattern '*-files.sha256' --dir "$ROOT/snapshot"
+          (cd "$ROOT/out" && sha256sum -c SHA256SUMS)
+          mkdir -p "$ROOT/archive" && unzip -q "$ROOT"/out/*.zip -d "$ROOT/archive"
+          ls -l "$ROOT/archive" "$ROOT"/archive/apkg-*/
+          git init -q "$ROOT/engine" && cd "$ROOT/engine"
+          git fetch -q --depth 1 "${{ inputs.engine_repo }}" "${{ inputs.engine_ref }}" && git checkout -q FETCH_HEAD
+          git init -q "$ROOT/arospkg" && cd "$ROOT/arospkg"
+          git fetch -q --depth 1 https://github.com/tomaszstaniak/arospkg main && git checkout -q FETCH_HEAD
+          cd "$GITHUB_WORKSPACE"
+          curl -fsSL -o "$ROOT/apkg-pack.pyz" \
+            https://github.com/tomaszstaniak/arospkg/releases/download/apkg-pack-v0.3.0-rc2/apkg-pack-0.3.0-rc2.pyz
+          python3 tests/standalone-apkg/prepare.py source --engine-source "$ROOT/engine" --arospkg "$ROOT/arospkg" \
+            --pyz "$ROOT/apkg-pack.pyz" --work "$ROOT/testsrc" | tee -a "$GITHUB_STEP_SUMMARY"
+          # A Snapshots channel copy of the installed snapshot, for case c.
+          xorriso -osirrox on -indev "$(ls "$ROOT"/snapshot/*.iso)" -extract / "$ROOT/tree" >/dev/null 2>&1; chmod -R u+w "$ROOT/tree"
+          sed -E 's/^[0-9a-f]+ +(\*?\.\/)?//' "$ROOT"/snapshot/*-files.sha256 > "$ROOT/files.lst"
+          scripts/make-channel-keys.sh "$ROOT/engine" "$ROOT/snapkeys" pc-x86_64 >/dev/null
+          python3 scripts/make-system-channel.py --apkg-source "$ROOT/engine" --keys "$ROOT/snapkeys" --channel "$ROOT/snapchan" \
+            --platform pc-x86_64 --tree "$ROOT/tree" --files "$ROOT/files.lst" \
+            --version "$(echo "${{ inputs.snapshot }}" | cut -d- -f2)" > /dev/null
+          rm -rf "$ROOT/tree"
+          snapchan=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['channels']['pc-x86_64'])" "$ROOT/snapkeys/identities.json")
+          apschan=$(curl -fsSL "$INDEX/channels.json" | python3 -c "import json,sys;print(json.load(sys.stdin)['channels']['x86_64-aros-v1-native'])")
+          # arospkg 0.8.8 for case d, as its users download it.
+          mkdir -p "$ROOT/arospkg08" && curl -fsSL -o "$ROOT/arospkg08.zip" \
+            https://github.com/tomaszstaniak/arospkg/releases/download/v0.8.8/arospkg-0.8.8.x86_64-aros-v1.zip
+          unzip -q "$ROOT/arospkg08.zip" -d "$ROOT/arospkg08"; a08=$(dirname "$(find "$ROOT/arospkg08" -name apkg -type f | head -1)")
+          # pmcmd: PkgManager's ARexx port from a script.
+          xorriso -osirrox on:auto_chmod_on -indev "$(ls "$ROOT"/snapshot/*.iso)" -extract /Developer "$ROOT/sdk" >/dev/null 2>&1; chmod -R u+w "$ROOT/sdk"
+          "$ROOT/toolchain/x86_64-aros-gcc" --sysroot="$ROOT/sdk" -O2 -Wall -Werror=implicit-function-declaration \
+            tests/tools/pmcmd.c -o "$ROOT/pmcmd" -lrexxsyslib
+          # The test server's certificate; the guest trusts it with the usual ones.
+          c="$ROOT/https"; mkdir -p "$c"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=standalone apkg test CA" -keyout "$c/ca.key" -out "$c/ca.pem" 2>/dev/null
+          openssl req -newkey rsa:2048 -nodes -subj "/CN=example.org" -keyout "$c/server.key" -out "$c/server.csr" 2>/dev/null
+          printf 'subjectAltName=DNS:example.org\n' > "$c/san.ext"
+          openssl x509 -req -in "$c/server.csr" -CA "$c/ca.pem" -CAkey "$c/ca.key" -CAcreateserial -days 2 -extfile "$c/san.ext" -out "$c/server.pem" 2>/dev/null
+          { cat "$ROOT/testsrc/settings"; printf 'SetEnv apschan %s\nSetEnv snapchan %s\n' "$apschan" "$snapchan"; } > "$ROOT/settings"
+          cat "$ROOT/settings" >> "$GITHUB_STEP_SUMMARY"
+          for s in a-install a-update a-restart b-install c-register c-install d-install; do
+            i="$ROOT/in-$s"; mkdir -p "$i"
+            cp tests/standalone-apkg/$s/* tests/standalone-apkg/startnet tests/standalone-apkg/waitlog "$ROOT/settings" "$ROOT/pmcmd" "$i/"
+            cp -R "$ROOT"/archive/. "$i/"
+            cp "$ROOT/testsrc/policy-apps.json" "$i/test-policy.json"
+            cat /etc/ssl/certs/ca-certificates.crt "$c/ca.pem" > "$i/ca.pem"
+          done
+          cp "$ROOT"/archive/apkg-*/apkg "$ROOT/in-c-register/apkg"
+          cp -R "$ROOT/snapchan" "$ROOT/in-c-register/snapchan"; cp "$ROOT/snapkeys/policy.json" "$ROOT/in-c-register/snap-policy.json"
+          mkdir -p "$ROOT/in-d-install/arospkg" && cp "$a08/apkg" "$ROOT/in-d-install/arospkg/"
+          rm -rf "$ROOT/snapkeys"
+          mkdir -p "$ROOT/www/chan" && cp -R "$ROOT/testsrc/channel-1/." "$ROOT/www/chan/"
+          sudo nohup python3 scripts/https-serve.py --cert "$c/server.pem" --key "$c/server.key" --port 443 \
+            --map "/apps=$ROOT/testsrc/uploads" --map "/chan=$ROOT/www/chan" --log "$c/requests.log" > "$c/server.out" 2>&1 &
+          sleep 2
+
+      - name: Install the snapshot; case a (no apkg), b (as it is), c (managed), d (arospkg 0.8)
+        shell: bash
+        run: |
+          accel=tcg; if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; accel=kvm; fi
+          s="--summary $GITHUB_STEP_SUMMARY"; r="$ROOT/results"; fails=0
+          iso=$(ls "$ROOT"/snapshot/*.iso)
+          python3 scripts/install-test.py --iso "$iso" --out "$r/install" --accel "$accel" --keep-disk "$ROOT/base.img" $s
+          for c in a b c d; do cp "$ROOT/base.img" "$ROOT/disk-$c.img"; done
+          on() { python3 scripts/install-test.py --run-on-disk "$ROOT/disk-$1.img" --tests-input "$ROOT/in-$2" --name "$2" \
+                   --out "$r/$2" --accel "$accel" --run-timeout 1500 --title "$3" $4 $s || fails=$((fails+1)); }
+          on a a-install "a: no apkg; Install and PkgManager from Wanderer; AROS Packages; the test source" --nic=rtl8139
+          rm -rf "$ROOT/www/chan" && mkdir -p "$ROOT/www/chan" && cp -R "$ROOT/testsrc/channel-2/." "$ROOT/www/chan/"
+          on a a-update "a: zipdemo 1.1 in the test source; Update all" --nic=rtl8139
+          on a a-restart "a: started again without a network; Install again"
+          on b b-install "b: the public snapshot as it is (C:apkg 20406a6, not managed); Install from the Shell" --nic=rtl8139
+          python3 scripts/guest-test.py --iso "$iso" --tests "$ROOT/in-c-register" --attach "$ROOT/disk-c.img" \
+            --out "$r/c-register" --accel "$accel" --run-timeout 1800 --title "c: the installed system registered from the boot ISO" $s || fails=$((fails+1))
+          on c c-install "c: a system managed by apkg 0.9; Install from the Shell" --nic=rtl8139
+          on d d-install "d: arospkg 0.8.8 installed; Install changes nothing" --nic=rtl8139
+          { echo "- failed stages: $fails"; echo '### Requests to the test server'; echo '```'; cut -c1-150 "$ROOT/https/requests.log"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo '### Install logs'; for f in "$r"/*/files/install*.log; do echo "#### ${f#$r/}"; echo '```'; cat "$f"; echo '```'; done; } >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+          [ "$fails" = 0 ]
+
+      - name: Pictures
+        if: always()
+        run: find /home/runner/aros/results -name '*.ppm' | while read -r f; do pnmtopng "$f" > "${f%.ppm}.png" && rm "$f"; done
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: standalone-apkg-results
+          retention-days: 14
+          path: /home/runner/aros/results

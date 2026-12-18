@@ -1,0 +1,42 @@
+; Case 3: a system managed by apkg 0.9 (registered in c-register). Install
+; from the Shell must leave C:apkg, which aros-base owns, as it is.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute TESTINPUT:settings
+Execute TESTINPUT:startnet
+Copy C:apkg RESULTS:c-apkg-before QUIET
+C:apkg >RESULTS:version-before.txt --version
+MakeDir SYS:Downloads >NIL:
+Copy TESTINPUT:apkg-0.9.0-rc1 SYS:Downloads/apkg-0.9.0-rc1 ALL CLONE QUIET
+CD SYS:Downloads/apkg-0.9.0-rc1
+Delete >NIL: T:apkg-install.log QUIET
+Run >NIL: Execute Install
+Execute TESTINPUT:waitlog
+CD SYS:
+Copy T:apkg-install.log RESULTS:install-shell.log QUIET
+Echo "CONTAINS install-on-a-managed-system install-shell.log RESULT ok: managed" >>RESULTS:results.txt
+Copy C:apkg RESULTS:c-apkg-after QUIET
+Echo "SAME c-apkg-left-as-it-is c-apkg-before c-apkg-after" >>RESULTS:results.txt
+If EXISTS SYS:Tools/PackageManager/apkg-installed
+  Echo "FAIL no-apkg-of-the-archive-recorded" >>RESULTS:results.txt
+Else
+  Echo "PASS no-apkg-of-the-archive-recorded" >>RESULTS:results.txt
+EndIf
+If EXISTS SYS:Tools/PackageManager/PkgManager
+  Echo "PASS pkgmanager-installed-beside-the-system" >>RESULTS:results.txt
+Else
+  Echo "FAIL pkgmanager-installed-beside-the-system" >>RESULTS:results.txt
+EndIf
+TESTINPUT:apkg-0.9.0-rc1/apkg >RESULTS:verify-system.txt verify SYS: aros-base
+Echo "VERIFY system-still-whole verify-system.txt" >>RESULTS:results.txt
+C:apkg >RESULTS:sources.txt source-list SYS:Packages
+Echo "CONTAINS aros-packages-is-a-source sources.txt $apschan" >>RESULTS:results.txt
+C:apkg >RESULTS:install-fastfetch.txt source-install SYS:Packages fastfetch --yes
+Echo "STATUS zip-app-with-the-system-apkg install-fastfetch.txt ok" >>RESULTS:results.txt
+Run >NIL: SYS:Tools/PackageManager/PkgManager --no-auto
+TESTINPUT:pmcmd >RESULTS:pm-list.txt LIST
+Echo "CONTAINS pkgmanager-shows-the-catalogue pm-list.txt eza" >>RESULTS:results.txt
+TESTINPUT:pmcmd >NIL: QUIT
+C:apkg >NIL: flush SYS:
+Echo "done" >RESULTS:done
