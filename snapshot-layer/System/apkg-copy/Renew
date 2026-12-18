@@ -1,0 +1,29 @@
+; Gives this copy of a prepared system apkg identities of its own: the
+; system root SYS: and the applications root SYS:Packages (see
+; S:apkg-prepare-copy). Started once, at the first start of the copy, by
+; SYS:System/apkg-copy/S/Package-Startup. When a step fails, the variable
+; stays and the next start tries again; a root that was already renewed
+; is left alone then (--if-copied).
+; apkg's status is its return code; refusals 1 to 4 are below WARN, so
+; each step keeps $RC in a variable and compares it.
+Stack 65536
+FailAt 21
+Echo "Renewing the identities of this copy." >>SYS:System/apkg-copy/renew.log
+C:apkg >>SYS:System/apkg-copy/renew.log root-renew SYS: --if-copied --yes
+Set st $RC
+If $st GT 0 VAL
+  Echo "The system root SYS: could not be renewed (status $st); tried again at the next start." >>SYS:System/apkg-copy/renew.log
+  Skip end
+EndIf
+If EXISTS SYS:Packages/.apkg/state
+  C:apkg >>SYS:System/apkg-copy/renew.log root-renew SYS:Packages --if-copied --yes
+  Set st $RC
+  If $st GT 0 VAL
+    Echo "The applications root SYS:Packages could not be renewed (status $st); tried again at the next start." >>SYS:System/apkg-copy/renew.log
+    Skip end
+  EndIf
+EndIf
+Delete >NIL: ENVARC:SYS/Packages/apkg-copy QUIET
+Echo "Finished: this copy has identities of its own." >>SYS:System/apkg-copy/renew.log
+C:apkg >NIL: flush SYS:
+Lab end

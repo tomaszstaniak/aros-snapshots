@@ -12,16 +12,25 @@ name: Test a distribution prepared the traditional way on AROS
 #   3. on the running system: PkgManager, applications through it, programs,
 #      libraries, a class, a wallpaper, settings, changed system files, a
 #      drawer and a startup line (customize);
-#   4. the disk copied three times, as an image handed to users; each copy
-#      started once (firststart): its identity, root-renew, the user's files;
-#      copy B also adds the maintainer's own repository and an application
-#      from it (scenario B);
+#   4. root identities (renewed): on the master, apkg root-renew --if-copied
+#      renews roots without an identity record once, then leaves them alone
+#      (also after a restart); the roots' records copied onto a freshly
+#      formatted volume are renewed once. Copy C is a byte-for-byte image of
+#      this started, renewed master. Then the maintainer runs
+#      S:apkg-prepare-copy (mark; snapshot-layer/), and copies A and B are
+#      images of that. Each copy is started (firststart): A and B renew their
+#      identities by themselves at that start; on C root-renew --if-copied
+#      cannot tell the copy from the master (the engine's documented limit);
+#      a restart keeps the identities; the user's files; copy B also adds the
+#      maintainer's own repository and an application from it (scenario B);
 #   5. copy A updated to the newer public snapshot, copy B to a build of the
 #      same mainline commit with apkg d0e7329 (a trial build, never
 #      published), each from that snapshot's boot ISO; copy C, with a file of
 #      the maintainer at a path the newer snapshot adds, the same way;
-#   6. copies A and B started and checked (after); copy B's application from
-#      the maintainer's repository updated after the system update.
+#   6. copies A and B started and checked (after), with apkg d0e7329 and with
+#      the system's own C:apkg (copy A: 20406a6, only commands it has: list,
+#      info, verify without --strict); copy B's application from the
+#      maintainer's repository updated after the system update.
 # WORKAROUND, recorded in the results: the published snapshots' C:apkg
 # (20406a6) cannot reach an HTTPS channel (20261212: "HTTP channel refused";
 # 20261213: takes https:// for a volume name), so registering and updating
@@ -31,7 +40,9 @@ name: Test a distribution prepared the traditional way on AROS
 # version only (aros-base 20261213), so the update needs a copy of that
 # channel with the two published snapshots (and the trial build), signed
 # with keys made for this run. PkgManager 0.9 has no download of its own;
-# it is taken from the Distribution Kit 0.9.0-rc2.
+# it is taken from the Distribution Kit 0.9.0-rc2. Before S:apkg-prepare-copy
+# the master's C:apkg is replaced by apkg d0e7329 (mark), the engine the next
+# snapshot ships: 20406a6 has no root-renew.
 
 on:
   workflow_dispatch:
@@ -159,7 +170,8 @@ jobs:
           cat > "$ROOT/stage.sh" <<SH
           #!/bin/bash
           i="$ROOT/in-\$1"; rm -rf "\$i"; mkdir -p "\$i/maint"
-          cp tests/maintainer/\$2/* "\$i/"; [ -f "\$i/expected-B" ] && rm "\$i/expected-B"
+          cp tests/maintainer/\$2/* "\$i/"; rm -f "\$i"/expected-*
+          mkdir -p "\$i/layer" && cp -R snapshot-layer/. "\$i/layer/"
           cp tests/kit-lifecycle/startnet "$ROOT/pmcmd" "$ROOT/confirm" "$kit/bin/apkg" "$kit/bin/PkgManager" "\$i/"
           cp "$K/policy.json" "\$i/snap-policy.json"; cp "$ROOT/apps-policy.json" "\$i/apps-policy.json"
           cp "$ROOT/apps-policy-b.json" "\$i/apps-policy-b.json"; cp "$ROOT/nightly-policy.json" "\$i/nightly-policy.json"
@@ -201,19 +213,31 @@ jobs:
             --out "$ROOT/results/register" --accel "$accel" --run-timeout 900 --title "Registered from the snapshot's boot ISO (its own C:apkg, else the kit's apkg)" $s || true
           python3 scripts/install-test.py --run-on-disk "$ROOT/disk.img" --tests-input "$ROOT/in-customize" --name customize --nic rtl8139 \
             --title "The maintainer prepares the distribution on AROS" --out "$ROOT/results/customize" --accel "$accel" --run-timeout 1500 $s
-          for c in A B C; do cp "$ROOT/disk.img" "$ROOT/copy-$c.img"; done
+          # Root identities on the master and a freshly formatted volume; copy
+          # C is an image of the master after that (started and renewed).
+          $st renewed renewed
+          python3 scripts/install-test.py --run-on-disk "$ROOT/disk.img" --tests-input "$ROOT/in-renewed" --name renewed --nic rtl8139 \
+            --extra-disk "$ROOT/fresh.img" --extra-disk-mb 256 --extra-disk-primary --max-restarts 1 \
+            --title "Root identities: the master and a freshly formatted volume" --out "$ROOT/results/renewed" --accel "$accel" --run-timeout 900 $s || echo renewed >> "$ROOT/failed-stages"
+          cp "$ROOT/disk.img" "$ROOT/copy-C.img"
+          # The maintainer's last step: S:apkg-prepare-copy; copies A and B.
+          $st mark mark
+          python3 scripts/install-test.py --run-on-disk "$ROOT/disk.img" --tests-input "$ROOT/in-mark" --name mark --nic rtl8139 \
+            --title "The maintainer prepares the system for copying (S:apkg-prepare-copy)" --out "$ROOT/results/mark" --accel "$accel" --run-timeout 600 $s || echo mark >> "$ROOT/failed-stages"
+          for c in A B; do cp "$ROOT/disk.img" "$ROOT/copy-$c.img"; done
 
       - name: Three copies, first start, updates, checks
         if: ${{ !inputs.only_public }}
         shell: bash
         run: |
           accel=tcg; if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; accel=kvm; fi
-          s="--summary $GITHUB_STEP_SUMMARY"; st="$ROOT/stage.sh"; fails=0
+          s="--summary $GITHUB_STEP_SUMMARY"; st="$ROOT/stage.sh"; fails=$(cat "$ROOT/failed-stages" 2>/dev/null | wc -l)
           snap() { rm -rf "$ROOT/www/snap" && mkdir -p "$ROOT/www/snap" && cp -R "$ROOT/$1/." "$ROOT/www/snap/"; }
-          $st first-A firststart "SetEnv variant A"; $st first-B firststart "SetEnv variant B"; $st first-C firststart "SetEnv variant C"
           for c in A B C; do
+            $st first-$c firststart "SetEnv variant $c"
+            [ $c = C ] && cat tests/maintainer/firststart/expected-C >> "$ROOT/in-first-$c/expected" || cat tests/maintainer/firststart/expected-AB >> "$ROOT/in-first-$c/expected"
             python3 scripts/install-test.py --run-on-disk "$ROOT/copy-$c.img" --tests-input "$ROOT/in-first-$c" --name first --nic rtl8139 \
-              --title "Copy $c: first start" --out "$ROOT/results/first-$c" --accel "$accel" --run-timeout 900 $s || fails=$((fails+1))
+              --max-restarts 1 --title "Copy $c: first start and a restart" --out "$ROOT/results/first-$c" --accel "$accel" --run-timeout 900 $s || fails=$((fails+1))
           done
           # A: the newer public snapshot.
           snap chan-new; $st update-A update "SetEnv expect ok" "SetEnv updapkg testinput:apkg"; $st after-A after "SetEnv variant A" "SetEnv vnew $NEWV"
@@ -255,6 +279,28 @@ jobs:
           print('### root_id')
           for p in sorted(glob.glob(f'{r}/**/state-*.txt', recursive=True)) + sorted(glob.glob(f'{r}/**/apps-state-*.txt', recursive=True)):
               print(f'- {os.path.relpath(p, r)}: {rid(p)}')
+          # Identities across steps: the copies against the master and each other.
+          def one(step, name):
+              hits = sorted(glob.glob(f'{r}/{step}/**/{name}', recursive=True))
+              return rid(hits[0]) if hits else None
+          m_sys, m_apps = one('renewed', 'state-master-restarted.txt'), one('mark', 'apps-state-master-marked.txt')
+          ids = {c: (one(f'first-{c}', 'state-restarted.txt'), one(f'first-{c}', 'apps-state-restarted.txt')) for c in 'ABC'}
+          after = {c: (one(f'after-{c}', 'state-after.txt'), one(f'after-{c}', 'apps-state-after.txt')) for c in 'AB'}
+          checks = [
+              ('copy A has its own system id', None not in (ids['A'][0], m_sys) and ids['A'][0] != m_sys),
+              ('copy B has its own system id', None not in (ids['B'][0], m_sys) and ids['B'][0] != m_sys),
+              ('copies A and B differ (system)', None not in (ids['A'][0], ids['B'][0]) and ids['A'][0] != ids['B'][0]),
+              ('copies A and B differ (applications)', None not in (ids['A'][1], ids['B'][1]) and ids['A'][1] != ids['B'][1]),
+              ('copy A has its own applications id', None not in (ids['A'][1], m_apps) and ids['A'][1] != m_apps),
+              ('copy C keeps the master system id (documented limit)', None not in (ids['C'][0], m_sys) and ids['C'][0] == m_sys),
+              ('copy A keeps its system id across the update', None not in (ids['A'][0], after['A'][0]) and ids['A'][0] == after['A'][0]),
+              ('copy B keeps its system id across the update', None not in (ids['B'][0], after['B'][0]) and ids['B'][0] == after['B'][0]),
+              ('copy A keeps its applications id across the update', None not in (ids['A'][1], after['A'][1]) and ids['A'][1] == after['A'][1]),
+          ]
+          print('### Identities across steps')
+          for name, ok in checks:
+              print(f'- {"PASS" if ok else "FAIL"} {name}')
+          print(f'- master {m_sys} / {m_apps}; ' + '; '.join(f'{c} {v[0]} / {v[1]}' for c, v in ids.items()))
           for name in ('mod-same.txt', 'mod-diff.txt', 'collide-before.txt', 'collide-after.txt'):
               for p in sorted(glob.glob(f'{r}/**/{name}', recursive=True)):
                   t = open(p, 'rb').read()

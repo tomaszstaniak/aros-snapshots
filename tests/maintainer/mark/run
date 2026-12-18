@@ -1,0 +1,46 @@
+; The maintainer's last step before making the images handed to users:
+; Execute S:apkg-prepare-copy. The files of the snapshot layer
+; (S:apkg-prepare-copy, SYS:System/apkg-copy) are put in as the next
+; snapshot will ship them. WORKAROUND, marked: the installed published
+; snapshot's C:apkg (20406a6) has no root-renew, so C:apkg is replaced by
+; apkg d0e7329, the engine the next snapshot ships.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute testinput:settings
+Copy TESTINPUT:layer/S/apkg-prepare-copy SYS:S/apkg-prepare-copy QUIET
+MakeDir SYS:System/apkg-copy SYS:System/apkg-copy/S >NIL:
+Copy TESTINPUT:layer/System/apkg-copy/Renew SYS:System/apkg-copy/Renew QUIET
+Copy TESTINPUT:layer/System/apkg-copy/S/Package-Startup SYS:System/apkg-copy/S/Package-Startup QUIET
+Protect SYS:C/apkg +rwed QUIET
+Copy TESTINPUT:apkg SYS:C/apkg QUIET
+Echo "INFO c-apkg-replaced WORKAROUND: apkg d0e7329 as C:apkg (the next snapshot's engine)" >>RESULTS:facts.txt
+C:apkg --version >RESULTS:apkg-version.txt
+Copy SYS:.apkg/state RESULTS:state-master-before-mark.txt
+If EXISTS SYS:.apkg-identity
+  Echo "PASS master-has-an-identity-record-before" >>RESULTS:results.txt
+Else
+  Echo "FAIL master-has-an-identity-record-before" >>RESULTS:results.txt
+EndIf
+Execute SYS:S/apkg-prepare-copy
+Set st $RC
+Echo "prepare $st" >>RESULTS:rc.txt
+If EXISTS SYS:.apkg-identity
+  Echo "FAIL system-identity-record-removed" >>RESULTS:results.txt
+Else
+  Echo "PASS system-identity-record-removed" >>RESULTS:results.txt
+EndIf
+If EXISTS SYS:Packages.apkg-identity
+  Echo "FAIL apps-identity-record-removed" >>RESULTS:results.txt
+Else
+  Echo "PASS apps-identity-record-removed" >>RESULTS:results.txt
+EndIf
+Copy ENVARC:SYS/Packages/apkg-copy RESULTS:variable.txt
+Echo "CONTAINS first-start-step-set variable.txt SYS:System/apkg-copy" >>RESULTS:results.txt
+Copy SYS:System/apkg-copy/renew.log RESULTS:renew-log-master.txt
+Echo "CONTAINS prepare-logged renew-log-master.txt Prepared for copying." >>RESULTS:results.txt
+Copy SYS:.apkg/state RESULTS:state-master-marked.txt
+Echo "ROOTID same marking-does-not-change-the-id state-master-before-mark.txt state-master-marked.txt" >>RESULTS:results.txt
+Copy SYS:Packages/.apkg/state RESULTS:apps-state-master-marked.txt
+C:apkg >NIL: flush SYS:
+Echo "done" >RESULTS:done

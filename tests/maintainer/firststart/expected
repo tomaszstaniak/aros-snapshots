@@ -1,1 +1,5 @@
 first-start-done
+system-id-kept-across-restart
+apps-id-kept-across-restart
+apps-root-has-its-own-id
+users-file-kept-across-restart

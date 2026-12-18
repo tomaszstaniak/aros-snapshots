@@ -6,7 +6,32 @@ Stack 8388608
 Execute testinput:settings
 Execute testinput:startnet example.org
 C:apkg --version >RESULTS:apkg-version.txt
-C:apkg >RESULTS:verify.txt verify SYS: aros-base --strict
+; The system's own C:apkg (copy A: 20406a6 from the newer public snapshot,
+; reading records apkg d0e7329 wrote; copy B: d0e7329), with the commands
+; 20406a6 has: list ROOT, info ROOT NAME, verify ROOT NAME. 20406a6 has no
+; verify --strict (it takes exactly ROOT and NAME), so --strict is run
+; once to record that refusal apart from the rest.
+C:apkg >RESULTS:own-list.txt *>RESULTS:own-list-errors.txt list SYS:
+Set st $RC
+Echo "own-apkg-list $st" >>RESULTS:rc.txt
+C:apkg >RESULTS:own-info.txt *>RESULTS:own-info-errors.txt info SYS: aros-base
+Set st $RC
+Echo "own-apkg-info $st" >>RESULTS:rc.txt
+C:apkg >RESULTS:own-verify.txt *>RESULTS:own-verify-errors.txt verify SYS: aros-base
+Set st $RC
+Echo "own-apkg-verify $st" >>RESULTS:rc.txt
+C:apkg >RESULTS:own-verify-strict.txt *>RESULTS:own-verify-strict-errors.txt verify SYS: aros-base --strict
+Set st $RC
+Echo "own-apkg-verify-strict $st" >>RESULTS:rc.txt
+C:apkg >RESULTS:own-list-apps.txt *>RESULTS:own-list-apps-errors.txt list SYS:Packages
+Set st $RC
+Echo "own-apkg-list-apps $st" >>RESULTS:rc.txt
+Echo "CONTAINS own-apkg-lists-the-system own-list.txt aros-base" >>RESULTS:results.txt
+Echo "CONTAINS own-apkg-shows-the-system-version own-info.txt $vnew" >>RESULTS:results.txt
+Echo "STATUS own-apkg-verifies-the-system own-verify.txt ok" >>RESULTS:results.txt
+Echo "CONTAINS own-apkg-lists-the-applications own-list-apps.txt eza" >>RESULTS:results.txt
+; The system checked with apkg d0e7329.
+testinput:apkg >RESULTS:verify.txt verify SYS: aros-base --strict
 Echo "VERIFY system-is-the-newer-snapshot verify.txt aros-base $vnew" >>RESULTS:results.txt
 Copy SYS:.apkg/state RESULTS:state-after.txt
 Copy SYS:Packages/.apkg/state RESULTS:apps-state-after.txt

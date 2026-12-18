@@ -1,0 +1,9 @@
+; Started by S:Startup-Sequence through ENVARC:SYS/Packages/apkg-copy,
+; which S:apkg-prepare-copy sets before a system is copied as an image.
+; The renewal runs as a process of its own; it removes the variable when
+; it has finished, so later starts do nothing.
+; No Quit here: S:Startup-Sequence runs this script inline, and Quit would
+; end the whole startup.
+If EXISTS SYS:System/apkg-copy/Renew
+  Run >NIL: Execute SYS:System/apkg-copy/Renew
+EndIf

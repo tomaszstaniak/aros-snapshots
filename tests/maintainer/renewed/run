@@ -1,0 +1,96 @@
+; The prepared system (the master disk), started once more before images
+; are made of it, with an empty fourth disk. apkg root-renew --if-copied
+; with apkg d0e7329 (the published snapshots' C:apkg 20406a6 has no
+; root-renew):
+;  1. the master holds no identity record (the registration from the ISO
+;     wrote none): --if-copied renews both roots; a second run, and a run
+;     after a restart, leave them alone;
+;  2. the roots' records copied onto a freshly formatted volume (Fresh:):
+;     --if-copied takes them for copies and renews them once; a second run
+;     leaves them alone.
+; After this step the master counts as a started, renewed system: an
+; image of it is a byte-for-byte copy of a renewed volume (copy C).
+FailAt 21
+Stack 8388608
+Execute testinput:settings
+If EXISTS RESULTS:reboot1
+  Echo "started" >RESULTS:started1
+  Skip after1
+EndIf
+Echo "started" >RESULTS:started
+If EXISTS SYS:.apkg-identity
+  Echo "INFO master-identity-record-before present" >>RESULTS:facts.txt
+Else
+  Echo "INFO master-identity-record-before absent" >>RESULTS:facts.txt
+EndIf
+Copy SYS:.apkg/state RESULTS:state-master-before.txt
+Copy SYS:Packages/.apkg/state RESULTS:apps-state-master-before.txt
+testinput:apkg >RESULTS:renew-1.txt *>RESULTS:renew-1-errors.txt root-renew SYS: --if-copied --yes
+Set st $RC
+Echo "renew-system-1 $st" >>RESULTS:rc.txt
+testinput:apkg >RESULTS:renew-apps-1.txt *>RESULTS:renew-apps-1-errors.txt root-renew SYS:Packages --if-copied --yes
+Set st $RC
+Echo "renew-apps-1 $st" >>RESULTS:rc.txt
+Copy SYS:.apkg/state RESULTS:state-master-renewed.txt
+Copy SYS:Packages/.apkg/state RESULTS:apps-state-master-renewed.txt
+Echo "STATUS master-system-renew-ran renew-1.txt ok" >>RESULTS:results.txt
+Echo "CONTAINS master-without-record-is-renewed renew-1.txt renewed=yes" >>RESULTS:results.txt
+Echo "ROOTID differ master-system-id-changed state-master-before.txt state-master-renewed.txt" >>RESULTS:results.txt
+Echo "CONTAINS master-apps-without-record-is-renewed renew-apps-1.txt renewed=yes" >>RESULTS:results.txt
+Echo "ROOTID differ master-apps-id-changed apps-state-master-before.txt apps-state-master-renewed.txt" >>RESULTS:results.txt
+If EXISTS SYS:.apkg-identity
+  Echo "PASS master-identity-record-written" >>RESULTS:results.txt
+Else
+  Echo "FAIL master-identity-record-written" >>RESULTS:results.txt
+EndIf
+Copy SYS:.apkg-identity RESULTS:identity-master.txt
+testinput:apkg >RESULTS:renew-2.txt *>RESULTS:renew-2-errors.txt root-renew SYS: --if-copied --yes
+Set st $RC
+Echo "renew-system-2 $st" >>RESULTS:rc.txt
+Echo "CONTAINS same-volume-second-run-leaves-it renew-2.txt renewed=no" >>RESULTS:results.txt
+testinput:apkg >RESULTS:renew-apps-2.txt *>RESULTS:renew-apps-2-errors.txt root-renew SYS:Packages --if-copied --yes
+Echo "CONTAINS same-volume-second-run-leaves-apps renew-apps-2.txt renewed=no" >>RESULTS:results.txt
+; The fourth disk (ATA unit 1), partitioned now and formatted after the restart.
+Partition DEVICE=ata.device UNIT=1 SYSNAME=FRS SYSTYPE=SFS WIPE FORCE QUIET >RESULTS:partition.txt
+Echo "partition $RC" >>RESULTS:rc.txt
+C:apkg >NIL: flush SYS:
+testinput:apkg >NIL: flush SYS:
+Echo "reboot" >RESULTS:reboot1
+Wait 300
+Quit
+
+Lab after1
+testinput:apkg >RESULTS:renew-3.txt *>RESULTS:renew-3-errors.txt root-renew SYS: --if-copied --yes
+Echo "CONTAINS after-restart-left-alone renew-3.txt renewed=no" >>RESULTS:results.txt
+Copy SYS:.apkg/state RESULTS:state-master-restarted.txt
+Echo "ROOTID same master-id-kept-across-restart state-master-renewed.txt state-master-restarted.txt" >>RESULTS:results.txt
+Format DRIVE=FRS: NAME=Fresh QUICK NOICONS <NIL: >RESULTS:format.txt
+Echo "format $RC" >>RESULTS:rc.txt
+Info >RESULTS:info.txt
+; The roots' records (state, journal, history) and their identity records,
+; copied as a file copy onto the new volume.
+Copy SYS:.apkg Fresh:.apkg ALL CLONE QUIET
+Copy SYS:.apkg-identity Fresh:.apkg-identity CLONE QUIET
+MakeDir Fresh:Packages >NIL:
+Copy SYS:Packages/.apkg Fresh:Packages/.apkg ALL CLONE QUIET
+Copy SYS:Packages.apkg-identity Fresh:Packages.apkg-identity CLONE QUIET
+Echo "copy $RC" >>RESULTS:rc.txt
+Copy Fresh:.apkg/state RESULTS:state-fresh-copied.txt
+Echo "ROOTID same fresh-copy-starts-with-the-masters-id state-master-renewed.txt state-fresh-copied.txt" >>RESULTS:results.txt
+testinput:apkg >RESULTS:renew-fresh-1.txt *>RESULTS:renew-fresh-1-errors.txt root-renew Fresh: --if-copied --yes
+Set st $RC
+Echo "renew-fresh-1 $st" >>RESULTS:rc.txt
+Echo "CONTAINS fresh-volume-copy-is-renewed renew-fresh-1.txt renewed=yes" >>RESULTS:results.txt
+Copy Fresh:.apkg/state RESULTS:state-fresh-renewed.txt
+Echo "ROOTID differ fresh-volume-copy-has-its-own-id state-master-renewed.txt state-fresh-renewed.txt" >>RESULTS:results.txt
+testinput:apkg >RESULTS:renew-fresh-2.txt *>RESULTS:renew-fresh-2-errors.txt root-renew Fresh: --if-copied --yes
+Echo "CONTAINS fresh-volume-second-run-leaves-it renew-fresh-2.txt renewed=no" >>RESULTS:results.txt
+testinput:apkg >RESULTS:renew-fresh-apps.txt *>RESULTS:renew-fresh-apps-errors.txt root-renew Fresh:Packages --if-copied --yes
+Echo "CONTAINS fresh-volume-apps-copy-is-renewed renew-fresh-apps.txt renewed=yes" >>RESULTS:results.txt
+Copy Fresh:Packages/.apkg/state RESULTS:apps-state-fresh-renewed.txt
+Echo "ROOTID differ fresh-volume-apps-has-its-own-id apps-state-master-renewed.txt apps-state-fresh-renewed.txt" >>RESULTS:results.txt
+testinput:apkg >RESULTS:verify-master.txt verify SYS: aros-base
+Echo "STATUS master-still-reads-and-verifies verify-master.txt ok" >>RESULTS:results.txt
+C:apkg >NIL: flush SYS:
+testinput:apkg >NIL: flush SYS:
+Echo "done" >RESULTS:done
