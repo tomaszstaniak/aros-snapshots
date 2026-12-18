@@ -4,7 +4,7 @@ The same AROS build can fix a network problem and break a graphics driver. Distr
 
 **AROS Snapshots** gives distributions a tested starting point. **apkg** handles the upgrade from one snapshot to the next. Together they let [AROS mainline](https://github.com/aros-development-team/AROS) (ABIv1) move quickly while each distribution sets its own release schedule.
 
-[Download snapshots](https://github.com/tomaszstaniak/aros-snapshots/releases) · [View test runs](https://github.com/tomaszstaniak/aros-snapshots/actions) · [Explore the distribution guide](docs/for-distributions.md) · [Use a distribution](docs/using-a-distribution.md)
+[Download snapshots](https://github.com/tomaszstaniak/aros-snapshots/releases) · [View test runs](https://github.com/tomaszstaniak/aros-snapshots/actions) · [Explore the distribution guide](docs/for-distributions.md) · [Use a snapshot](docs/using-a-snapshot.md) · [Use a distribution](docs/using-a-distribution.md)
 
 ## Why share a snapshot?
 
@@ -44,6 +44,8 @@ Both are tested on Linux. See [making a distribution](docs/making-a-distribution
 | Part | State |
 | --- | --- |
 | PC x86_64 nightly snapshots | Published after their tests: ISO, SDK, sources, file list, manifest, checksums |
+| PC snapshot ISO with apkg set up | Ready, not yet published: after InstallAROS the system is the registered `aros-base` of the snapshot, with apkg, PkgManager, AROS Packages and the snapshot's channel for system updates; nothing to type ([using a snapshot](docs/using-a-snapshot.md)) |
+| Revisions of a snapshot (`-r2`, `-r3`, ...) | Ready, none published: a newer build of the snapshot's own part on the same AROS commit, which apkg takes as a newer system |
 | Raspberry Pi AArch64 nightly snapshots (plain and SMP) | Published after their tests in QEMU; nobody has tried them on a real Pi |
 | Updating an installed PC distribution to a release on a newer snapshot | Tested in QEMU, including an update that skips a release: every changed, removed and new mainline file checked by SHA-256, the user's files, settings and applications kept |
 | Distribution kit 0.9.0-rc2 | Public pre-release: the ISO's update and repair commands, `SYS:S/Release`, reference snapshots by name; systems made with 0.9.0-rc1 update from its ISOs |
@@ -76,4 +78,4 @@ Each nightly run also installs the PC snapshot on a disk and updates the previou
 
 ## Downloads
 
-[Releases](https://github.com/tomaszstaniak/aros-snapshots/releases) use `snapshot-<date>-<commit>` for PC ISOs and `raspi-snapshot-<date>-<commit>` for Raspberry Pi SD images. The targets publish independently. Look for the matching SDK, source archive with submodules, build manifest and checksums. Releases before 20261212 have only the ISO and checksums; `C:apkg` is on the PC ISO from 20261210.
+[Releases](https://github.com/tomaszstaniak/aros-snapshots/releases) use `snapshot-<date>-<commit>` for PC ISOs and `raspi-snapshot-<date>-<commit>` for Raspberry Pi SD images. A later build of the same AROS commit, made when the snapshot's own part changed (apkg, PkgManager, their setup), adds `-r2`, `-r3` and so on; its release notes say why. The targets publish independently. Look for the matching SDK, source archive with submodules, build manifest and checksums. Releases before 20261212 have only the ISO and checksums; `C:apkg` is on the PC ISO from 20261210.
