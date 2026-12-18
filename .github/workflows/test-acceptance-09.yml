@@ -141,7 +141,9 @@ jobs:
           x, y = inv(a), inv(b)
           diff = sorted(n for n in set(x) | set(y) if x.get(n) != y.get(n))
           # S/Release names the run that made the image; it is part of the setup.
-          allowed = ('.apkg', 'Packages', 'System/apkg/', 'S/SystemPolicy', 'S/Release', 'boot.catalog')
+          # The system commands name the channel id of the keys.
+          allowed = ('.apkg', 'Packages', 'System/apkg/', 'S/SystemPolicy', 'S/Release',
+                     'S/apkg-update-system', 'S/apkg-repair-system', 'boot.catalog')
           other = [n for n in diff if not n.startswith(allowed)]
           print(f"- candidate signed again with this run's keys: {len(diff)} files differ from the candidate ISO, all apkg records, seed, trust policy or S/Release: {', '.join(diff[:12])}" if not other
                 else f"- candidate signed again: files differ beyond apkg's records: {other[:20]}")
