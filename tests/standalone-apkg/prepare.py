@@ -116,7 +116,8 @@ def source(a):
     chan = json.loads((keys / 'identities.json').read_text())['channels']['x86_64-aros-v1-native']
     shutil.rmtree(keys)
     (w / 'settings').write_text(f'SetEnv testchan {chan}\nSetEnv testurl {a.channel_url}\n')
-    print(json.dumps({'channel': chan, 'channel-1': str(w / 'channel-1'), 'channel-2': str(w / 'channel-2'),
+    lha = (up / 'lhademo-1.0.lha').read_bytes()[2:7].decode('latin-1')
+    print(json.dumps({'channel': chan, 'lha_method': lha, 'channel-1': str(w / 'channel-1'), 'channel-2': str(w / 'channel-2'),
                       'uploads': str(up)}))
 
 
