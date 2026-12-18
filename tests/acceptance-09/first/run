@@ -29,7 +29,8 @@ Copy SYS:Packages/.apkg/state RESULTS:apps-state.txt
 
 ; 4-5. PkgManager of the system; the catalogue from AROS Packages.
 Execute testinput:startnet example.org
-Run >NIL: SYS:Utilities/PkgManager --no-auto
+; --yes: the plan window is confirmed for the test (no one clicks Proceed).
+Run >NIL: SYS:Utilities/PkgManager --no-auto --yes
 Wait 20
 testinput:pmcmd --job UPDATE >RESULTS:pm-refresh.txt
 Set r $RC
