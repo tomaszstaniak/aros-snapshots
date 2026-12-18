@@ -1,0 +1,63 @@
+; Acceptance of apkg 0.9 in a snapshot, part 3: the updated disk started
+; again. The system is the next revision with its apkg and PkgManager
+; (byte for byte those of the newer ISO), keeps its root identities, the
+; applications, the sources, the user's settings and files; the updated
+; apkg installs another application and the updated PkgManager starts,
+; refreshes and quits.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute testinput:settings
+C:apkg >RESULTS:list.txt list SYS:
+Echo "CONTAINS system-is-the-next-revision list.txt aros-base $snapversion revision $newrev" >>RESULTS:results.txt
+C:apkg >RESULTS:verify.txt verify SYS: aros-base --strict
+Echo "VERIFY system-verifies verify.txt aros-base $snapversion" >>RESULTS:results.txt
+Copy SYS:S/Release RESULTS:release.txt
+Echo "CONTAINS release-names-the-revision release.txt $snapversion revision $newrev" >>RESULTS:results.txt
+Copy SYS:C/apkg RESULTS:apkg.bin
+Echo "SHA256 apkg-is-the-newer-one apkg.bin $apkgsha" >>RESULTS:results.txt
+Copy SYS:Utilities/PkgManager RESULTS:pkgmanager.bin
+Echo "SHA256 pkgmanager-is-the-newer-one pkgmanager.bin $pmsha" >>RESULTS:results.txt
+C:apkg >RESULTS:apkg-version.txt --version
+Copy SYS:.apkg/state RESULTS:system-state.txt
+Copy SYS:Packages/.apkg/state RESULTS:apps-state.txt
+Copy testinput:system-state-before.txt RESULTS:system-state-before.txt
+Copy testinput:apps-state-before.txt RESULTS:apps-state-before.txt
+Echo "ROOTID same system-root-identity-kept system-state.txt system-state-before.txt" >>RESULTS:results.txt
+Echo "ROOTID same apps-root-identity-kept apps-state.txt apps-state-before.txt" >>RESULTS:results.txt
+
+; Applications, sources, the user's settings and files.
+C:apkg >RESULTS:apps.txt list SYS:Packages
+Echo "CONTAINS fastfetch-kept apps.txt fastfetch $fastfetchv" >>RESULTS:results.txt
+Echo "CONTAINS eza-kept apps.txt eza $ezav" >>RESULTS:results.txt
+Echo "CONTAINS hello-kept apps.txt hello 1.1" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-fastfetch.txt verify SYS:Packages fastfetch --strict
+Echo "VERIFY fastfetch-verifies verify-fastfetch.txt" >>RESULTS:results.txt
+C:apkg >RESULTS:sources.txt source-list SYS:Packages
+Echo "CONTAINS aros-packages-kept sources.txt arospkg-index/channel/x86_64-aros-v1-native" >>RESULTS:results.txt
+Echo "CONTAINS repository-kept sources.txt $repochan" >>RESULTS:results.txt
+Copy ENVARC:acceptance-test.prefs RESULTS:setting.txt
+Echo "CONTAINS user-setting-kept setting.txt acceptance setting" >>RESULTS:results.txt
+Copy SYS:Users/Tester/notes.txt RESULTS:notes.txt
+Echo "CONTAINS user-file-kept notes.txt the user's notes" >>RESULTS:results.txt
+Copy SYS:Packages/fastfetch/acceptance.conf RESULTS:appconf.txt
+Echo "CONTAINS app-configuration-kept appconf.txt own configuration of fastfetch" >>RESULTS:results.txt
+
+; 12. The updated apkg and PkgManager at work.
+Execute testinput:startnet example.org
+C:apkg >RESULTS:install-wget.txt *>RESULTS:install-wget-errors.txt source-install SYS:Packages wget --yes
+Echo "STATUS updated-apkg-installs install-wget.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-wget.txt verify SYS:Packages wget --strict
+Echo "VERIFY wget-verifies verify-wget.txt" >>RESULTS:results.txt
+Run >NIL: SYS:Utilities/PkgManager --no-auto
+Wait 20
+testinput:pmcmd --job UPDATE >RESULTS:pm-refresh.txt
+Set r $RC
+Echo "status=$r." >RESULTS:pm-refresh-status.txt
+Echo "CONTAINS updated-pkgmanager-refreshes pm-refresh-status.txt status=0." >>RESULTS:results.txt
+testinput:pmcmd QUIT >NIL:
+Wait 5
+Status >RESULTS:tasks.txt
+Echo "LACKS updated-pkgmanager-quit tasks.txt PkgManager" >>RESULTS:results.txt
+C:apkg >NIL: flush SYS:
+Echo "done" >RESULTS:done

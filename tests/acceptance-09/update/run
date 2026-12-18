@@ -1,0 +1,22 @@
+; Acceptance of apkg 0.9 in a snapshot, part 2: the next revision's boot
+; ISO started with the installed disk beside it (AROS:). Its own command
+; S:apkg-update-system updates the installed system to the newer aros-base,
+; which brings a newer apkg and PkgManager in the same transaction. The
+; channel is read from a drawer of the test medium (CHANNEL=), as a
+; machine without network would.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute testinput:settings
+C:apkg >RESULTS:before.txt list AROS:
+Echo "CONTAINS disk-holds-the-candidate before.txt aros-base $snapversion revision $rev" >>RESULTS:results.txt
+Execute SYS:S/apkg-update-system AROS: CHANNEL=TESTINPUT:snapchan
+Set updrc $RC
+Echo "status=$updrc." >RESULTS:update-status.txt
+Echo "CONTAINS system-update-returns-0 update-status.txt status=0." >>RESULTS:results.txt
+C:apkg >RESULTS:after.txt list AROS:
+Echo "CONTAINS disk-holds-the-next-revision after.txt aros-base $snapversion revision $newrev" >>RESULTS:results.txt
+C:apkg >RESULTS:verify.txt verify AROS: aros-base --strict
+Echo "VERIFY updated-system-verifies verify.txt aros-base $snapversion" >>RESULTS:results.txt
+C:apkg >NIL: flush AROS:
+Echo "done" >RESULTS:done

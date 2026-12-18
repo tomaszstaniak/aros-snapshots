@@ -1,0 +1,108 @@
+; Acceptance of apkg 0.9 in a snapshot, part 1: the snapshot candidate
+; installed with InstallAROS, started from its disk for the first time.
+; What a user does from here on: PkgManager of the system, the AROS
+; Packages catalogue over HTTPS, an application installed in PkgManager
+; and one with apkg, settings and files of the user's own, a distribution
+; repository added (hello 1.0 installed), then Update all in PkgManager
+; brings hello 1.1. PkgManager quits cleanly. An author's LHA archive from
+; AROS Packages is unpacked by the system's apkg (an i386 package into a
+; root of its own: x86_64 ABIv1 has no LHA application in the catalogue).
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute testinput:settings
+
+; 3. The first start finished apkg; nothing was typed.
+If EXISTS SYS:System/apkg/finished
+  Echo "PASS installation-of-apkg-finished" >>RESULTS:results.txt
+Else
+  Echo "FAIL installation-of-apkg-finished" >>RESULTS:results.txt
+EndIf
+C:apkg >RESULTS:list-0.txt list SYS:
+Echo "CONTAINS system-is-the-candidate list-0.txt aros-base $snapversion revision $rev" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-0.txt verify SYS: aros-base --strict
+Echo "VERIFY system-verifies verify-0.txt aros-base $snapversion" >>RESULTS:results.txt
+C:apkg >RESULTS:sources-0.txt source-list SYS:Packages
+Echo "CONTAINS aros-packages-preset sources-0.txt arospkg-index/channel/x86_64-aros-v1-native" >>RESULTS:results.txt
+Copy SYS:.apkg/state RESULTS:system-state.txt
+Copy SYS:Packages/.apkg/state RESULTS:apps-state.txt
+
+; 4-5. PkgManager of the system; the catalogue from AROS Packages.
+Execute testinput:startnet example.org
+Run >NIL: SYS:Utilities/PkgManager --no-auto
+Wait 20
+testinput:pmcmd --job UPDATE >RESULTS:pm-refresh.txt
+Set r $RC
+Echo "status=$r." >RESULTS:pm-refresh-status.txt
+Echo "CONTAINS pkgmanager-refreshes-the-catalogue pm-refresh-status.txt status=0." >>RESULTS:results.txt
+C:apkg >RESULTS:search.txt *>RESULTS:search-errors.txt source-search SYS:Packages fastfetch
+Echo "CONTAINS catalogue-lists-applications search.txt fastfetch" >>RESULTS:results.txt
+
+; 6. An application installed in PkgManager, another with apkg (both ZIP
+; archives from their authors' servers).
+testinput:pmcmd --job INSTALL fastfetch >RESULTS:pm-install.txt
+Set r $RC
+Echo "status=$r." >RESULTS:pm-install-status.txt
+Echo "CONTAINS pkgmanager-installs pm-install-status.txt status=0." >>RESULTS:results.txt
+testinput:pmcmd QUIT >NIL:
+Wait 5
+C:apkg >RESULTS:install-eza.txt *>RESULTS:install-eza-errors.txt source-install SYS:Packages eza --yes
+Echo "STATUS apkg-installs install-eza.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:apps-1.txt list SYS:Packages
+Echo "CONTAINS fastfetch-installed apps-1.txt fastfetch $fastfetchv" >>RESULTS:results.txt
+Echo "CONTAINS eza-installed apps-1.txt eza $ezav" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-fastfetch.txt verify SYS:Packages fastfetch --strict
+Echo "VERIFY fastfetch-verifies verify-fastfetch.txt" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-eza.txt verify SYS:Packages eza --strict
+Echo "VERIFY eza-verifies verify-eza.txt" >>RESULTS:results.txt
+
+; 7. Settings and data of the user.
+Echo "acceptance setting" >ENVARC:acceptance-test.prefs
+MakeDir SYS:Users SYS:Users/Tester ALL >NIL:
+Echo "the user's notes" >SYS:Users/Tester/notes.txt
+Echo "own configuration of fastfetch" >SYS:Packages/fastfetch/acceptance.conf
+
+; 8. A distribution's repository (an additional source): trusted, listed,
+; hello 1.0 installed; Update all in PkgManager brings 1.1.
+testinput:confirm RESULTS:policy.txt C:apkg policy SYS:Packages TESTINPUT:apps-policy-b.json
+Set r $RC
+Echo "status=$r." >RESULTS:policy-status.txt
+Echo "CONTAINS repository-trusted policy-status.txt status=0." >>RESULTS:results.txt
+C:apkg >RESULTS:repo-add.txt *>RESULTS:repo-add-errors.txt source-add SYS:Packages "Acceptance Repo" $repourl $repochan --yes
+Echo "STATUS repository-added repo-add.txt ok" >>RESULTS:results.txt
+testinput:confirm RESULTS:hello-10.txt C:apkg channel-install SYS:Packages $repourl $repochan $reposnap $hello10
+C:apkg >RESULTS:apps-2.txt list SYS:Packages
+Echo "CONTAINS hello-1.0-installed apps-2.txt hello 1.0" >>RESULTS:results.txt
+Echo "a file of the user beside hello" >SYS:Packages/hello/user-file.txt
+Run >NIL: SYS:Utilities/PkgManager --no-auto --yes
+Wait 20
+testinput:pmcmd --job UPDATE >RESULTS:pm-refresh-2.txt
+testinput:pmcmd --job UPGRADEALL >RESULTS:pm-upgradeall.txt
+Set r $RC
+Echo "status=$r." >RESULTS:pm-upgradeall-status.txt
+Echo "CONTAINS update-all-done pm-upgradeall-status.txt status=0." >>RESULTS:results.txt
+C:apkg >RESULTS:apps-3.txt list SYS:Packages
+Echo "CONTAINS hello-updated-to-1.1 apps-3.txt hello 1.1" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-hello.txt verify SYS:Packages hello --strict
+Echo "VERIFY hello-1.1-verifies verify-hello.txt hello 1.1" >>RESULTS:results.txt
+If EXISTS SYS:Packages/hello/user-file.txt
+  Echo "PASS user-file-beside-the-app-kept" >>RESULTS:results.txt
+Else
+  Echo "FAIL user-file-beside-the-app-kept" >>RESULTS:results.txt
+EndIf
+; PkgManager quits and is gone.
+testinput:pmcmd QUIT >NIL:
+Wait 5
+Status >RESULTS:tasks.txt
+Echo "LACKS pkgmanager-quit tasks.txt PkgManager" >>RESULTS:results.txt
+
+; An author's LHA archive from AROS Packages, unpacked by the system's apkg.
+C:apkg >RESULTS:lha-setup.txt init RAM:lha i386-aros-v0-native testinput:policy-apps.json --yes
+C:apkg >>RESULTS:lha-setup.txt source-add RAM:lha "AROS Packages" https://raw.githubusercontent.com/tomaszstaniak/arospkg-index/channel/i386-aros-v0-native 8ae8d6d0bcfed28a6460bf6ce549525b --yes
+C:apkg >RESULTS:lha.txt *>RESULTS:lha-errors.txt source-install RAM:lha dirtree --yes
+Echo "STATUS lha-archive-installs lha.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:lha-verify.txt verify RAM:lha dirtree
+Echo "VERIFY lha-package-verifies lha-verify.txt" >>RESULTS:results.txt
+
+C:apkg >NIL: flush SYS:
+Echo "done" >RESULTS:done
