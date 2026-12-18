@@ -236,7 +236,7 @@ jobs:
           r="$ROOT/results"
           {
             echo '### Facts recorded in the guest'; echo '```'
-            cat "$r"/*/*/facts.txt "$r"/*/files/facts.txt 2>/dev/null; echo; cat "$r"/*/*/rc.txt "$r"/*/files/rc.txt 2>/dev/null
+            for f in "$r"/*/*/facts.txt "$r"/*/files/facts.txt "$r"/*/*/rc.txt "$r"/*/files/rc.txt; do [ -f "$f" ] && { echo "# ${f#$r/}"; cat "$f"; }; done
             echo '```'
             python3 - "$r" <<'PY'
           import json, sys, glob, os
