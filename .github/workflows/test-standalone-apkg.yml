@@ -70,9 +70,9 @@ jobs:
           gh release download "${{ inputs.snapshot }}" --pattern '*.iso' --dir "$ROOT/snapshot"
           short=$(echo "${{ inputs.snapshot }}" | cut -d- -f3); sha=$(gh api "repos/aros-development-team/AROS/commits/$short" -q .sha)
           git init -q "$ROOT/src" && cd "$ROOT/src"
-          for try in 1 2 3; do git fetch -q --depth 1 "$AROS_REPO" "$sha" && break; sleep 30; done
-          git checkout -q FETCH_HEAD
-          echo "key=toolchain-$TARGET-$(git ls-tree -r HEAD tools/crosstools configure | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+          for try in 1 2 3 4; do git fetch -q --depth 1 --filter=blob:none "$AROS_REPO" "$sha" && break; sleep 30; done
+          git rev-parse -q --verify FETCH_HEAD >/dev/null
+          echo "key=toolchain-$TARGET-$(git ls-tree -r FETCH_HEAD tools/crosstools configure | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
 
       - name: Restore the toolchain
         uses: actions/cache/restore@v4
