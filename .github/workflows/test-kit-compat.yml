@@ -68,18 +68,20 @@ jobs:
           prep "$ROOT/old"; prep "$ROOT/new"
           grep -E '^(iso|apkg|apkg_aros|pkgmanager_aros|aros_commit) ' "$ROOT/new/distribution.toml"
           # The published kit's own scripts.
-          ( cd "$ROOT/old" && python3 "$KIT/scripts/make-distribution.py" distribution.toml "$ROOT/old/repo-only.iso" --repository-only >/dev/null )
-          python3 "$KIT/scripts/make-distribution.py" "$ROOT/old/distribution.toml" "$ROOT/old/dist.iso" --local-repository > "$ROOT/old.log" 2>&1
-          old=$?
+          old=0
+          python3 "$KIT/scripts/make-distribution.py" "$ROOT/old/distribution.toml" "$ROOT/old/repo-only.iso" --repository-only > "$ROOT/old.log" 2>&1 &&
+            python3 "$KIT/scripts/make-distribution.py" "$ROOT/old/distribution.toml" "$ROOT/old/dist.iso" --local-repository >> "$ROOT/old.log" 2>&1 || old=$?
+          tail -n 6 "$ROOT/old.log"
           {
             echo "### The published kit ($(basename "$KIT")) and the candidate ISO"
             echo "exit status $old; last lines:"
             echo '```'; tail -n 6 "$ROOT/old.log"; echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           # The scripts of this commit.
-          python3 scripts/make-distribution.py "$ROOT/new/distribution.toml" "$ROOT/new/repo-only.iso" --repository-only >/dev/null
-          python3 scripts/make-distribution.py "$ROOT/new/distribution.toml" "$ROOT/new/dist.iso" --local-repository > "$ROOT/new.log" 2>&1
-          new=$?
+          new=0
+          python3 scripts/make-distribution.py "$ROOT/new/distribution.toml" "$ROOT/new/repo-only.iso" --repository-only > "$ROOT/new.log" 2>&1 &&
+            python3 scripts/make-distribution.py "$ROOT/new/distribution.toml" "$ROOT/new/dist.iso" --local-repository >> "$ROOT/new.log" 2>&1 || new=$?
+          tail -n 6 "$ROOT/new.log"
           {
             echo "### The scripts of this commit and the candidate ISO"
             echo "exit status $new"

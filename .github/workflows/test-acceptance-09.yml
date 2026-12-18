@@ -126,7 +126,7 @@ jobs:
           tail -n 1 "$ROOT/make-cand.log"; tail -n 1 "$ROOT/make-next.log"
           # What the candidate signed again differs in from the candidate ISO.
           xorriso -osirrox on:auto_chmod_on -indev "$CAND_ISO" -extract / "$ROOT/t-orig" >/dev/null 2>&1; chmod -R u+w "$ROOT/t-orig"
-          python3 - "$ROOT/t-orig" "$ROOT/w-cand/tree" >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          python3 - "$ROOT/t-orig" "$ROOT/w-cand/tree" <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
           import hashlib, os, sys
           from pathlib import Path
           a, b = Path(sys.argv[1]), Path(sys.argv[2])
@@ -140,9 +140,10 @@ jobs:
               return out
           x, y = inv(a), inv(b)
           diff = sorted(n for n in set(x) | set(y) if x.get(n) != y.get(n))
-          allowed = ('.apkg', 'Packages', 'System/apkg/', 'S/SystemPolicy', 'boot.catalog')
+          # S/Release names the run that made the image; it is part of the setup.
+          allowed = ('.apkg', 'Packages', 'System/apkg/', 'S/SystemPolicy', 'S/Release', 'boot.catalog')
           other = [n for n in diff if not n.startswith(allowed)]
-          print(f"- candidate signed again with this run's keys: {len(diff)} files differ from the candidate ISO, all apkg records, seed or trust policy" if not other
+          print(f"- candidate signed again with this run's keys: {len(diff)} files differ from the candidate ISO, all apkg records, seed, trust policy or S/Release: {', '.join(diff[:12])}" if not other
                 else f"- candidate signed again: files differ beyond apkg's records: {other[:20]}")
           sys.exit(1 if other else 0)
           PY
