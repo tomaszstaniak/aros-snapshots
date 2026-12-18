@@ -39,6 +39,9 @@ on:
       newer_ref:
         description: Its commit
         default: d0e7329f79917f4f9f13e42e1fb65608ceea7be3
+      newer_mark:
+        description: Appended to the version lines of the next revision's apkg and PkgManager (test builds only), so their replacement shows in the bytes even with the same engine commit; empty leaves them as they are
+        default: next-revision-test
 
 env:
   AROS_REPO: https://github.com/aros-development-team/AROS
@@ -104,6 +107,15 @@ jobs:
           clone "$APKG_REPO" "$ROOT/apkg-src" "$APKG_COMMIT"; ln -s "$(engine "$ROOT/apkg-src")" "$ROOT/apkg"
           make -s -C "$ROOT/apkg" build/apkg
           clone "${{ inputs.newer_repo }}" "$ROOT/newer-src" "${{ inputs.newer_ref }}"; newer=$(engine "$ROOT/newer-src")
+          mark="${{ inputs.newer_mark }}"
+          if [ -n "$mark" ]; then
+            # TEST BUILD: only the version lines change, so the next revision's
+            # apkg and PkgManager differ in their bytes from the candidate's.
+            sed -i "s/apkg-fusion 0.1.0-alpha (common engine/apkg-fusion 0.1.0-alpha+$mark (common engine/" "$newer/src/apkg/main.c"
+            sed -i "s/^#define PM_VERSION \"0.9.0\"/#define PM_VERSION \"0.9.0+$mark\"/" "$newer/components/arospkg/src/pkgmanager/main.c"
+            grep -q "+$mark" "$newer/src/apkg/main.c" && grep -q "+$mark" "$newer/components/arospkg/src/pkgmanager/main.c"
+            echo "- next revision's apkg and PkgManager: version lines marked +$mark (test build)" >> "$GITHUB_STEP_SUMMARY"
+          fi
           xorriso -osirrox on:auto_chmod_on -indev "$CAND_ISO" -extract /Developer "$ROOT/sdk" >/dev/null 2>&1; chmod -R u+w "$ROOT/sdk"
           ( cd "$newer" && AROS_V1_TC="$ROOT/toolchain" AROS_V1_SDK="$ROOT/sdk" OUT="$ROOT/newer-bin" sh tools/build-pkgmanager-mainline.sh >/dev/null )
           echo "- next revision's engine: ${{ inputs.newer_repo }} $(git -C "$ROOT/newer-src" rev-parse --short HEAD); \`apkg --version\` of the host build: $(cd "$newer" && make -s build/apkg >/dev/null && ./build/apkg --version)" >> "$GITHUB_STEP_SUMMARY"
@@ -198,6 +210,7 @@ jobs:
             echo "SetEnv reposnap $reposnap"; echo "SetEnv hello10 $hello10"
             echo "SetEnv fastfetchv $ffv"; echo "SetEnv ezav $ezv"
             echo "SetEnv apkgsha $APKGSHA"; echo "SetEnv pmsha $PMSHA"
+            m="${{ inputs.newer_mark }}"; echo "SetEnv apkgmark ${m:+0.1.0-alpha+}${m:-contract}"
           } > "$ROOT/settings"
           cat "$ROOT/settings" >> "$GITHUB_STEP_SUMMARY"
           for part in first update after; do

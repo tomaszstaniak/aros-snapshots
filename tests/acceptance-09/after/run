@@ -19,6 +19,7 @@ Echo "SHA256 apkg-is-the-newer-one apkg.bin $apkgsha" >>RESULTS:results.txt
 Copy SYS:Utilities/PkgManager RESULTS:pkgmanager.bin
 Echo "SHA256 pkgmanager-is-the-newer-one pkgmanager.bin $pmsha" >>RESULTS:results.txt
 C:apkg >RESULTS:apkg-version.txt --version
+Echo "CONTAINS apkg-says-the-next-revision apkg-version.txt $apkgmark" >>RESULTS:results.txt
 Copy SYS:.apkg/state RESULTS:system-state.txt
 Copy SYS:Packages/.apkg/state RESULTS:apps-state.txt
 Copy testinput:system-state-before.txt RESULTS:system-state-before.txt
