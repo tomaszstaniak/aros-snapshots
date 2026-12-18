@@ -14,7 +14,15 @@
 #   CHANNEL_KNOWN_HOSTS  the server's line for known_hosts
 #   CHANNEL_HOST         host name; CHANNEL_USER the deploy user
 #   CHANNEL_KEEP         builds of aros-base kept in the channel (default 7)
+#   CHANNEL_REVISION     the revision of aros-base (default 1): the revision
+#                        of the snapshot of the same AROS commit
 #   CHANNEL_LOCAL        for a test: a local drawer standing in for the server
+#   PREBUILT_CHANNEL     a channel drawer that already holds the signed
+#                        aros-base to publish (the one a snapshot ISO
+#                        registers, made by make-distribution.py with the
+#                        same keys); it is added as it is instead of being
+#                        packed again from <system-tree>. PREBUILT_KEYS is
+#                        the keys drawer it was made with (its policy.json).
 #
 # The deploy user may only run rsync inside the channel root, which holds
 # the drawers nightly/ and stable/; the channel of a line and platform lies
@@ -60,8 +68,29 @@ fi
 
 pruned=$(python3 "$here/scripts/prune-channel.py" --directory "$ch" --keep $((keep - 1)) --id "$id" \
   --sign "$work/keys/channel.key" --apkg-source "$apkg")
-python3 "$here/scripts/make-system-channel.py" --tree "$tree" --version "$version" --platform "$platform" \
-  --apkg-source "$apkg" --keys "$work/keys" --channel "$ch" > "$work/package.json"
+if [ -n "${PREBUILT_CHANNEL:-}" ]; then
+  pkg=$(python3 - "$PREBUILT_CHANNEL" "$version" "$work/package.json" <<'PY'
+import json, sys
+from pathlib import Path
+ch, version, out = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
+cur = (ch / 'current').read_text().strip()
+entries = json.loads((ch / 'snapshots' / cur / 'channel.json').read_text())['body']['entries']
+e = [e for e in entries if e['descriptor']['body']['name'] == 'aros-base']
+if len(e) != 1 or e[0]['descriptor']['body']['version'] != version:
+    sys.exit(f'{ch}: no aros-base {version} to publish')
+e = e[0]
+body = e['descriptor']['body']
+json.dump({'name': 'aros-base', 'version': body['version'], 'revision': int(body['revision'])}, open(out, 'w'))
+print(ch / 'archives' / (e['archive']['sha256'] + '.pkg'))
+PY
+)
+  python3 "$apkg/tools/apkg-channel" "$pkg" --directory "$ch" --id "$id" --sign "$work/keys/channel.key" \
+    --engine "$apkg/build/apkg" >/dev/null
+  cp "${PREBUILT_KEYS:?the keys drawer of PREBUILT_CHANNEL}/policy.json" "$work/keys/policy.json"
+else
+  python3 "$here/scripts/make-system-channel.py" --tree "$tree" --version "$version" --platform "$platform" \
+    --revision "${CHANNEL_REVISION:-1}" --apkg-source "$apkg" --keys "$work/keys" --channel "$ch" > "$work/package.json"
+fi
 after=$(cat "$ch/current")
 rm -f "$ch/.publish.lock"
 
@@ -92,6 +121,6 @@ rsync -rq --existing --ignore-existing --delete "$keepdir/archives" "$keepdir/sn
 python3 - "$work/package.json" "$pruned" "$line" "$platform" <<'PY'
 import json, sys
 p, pr = json.load(open(sys.argv[1])), json.loads(sys.argv[2])
-print(f"Published {p['name']} {p['version']} into the {sys.argv[3]} channel for {sys.argv[4]}"
+print(f"Published {p['name']} {p['version']} revision {p.get('revision', 1)} into the {sys.argv[3]} channel for {sys.argv[4]}"
       + (f"; dropped {', '.join(pr['dropped'])}" if pr.get('dropped') else ''))
 PY

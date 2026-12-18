@@ -1,0 +1,19 @@
+# The checks tests/snapshot-installed/run must report.
+installation-of-apkg-finished
+finish-log-says-finished
+first-start-step-removed
+aros-base-registered
+no-separate-apkg-package
+system-verifies
+system-update-channel
+system-update-address
+release-names-the-revision
+release-names-the-commit
+aros-packages-listed
+no-temporary-address
+catalogue-searchable
+aros-packages-trusted-for-applications
+aros-packages-not-trusted-for-the-system
+apkg-starts
+pkgmanager-present
+pkgmanager-has-an-icon

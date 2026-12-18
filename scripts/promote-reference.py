@@ -98,12 +98,14 @@ def dump(obj):
 def nightly_parts(target, snapshot):
     """The nightly's release tag, date and short commit, and the prefix of
     this target's files in it."""
-    m = re.fullmatch(r'(raspi-)?snapshot-([0-9]{8})-([0-9a-f]{8})', snapshot)
+    # A revision of a nightly (same AROS commit, a newer build of the
+    # snapshot's own part) ends in -rN; its files carry the same suffix.
+    m = re.fullmatch(r'(raspi-)?snapshot-([0-9]{8})-([0-9a-f]{8})(-r(?:[2-9]|[1-9][0-9]+))?', snapshot)
     if not m:
-        sys.exit(f'{snapshot}: not a nightly (snapshot-YYYYMMDD-abcdef12 or raspi-snapshot-...)')
+        sys.exit(f'{snapshot}: not a nightly (snapshot-YYYYMMDD-abcdef12[-rN] or raspi-snapshot-...)')
     if bool(m.group(1)) != target.startswith('raspi'):
         sys.exit(f'{snapshot} is not a nightly of {target}')
-    date, short = m.group(2), m.group(3)
+    date, short = m.group(2), m.group(3) + (m.group(4) or '')
     return snapshot, date, short, f'aros-{target}-{date}-{short}'
 
 
@@ -244,8 +246,8 @@ def prepare(name, target, snapshot, out):
 
     manifest = json.loads((drawer / f'{prefix}-manifest.json').read_text())
     commit, commit_date = manifest['sources']['commit'], manifest['sources'].get('commit_date')
-    if not re.fullmatch(r'[0-9a-f]{40}', commit or '') or not commit.startswith(short):
-        sys.exit(f'{prefix}-manifest.json names commit {commit}, not the full commit of {short}')
+    if not re.fullmatch(r'[0-9a-f]{40}', commit or '') or not commit.startswith(short[:8]):
+        sys.exit(f'{prefix}-manifest.json names commit {commit}, not the full commit of {short[:8]}')
 
     try:
         body = json.loads(fetch(f'{API}/releases/tags/{tag}')).get('body') or ''

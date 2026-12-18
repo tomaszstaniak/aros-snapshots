@@ -1,0 +1,61 @@
+; Runs on a system installed by InstallAROS from a snapshot ISO, started
+; from its disk for the first time. A snapshot's ISO comes with apkg set
+; up: InstallAROS's post-install step (or this first start) moved apkg's
+; records into place, so the installed system is the registered aros-base
+; of the snapshot, verifies, names the Snapshots channel as its update
+; source, trusts it and AROS Packages, and has an applications root with
+; AROS Packages listed. Nothing is typed in a Shell for it.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute testinput:settings
+
+If EXISTS SYS:System/apkg/finished
+  Echo "PASS installation-of-apkg-finished" >>RESULTS:results.txt
+Else
+  Echo "FAIL installation-of-apkg-finished" >>RESULTS:results.txt
+EndIf
+Copy SYS:System/apkg/finish.log RESULTS:finish.log
+Echo "CONTAINS finish-log-says-finished finish.log Finished: apkg manages SYS:" >>RESULTS:results.txt
+If EXISTS SYS:Prefs/Env-Archive/SYS/Packages/apkg-setup
+  Echo "FAIL first-start-step-removed" >>RESULTS:results.txt
+Else
+  Echo "PASS first-start-step-removed" >>RESULTS:results.txt
+EndIf
+
+; The system: aros-base of this snapshot, with apkg and PkgManager in it.
+C:apkg >RESULTS:list.txt *>RESULTS:list-errors.txt list SYS:
+Echo "CONTAINS aros-base-registered list.txt aros-base $snapversion revision $snaprev" >>RESULTS:results.txt
+Echo "LACKS no-separate-apkg-package list.txt apkg $snapversion revision" >>RESULTS:results.txt
+C:apkg >RESULTS:verify.txt *>RESULTS:verify-errors.txt verify SYS: aros-base --strict
+Echo "VERIFY system-verifies verify.txt aros-base $snapversion" >>RESULTS:results.txt
+C:apkg >RESULTS:system-source.txt *>RESULTS:system-source-errors.txt system-source SYS:
+Echo "CONTAINS system-update-channel system-source.txt $syschannel" >>RESULTS:results.txt
+Echo "CONTAINS system-update-address system-source.txt $sysurl" >>RESULTS:results.txt
+Copy SYS:.apkg/state RESULTS:system-state.txt
+Copy SYS:S/Release RESULTS:release.txt
+Echo "CONTAINS release-names-the-revision release.txt $snapversion revision $snaprev" >>RESULTS:results.txt
+Echo "CONTAINS release-names-the-commit release.txt $aroscommit" >>RESULTS:results.txt
+
+; Applications: SYS:Packages with AROS Packages, searchable before the
+; first refresh (the kept index), trusted for applications only.
+C:apkg >RESULTS:sources.txt *>RESULTS:sources-errors.txt source-list SYS:Packages
+Echo "CONTAINS aros-packages-listed sources.txt raw.githubusercontent.com/tomaszstaniak/arospkg-index/channel/x86_64-aros-v1-native" >>RESULTS:results.txt
+Echo "LACKS no-temporary-address sources.txt on-forge" >>RESULTS:results.txt
+C:apkg >RESULTS:search.txt *>RESULTS:search-errors.txt source-search SYS:Packages fastfetch
+Echo "CONTAINS catalogue-searchable search.txt fastfetch" >>RESULTS:results.txt
+Copy SYS:Packages/.apkg/state RESULTS:apps-state.txt
+Echo "CONTAINS aros-packages-trusted-for-applications apps-state.txt fe83988c3db200517210a82e2ff40055" >>RESULTS:results.txt
+Echo "LACKS aros-packages-not-trusted-for-the-system apps-state.txt 7321350c9d455e36f08f2ee464247a04" >>RESULTS:results.txt
+
+; apkg and PkgManager.
+C:apkg >RESULTS:apkg-version.txt --version
+Echo "CONTAINS apkg-starts apkg-version.txt contract" >>RESULTS:results.txt
+Version SYS:Utilities/PkgManager FULL >RESULTS:pkgmanager-version.txt
+Echo "CONTAINS pkgmanager-present pkgmanager-version.txt PkgManager" >>RESULTS:results.txt
+If EXISTS SYS:Utilities/PkgManager.info
+  Echo "PASS pkgmanager-has-an-icon" >>RESULTS:results.txt
+Else
+  Echo "FAIL pkgmanager-has-an-icon" >>RESULTS:results.txt
+EndIf
+Echo "done" >RESULTS:done

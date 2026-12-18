@@ -5,10 +5,18 @@ configured and built, and the SHA-256 of every published file.
     make-manifest.py --src SRC --target pc-x86_64 [--variant smp]
                      --configure "configure options" --compiler PATH
                      [--extra key=value ...] --artifacts DIR --out NAME-manifest.json
+                     [--revision N --reason TEXT --snapshots-commit SHA
+                      --arch x86_64 --abi v1 --aros-base VERSION]
 
 The source revisions are the AROS commit and the commit of every submodule
 checked out with it. The manifest does not list itself, any other manifest
 or SHA256SUMS: a file cannot hold its own checksum.
+
+"snapshot" says which build of the AROS commit this is: revision 1 is the
+first; a higher revision is the same AROS commit with a newer snapshot part
+(apkg, PkgManager, their setup, the scripts of this repository), and the
+reason says what changed. aros-base has the snapshot's date as its version
+and the snapshot's revision as its revision.
 """
 import argparse, hashlib, json, os, subprocess
 
@@ -34,6 +42,12 @@ ap.add_argument('--compiler', required=True)
 ap.add_argument('--extra', action='append', default=[])
 ap.add_argument('--artifacts', required=True)
 ap.add_argument('--out', required=True)
+ap.add_argument('--revision', type=int, default=1)
+ap.add_argument('--reason', default='')
+ap.add_argument('--snapshots-commit', default='')
+ap.add_argument('--arch', default='')
+ap.add_argument('--abi', default='')
+ap.add_argument('--aros-base', default='')
 a = ap.parse_args()
 
 submodules = []
@@ -57,6 +71,14 @@ manifest = {
         'commit': git(a.src, 'rev-parse', 'HEAD'),
         'commit_date': git(a.src, 'log', '-1', '--format=%cI'),
         'submodules': submodules,
+    },
+    'snapshot': {
+        'revision': a.revision,
+        'reason': a.reason or ('first build of this AROS commit' if a.revision == 1 else None),
+        'aros_snapshots_commit': a.snapshots_commit or None,
+        'arch': a.arch or None,
+        'abi': a.abi or None,
+        'aros_base': {'version': a.aros_base, 'revision': a.revision} if a.aros_base else None,
     },
     'build': {
         'configure': a.configure,

@@ -13,6 +13,8 @@ to the configuration file):
 
     name = "Example AROS"          # ISO volume name
     version = "1.0"                # your version of aros-base and apkg
+    revision = 1                   # optional: your build of that version (default 1);
+                                   # a higher revision of the same version is an update
     snapshot = "snapshot-20261213-ac8f8469"   # a nightly, or a published
                                    # reference snapshot by name: "YYYY.MM"
     # iso = "aros-pc-x86_64-20261213-ac8f8469.iso"   # or a local ISO instead
@@ -24,6 +26,11 @@ to the configuration file):
     apkg = "apkg-fusion"           # apkg source tree (built here with make)
     apkg_aros = "apkg"             # optional: the AROS apkg to ship as C:apkg
     pkgmanager_aros = "PkgManager" # optional: the AROS PkgManager, as Utilities/PkgManager
+    apkg_package = true            # optional: false keeps apkg and PkgManager inside
+                                   # aros-base instead of a package `apkg` of their own
+    volume = "Example AROS"        # optional: the ISO's volume name (default: name)
+    built_from = "<commit>"        # optional: recorded in SYS:S/Release (the commit
+                                   # of the scripts that made the image)
 
     [repository]                   # optional: your own software repository
     name = "Example AROS"
@@ -48,7 +55,10 @@ to the configuration file):
 What it does, in order:
 
 1. Takes the snapshot's ISO (downloaded once and checked against the
-   release's SHA256SUMS) and unpacks its files.
+   release's SHA256SUMS) and unpacks its files. A snapshot that already
+   comes with apkg set up (snapshots from 2026-12 on) is first brought back
+   to its plain system files: the records, the seed and the scripts of
+   that setup are left out, and the distribution's own are made below.
 2. Copies the overlay over them: branding, settings, your own files.
 3. Packs the result as two system packages signed with your keys and puts
    them into your channel: `apkg`, the package manager on its own, and
@@ -818,11 +828,14 @@ def resolve_snapshot(name, cache):
             sys.exit(f"{target['release']}/reference.json names another snapshot than the index")
         found['sha256'] = record['files'][target['iso']]
     else:
-        parts = name.split('-')
-        if len(parts) != 3 or parts[0] != 'snapshot':
+        # A revision of a snapshot (the same AROS commit, a newer build of
+        # the snapshot's own part) carries -rN; the first build has none.
+        m = re.fullmatch(r'snapshot-([0-9]{8})-([0-9a-f]{8})(-r([2-9]|[1-9][0-9]+))?', name)
+        if not m:
             sys.exit(f'snapshot must be a reference snapshot (YYYY.MM) or a nightly '
-                     f'(snapshot-YYYYMMDD-abcdef12), not {name}')
-        stem = f'aros-pc-x86_64-{parts[1]}-{parts[2]}'
+                     f'(snapshot-YYYYMMDD-abcdef12, or snapshot-YYYYMMDD-abcdef12-rN for a revision), not {name}')
+        parts = ['snapshot', m.group(1), m.group(2)]
+        stem = f'aros-pc-x86_64-{m.group(1)}-{m.group(2)}{m.group(3) or ""}'
         found = {'requested': name, 'reference': None, 'release': name, 'snapshot': name,
                  'commit': None, 'iso': f'{stem}.iso'}
         manifest = cache / f'{name}-manifest.json'
@@ -915,6 +928,43 @@ def merge_policy(policies):
 
 def public_key(apkg, key):
     return json.loads(run(apkg, 'key-public', key, quiet=True))['public_key']
+
+
+# What a snapshot's (or a distribution's) apkg setup adds to the plain
+# system files: apkg's records beside SYS:, the applications root, the
+# seed with its first-start scripts and the variable that starts them, and
+# the system commands. Left out when an image is made from such an ISO;
+# the build makes its own.
+INTEGRATION_TOP = ['.apkg', '.apkg-sources', 'Packages', 'Packages.apkg-sources', 'Packages.apkg-objects',
+                   SETUP_DRAWER, f'Prefs/Env-Archive/SYS/Packages/{SETUP_VARIABLE}',
+                   'S/Release', 'S/SystemPolicy', 'S/apkg-update-system', 'S/apkg-repair-system',
+                   'S/apkg-finish-install']
+POST_INSTALL_BLOCK = re.compile(r'\n; [^\n]*: finishes the installation of the package manager apkg on\n'
+                                r'; the new system, before its first start \(SYS:[^\n]*/Finish\)\.\n'
+                                r'Execute SYS:[^\n]*/Finish \$INSTALLEDSYS\nStack 40960\n')
+
+
+def strip_integration(tree):
+    """Brings an image with apkg set up back to its plain system files (see
+    INTEGRATION_TOP); returns what was left out. A plain snapshot loses
+    nothing."""
+    gone = []
+    for name in INTEGRATION_TOP + [p.name for p in tree.glob('.apkg-*')]:
+        p = tree / name
+        if p.exists() or p.is_symlink():
+            remove(p)
+            gone.append(name)
+    post = tree / POST_INSTALL_FILE
+    if post.exists():
+        text = post.read_text(errors='replace')
+        plain = POST_INSTALL_BLOCK.sub('', text)
+        if plain != text:
+            if plain.strip():
+                post.write_text(plain)
+            else:
+                post.unlink()
+            gone.append(f'{POST_INSTALL_FILE} (the apkg step)')
+    return sorted(set(gone))
 
 
 def check_address(what, address):
@@ -1032,9 +1082,9 @@ def engine_identity(apkg, apkg_src):
     when that is known (a checkout, or the KIT.json of a distribution kit)."""
     line = run(apkg, '--version', quiet=True).strip().splitlines()[0]
     commit = None
-    if (apkg_src / '.git').exists():
-        done = subprocess.run(['git', '-C', str(apkg_src), 'rev-parse', 'HEAD'], capture_output=True, text=True)
-        commit = done.stdout.strip() or None
+    done = subprocess.run(['git', '-C', str(apkg_src), 'rev-parse', 'HEAD'], capture_output=True, text=True)
+    if done.returncode == 0 and re.fullmatch(r'[0-9a-f]{40}', done.stdout.strip()):
+        commit = done.stdout.strip()
     elif (apkg_src.parent / 'KIT.json').exists():
         commit = json.loads((apkg_src.parent / 'KIT.json').read_text()).get('apkg_fusion')
     return {'version': line, 'commit': commit}
@@ -1047,7 +1097,8 @@ def release_identity(c, snap, engine, channel_id):
     the AROS sources, the platform, apkg and the system's update channel.
     The distribution's version is its own; it is neither the snapshot's
     date nor the ABI."""
-    return {'distribution': c['name'], 'version': c['version'],
+    return {'distribution': c['name'], 'version': c['version'], 'revision': int(c.get('revision', 1)),
+            'built_from': c.get('built_from'),
             'snapshot': snap['snapshot'], 'reference_snapshot': snap['reference'],
             'aros_commit': snap['commit'], 'platform': PLATFORM, 'arch': 'x86_64', 'abi': 'ABIv1',
             'apkg': engine['version'], 'apkg_commit': engine['commit'],
@@ -1055,14 +1106,17 @@ def release_identity(c, snap, engine, channel_id):
 
 
 def release_text(ident):
-    rows = [('Distribution', ident['distribution']), ('Version', ident['version']),
+    rows = [('Distribution', ident['distribution']),
+            ('Version', f"{ident['version']} revision {ident.get('revision', 1)}"),
             ('Base snapshot', ident['snapshot'] or 'not recorded (built from a local ISO)'),
             ('Reference snapshot', ident['reference_snapshot'] or 'none (a nightly)'),
             ('AROS commit', ident['aros_commit'] or 'not recorded'),
             ('Platform', f"{ident['platform']} ({ident['arch']}, {ident['abi']})"),
-            ('apkg', ident['apkg'] + (f" (apkg-fusion {ident['apkg_commit']})" if ident['apkg_commit'] else '')),
+            ('apkg', ident['apkg'] + (f" (engine commit {ident['apkg_commit']})" if ident['apkg_commit'] else '')),
             ('System channel', ident['system_channel']),
             ('System updates from', ident['system_source'] or 'not set')]
+    if ident.get('built_from'):
+        rows.append(('Image made by', ident['built_from']))
     return ''.join(f'{k}: {v}\n' for k, v in rows) + \
         'Installed version of the system: C:apkg list SYS: (aros-base)\n'
 
@@ -1220,6 +1274,9 @@ def main():
     tree.mkdir(parents=True)
     run('xorriso', '-osirrox', 'on:auto_chmod_on', '-indev', iso, '-extract', '/', tree, quiet=True)
     make_writable(tree)
+    stripped = strip_integration(tree)
+    if stripped:
+        say(f"the ISO came with apkg set up; left out to start from its plain system: {', '.join(stripped)}")
     pristine = inventory(tree)
 
     for key, dest in (('apkg_aros', 'C/apkg'), ('pkgmanager_aros', 'Utilities/PkgManager')):
@@ -1257,9 +1314,14 @@ def main():
         before = post.read_text(errors='replace') if post.exists() else ''
         post.write_text(before + POST_INSTALL.format(name=c['name'], version=c['version'], drawer=SETUP_DRAWER))
 
-    say('packing apkg and aros-base into your channel')
-    present = [f for f in APKG_FILES if (tree / f).is_file()]
+    separate = c.get('apkg_package', True)
+    say('packing apkg and aros-base into your channel' if separate else 'packing aros-base (with apkg) into your channel')
+    present = [f for f in APKG_FILES if (tree / f).is_file()] if separate else []
+    revision = int(c.get('revision', 1))
+    if revision < 1:
+        sys.exit('revision is a whole number from 1')
     common = [sys.executable, HERE / 'make-system-channel.py', '--tree', tree, '--version', c['version'],
+              '--revision', str(revision),
               '--apkg-source', apkg_src, '--keys', keys, '--channel', channel, '--platform', PLATFORM]
     files = work / 'apkg-files.txt'
     files.write_text('\n'.join(present) + '\n')
@@ -1362,7 +1424,7 @@ def main():
     # anew around the tree: the snapshot's MBR area is taken from its image.
     (tree / 'boot.catalog').unlink(missing_ok=True)
     out.unlink(missing_ok=True)
-    run('xorriso', '-as', 'mkisofs', '-o', out, '-V', c['name'][:32], '-R',
+    run('xorriso', '-as', 'mkisofs', '-o', out, '-V', c.get('volume', c['name'])[:32], '-R',
         '-p', 'THE AROS DEV TEAM (WWW.AROS.ORG)', '-sysid', 'AROS-X86_64-PC',
         '--grub2-mbr', f'--interval:local_fs:0s-15s:zero_mbrpt,zero_gpt,zero_apm:{iso}',
         '--protective-msdos-label', '-partition_cyl_align', 'off',
@@ -1371,7 +1433,9 @@ def main():
         '-boot-info-table', '--grub2-boot-info',
         '-eltorito-alt-boot', '-e', 'efi.img', '-no-emul-boot', tree, quiet=True)
     result = {'iso': out.name, 'bytes': out.stat().st_size, 'sha256': sha256(out),
-              'aros-base': base_pkg['version'], 'channel': str(channel), 'channel_id': channel_id,
+              'aros-base': base_pkg['version'], 'aros-base-revision': base_pkg['revision'],
+              'apkg_package': bool(tool_pkg), 'left_out_of_the_iso': stripped,
+              'channel': str(channel), 'channel_id': channel_id,
               'root_id': state_of(tree)['body']['root_id'], 'root_identity': identity,
               'release': identity_record}
     if (apps / '.apkg').exists():

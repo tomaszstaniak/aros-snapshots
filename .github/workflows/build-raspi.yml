@@ -18,6 +18,12 @@ on:
       apkg_ref:
         description: A trial with another apkg-fusion commit than .github/apkg-ref-nightly; never published, the release files are kept as an artifact
         default: ''
+      revision:
+        description: Empty for the first build of an AROS commit; 2 or more for a revision (the same AROS commit, a newer snapshot part)
+        default: ''
+      reason:
+        description: For a revision, what changed in the snapshot part (goes into the manifest and the release notes)
+        default: ''
       publish:
         description: Publish the variants that started as a release of this repository
         type: boolean
@@ -38,6 +44,10 @@ env:
 
   # apkg with system packages; the same pinned commit as the PC build.
   APKG_REPO: https://github.com/pomaros/apkg-fusion
+  # A revision of the snapshot of an AROS commit: -rN after the commit in
+  # every name (the first build has none), N as the revision of aros-base.
+  REV: ${{ inputs.revision || '1' }}
+  REVSUFFIX: ${{ (inputs.revision != '' && inputs.revision != '1') && format('-r{0}', inputs.revision) || '' }}
 
 jobs:
   toolchain:
@@ -55,6 +65,8 @@ jobs:
           if [ -n "$ref" ] && [ "${{ inputs.publish }}" = true ]; then
             echo "::error::a trial with another apkg-fusion commit is never published"; exit 1
           fi
+          case "$REV" in ''|*[!0-9]*|0*) echo "::error::revision is a whole number from 1"; exit 1 ;; esac
+          if [ "$REV" -gt 1 ] && [ -z "${{ inputs.reason }}" ]; then echo "::error::a revision needs a reason"; exit 1; fi
           echo "APKG_REF=${ref:-$(cat .github/apkg-ref-nightly)}" >> "$GITHUB_ENV"
 
       - name: Fetch sources
@@ -133,6 +145,8 @@ jobs:
           if [ -n "$ref" ] && [ "${{ inputs.publish }}" = true ]; then
             echo "::error::a trial with another apkg-fusion commit is never published"; exit 1
           fi
+          case "$REV" in ''|*[!0-9]*|0*) echo "::error::revision is a whole number from 1"; exit 1 ;; esac
+          if [ "$REV" -gt 1 ] && [ -z "${{ inputs.reason }}" ]; then echo "::error::a revision needs a reason"; exit 1; fi
           echo "APKG_REF=${ref:-$(cat .github/apkg-ref-nightly)}" >> "$GITHUB_ENV"
 
       - name: Fetch and pack the sources
@@ -147,9 +161,9 @@ jobs:
           git submodule update -q --init --recursive --depth 1
           cd "$GITHUB_WORKSPACE"
           day=$(TZ=UTC git -C "$ROOT/src" log -1 --date=format-local:%Y%m%d --format=%cd)
-          name="aros-$day-${SHA:0:8}-sources"
+          name="aros-$day-${SHA:0:8}$REVSUFFIX-sources"
           out="$ROOT/out" && mkdir -p "$out"
-          scripts/pack-sources.sh "$ROOT/src" "$out/$name.tar.xz" "aros-$day-${SHA:0:8}"
+          scripts/pack-sources.sh "$ROOT/src" "$out/$name.tar.xz" "aros-$day-${SHA:0:8}$REVSUFFIX"
           (cd "$out" && sha256sum "$name.tar.xz" > "$name-SHA256SUMS")
           ls -la "$out"
 
@@ -176,6 +190,8 @@ jobs:
           if [ -n "$ref" ] && [ "${{ inputs.publish }}" = true ]; then
             echo "::error::a trial with another apkg-fusion commit is never published"; exit 1
           fi
+          case "$REV" in ''|*[!0-9]*|0*) echo "::error::revision is a whole number from 1"; exit 1 ;; esac
+          if [ "$REV" -gt 1 ] && [ -z "${{ inputs.reason }}" ]; then echo "::error::a revision needs a reason"; exit 1; fi
           echo "APKG_REF=${ref:-$(cat .github/apkg-ref-nightly)}" >> "$GITHUB_ENV"
 
       - name: Free disk space
@@ -293,7 +309,7 @@ jobs:
           day=$(TZ=UTC git -C "$ROOT/src" log -1 --date=format-local:%Y%m%d --format=%cd)
           when=$(git -C "$ROOT/src" log -1 --format=%cI)
           suffix=$([ "${{ matrix.variant }}" = smp ] && echo "-smp" || true)
-          name="aros-$TARGET$suffix-$day-${SHA:0:8}"
+          name="aros-$TARGET$suffix-$day-${SHA:0:8}$REVSUFFIX"
           out="$ROOT/out" && mkdir -p "$out"
           scripts/pack-tree.sh "$TREE" "$out/$name-system.tar.xz" "$name" "$when"
           scripts/pack-tree.sh "$TREE/Developer" "$out/$name-sdk.tar.xz" "$name-sdk" "$when"
@@ -303,8 +319,10 @@ jobs:
             --variant "$([ "${{ matrix.variant }}" = smp ] && echo smp || true)" \
             "--configure=$OPTIONS" --compiler "$(ls "$ROOT"/toolchain/bin/clang 2>/dev/null || ls "$ROOT"/toolchain/*/bin/clang | head -n 1)" \
             --extra "qemu_start=$(python3 -c "import json;print(json.load(open('$ROOT/start-test/report.json'))['boot_seconds'])") s" \
-            --extra "sources=aros-$day-${SHA:0:8}-sources.tar.xz" \
+            --extra "sources=aros-$day-${SHA:0:8}$REVSUFFIX-sources.tar.xz" \
             --extra "apkg=$APKG_REPO@$APKG_REF" \
+            --revision "$REV" --reason "${{ inputs.reason }}" --snapshots-commit "$GITHUB_SHA" \
+            --arch aarch64 --abi v1 --aros-base "$day" \
             --artifacts "$out" --out "$out/$name-manifest.json"
           (cd "$out" && sha256sum * > "$name-SHA256SUMS")
           ls -la "$out"
@@ -348,6 +366,8 @@ jobs:
           if [ -n "$ref" ] && [ "${{ inputs.publish }}" = true ]; then
             echo "::error::a trial with another apkg-fusion commit is never published"; exit 1
           fi
+          case "$REV" in ''|*[!0-9]*|0*) echo "::error::revision is a whole number from 1"; exit 1 ;; esac
+          if [ "$REV" -gt 1 ] && [ -z "${{ inputs.reason }}" ]; then echo "::error::a revision needs a reason"; exit 1; fi
           echo "APKG_REF=${ref:-$(cat .github/apkg-ref-nightly)}" >> "$GITHUB_ENV"
 
       - name: Fetch the variants that passed
@@ -368,7 +388,19 @@ jobs:
             exit 1
           fi
           day=$(ls "$src" | sed -n 's/^aros-\([0-9]\{8\}\)-.*/\1/p' | head -n 1)
-          tag="raspi-snapshot-$day-${SHA:0:8}"
+          tag="raspi-snapshot-$day-${SHA:0:8}$REVSUFFIX"
+          # A revision follows the one before it, and only when the snapshot
+          # part changed (as for the PC snapshot).
+          if [ "$REV" -gt 1 ] && ! gh release view "$tag" >/dev/null 2>&1; then
+            before="raspi-snapshot-$day-${SHA:0:8}"; [ "$REV" -gt 2 ] && before="$before-r$((REV - 1))"
+            gh release view "$before" >/dev/null 2>&1 || { echo "::error::revision $REV follows $before, which is not published"; exit 1; }
+            mkdir -p "$ROOT/before"
+            gh release download "$before" --pattern 'aros-raspi-aarch64-2*-manifest.json' --dir "$ROOT/before"
+            old=$(python3 -c "import json,sys;m=json.load(open(sys.argv[1]));print((m.get('snapshot') or {}).get('aros_snapshots_commit') or '', m['build'].get('apkg',''))" "$(ls "$ROOT"/before/*-manifest.json | head -n 1)")
+            if [ "$old" = "$GITHUB_SHA $APKG_REPO@$APKG_REF" ]; then
+              echo "::error::$before was built from the same aros-snapshots commit and apkg; a revision needs a change"; exit 1
+            fi
+          fi
           if gh release view "$tag" >/dev/null 2>&1; then
             have=$(gh release view "$tag" --json assets -q '.assets[].name')
           else
@@ -396,7 +428,7 @@ jobs:
           fi
           if [ -z "$have" ]; then
             printf 'Being published.\n' > "$ROOT/notes.md"
-            gh release create "$tag" --title "AROS raspi-aarch64 snapshot $day-${SHA:0:8}" --latest=false \
+            gh release create "$tag" --title "AROS raspi-aarch64 snapshot $day-${SHA:0:8}$REVSUFFIX" --latest=false \
               --notes-file "$ROOT/notes.md" "$new"/*
           else
             gh release upload "$tag" "$new"/*
@@ -405,7 +437,7 @@ jobs:
           all=$(gh release view "$tag" --json assets -q '.assets[].name')
           present=; missing=
           for v in plain smp; do
-            if printf '%s\n' "$all" | grep -q "^aros-$TARGET$([ $v = smp ] && echo -smp)-$day-${SHA:0:8}-system.tar.xz$"; then
+            if printf '%s\n' "$all" | grep -q "^aros-$TARGET$([ $v = smp ] && echo -smp)-$day-${SHA:0:8}$REVSUFFIX-system.tar.xz$"; then
               present="$present $v"
             else
               missing="$missing $v"
@@ -428,6 +460,10 @@ jobs:
             echo "The sources of the commit with their submodules are in \`-sources.tar.xz\`, with their own \`-SHA256SUMS\`."
             echo
             echo "Each variant was started on QEMU's raspi3b machine and passed the same system tests as the PC snapshot (Shell, RAM disk, Zune, datatypes, copying a drawer, apkg), typed into a Shell with the results written to a USB stick. The system includes apkg as \`C:apkg\`, with no channel set up. Nobody has tried it on a real Raspberry Pi. [Build and test run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)."
+            if [ "$REV" -gt 1 ]; then
+              echo
+              echo "Revision $REV of this AROS commit: ${{ inputs.reason }}"
+            fi
           } > "$ROOT/notes.md"
           gh release edit "$tag" --notes-file "$ROOT/notes.md"
           echo "Published [$tag]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$tag), added:$added; the release holds:$present" >> "$GITHUB_STEP_SUMMARY"
@@ -453,10 +489,10 @@ jobs:
           for v in $ADDED; do
             platform=$TARGET$([ "$v" = smp ] && echo -smp || true)
             archive=$(ls "$ROOT/variants/raspi-$v/out"/*-system.tar.xz)
-            version=$(basename "$archive" | sed -n 's/.*-\([0-9]\{8\}\)-[0-9a-f]\{8\}-system\.tar\.xz$/\1/p')
+            version=$(basename "$archive" | sed -n 's/.*-\([0-9]\{8\}\)-[0-9a-f]\{8\}\(-r[0-9]*\)\{0,1\}-system\.tar\.xz$/\1/p')
             rm -rf "$ROOT/tree-$v" && mkdir -p "$ROOT/tree-$v"
             tar -xJf "$archive" -C "$ROOT/tree-$v"
             tree=$(find "$ROOT/tree-$v" -mindepth 1 -maxdepth 1 -type d)
-            scripts/channel-publish.sh nightly "$platform" "$tree" "$version" \
+            CHANNEL_REVISION=$REV scripts/channel-publish.sh nightly "$platform" "$tree" "$version" \
               "$ROOT/apkg" "$ROOT/channel-publish-$v" | tee -a "$GITHUB_STEP_SUMMARY"
           done
