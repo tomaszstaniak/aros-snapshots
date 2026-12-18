@@ -86,5 +86,8 @@ Execute S:apkg-repair-system DH0:
 ```
 
 puts them back from the distribution's channel (kit 0.9.0-rc2 or later).
-Without a network, `C:apkg repair DH0: aros-base --yes` puts them back from
-the copies apkg keeps on the disk.
+It needs the network, or a copy of the channel given as `CHANNEL=`: an
+installed system does not keep copies of the system's own files, so
+`C:apkg repair DH0: aros-base --yes` without the channel stops with
+"store holds no bytes" and changes nothing. Applications are repaired
+offline from the copies kept beside `SYS:Packages`.
