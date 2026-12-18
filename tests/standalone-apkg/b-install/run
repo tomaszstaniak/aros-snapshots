@@ -12,8 +12,26 @@ If EXISTS SYS:.apkg
 Else
   Echo "PASS case-2-system-not-managed" >>RESULTS:results.txt
 EndIf
+; The self-extracting file downloaded with the system's own means: the
+; snapshot's C:apkg fetch, over HTTPS from the test server (its CA trusted
+; for this command only). Mainline AROS has no other downloader.
 MakeDir SYS:Downloads >NIL:
-Copy TESTINPUT:apkg-0.9.0-rc1 SYS:Downloads/apkg-0.9.0-rc1 ALL CLONE QUIET
+Copy TESTINPUT:ca.pem T:test-ca.pem QUIET
+SetEnv PKG_CAFILE T:test-ca.pem
+C:apkg >RESULTS:sfx-fetch.txt fetch https://example.org/dl/$sfxname SYS:Downloads/$sfxname
+UnSetEnv PKG_CAFILE
+Copy SYS:Downloads/$sfxname RESULTS:sfx-fetched.run QUIET
+Copy TESTINPUT:$sfxname RESULTS:sfx-published.run QUIET
+Echo "SAME sfx-downloaded-whole sfx-fetched.run sfx-published.run" >>RESULTS:results.txt
+List >RESULTS:sfx-protection.txt SYS:Downloads/$sfxname
+CD SYS:Downloads
+SYS:Downloads/$sfxname >RESULTS:sfx-run.txt
+Set st $RC
+If $st EQ 0 VAL
+  Echo "PASS sfx-downloaded-unpacks" >>RESULTS:results.txt
+Else
+  Echo "FAIL sfx-downloaded-unpacks" >>RESULTS:results.txt
+EndIf
 CD SYS:Downloads/apkg-0.9.0-rc1
 Delete >NIL: T:apkg-install.log QUIET
 Run >NIL: Execute Install

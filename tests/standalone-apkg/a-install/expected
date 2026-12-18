@@ -19,3 +19,12 @@ lha-app-whole
 zipdemo-1.0-installed
 zipdemo-1.0-whole
 update-all-nothing-newer
+sfx-unpacks-from-the-shell
+sfx-says-where
+sfx-second-run-refused
+sfx-second-run-says-why
+sfx-second-run-wrote-nothing
+sfx-damaged-file-refused
+sfx-damaged-file-says-why
+sfx-damaged-file-wrote-nothing
+sfx-no-leftover-in-t
