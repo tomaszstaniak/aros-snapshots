@@ -1,0 +1,47 @@
+; A copy of the prepared disk, as a user receives it, started for the first
+; time. Its identity is recorded; then the root ids are renewed for this
+; copy with apkg root-renew --if-copied (the snapshot's C:apkg first; the
+; kit's apkg if it has no such command: WORKAROUND, marked). The user adds a
+; file and changes a setting. $variant B also adds the maintainer's own
+; repository and installs its application with PkgManager.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute testinput:settings
+Execute testinput:startnet example.org
+Copy SYS:.apkg/state RESULTS:state-received.txt
+C:apkg >RESULTS:renew.txt *>RESULTS:renew-errors.txt root-renew SYS: --if-copied --yes
+Echo "renew-iso-apkg $RC" >>RESULTS:rc.txt
+If WARN
+  Echo "INFO root-renew-with-snapshot-apkg no (WORKAROUND: kit apkg)" >>RESULTS:facts.txt
+  testinput:apkg >RESULTS:renew-kit.txt *>RESULTS:renew-kit-errors.txt root-renew SYS: --if-copied --yes
+  Echo "renew-kit-apkg $RC" >>RESULTS:rc.txt
+Else
+  Echo "INFO root-renew-with-snapshot-apkg yes" >>RESULTS:facts.txt
+EndIf
+testinput:apkg >RESULTS:renew-apps.txt *>RESULTS:renew-apps-errors.txt root-renew SYS:Packages --if-copied --yes
+Copy SYS:.apkg/state RESULTS:state-copy.txt
+Copy SYS:Packages/.apkg/state RESULTS:apps-state-copy.txt
+MakeDir SYS:MyFiles >NIL:
+Echo "a file of my own" >SYS:MyFiles/note.txt
+Echo "# changed by the user" >>SYS:Prefs/Env-Archive/AROSTCP/timesync.conf
+If "$variant" EQ "B"
+  testinput:confirm RESULTS:policy-b.txt testinput:apkg policy SYS:Packages TESTINPUT:apps-policy-b.json
+  Echo "policy-b $RC" >>RESULTS:rc.txt
+  testinput:apkg >RESULTS:repo-add.txt *>RESULTS:repo-add-errors.txt source-add SYS:Packages "Example AROS" $repourl $repochan --yes
+  Echo "STATUS maintainers-repository-added repo-add.txt ok" >>RESULTS:results.txt
+  Run >NIL: SYS:Utilities/PkgManager --no-auto --yes
+  testinput:pmcmd --job UPDATE >RESULTS:pm-refresh.txt
+  testinput:pmcmd --job INSTALL hello >RESULTS:pm-install-hello.txt
+  If WARN
+    Echo "FAIL pkgmanager-installs-from-the-maintainers-repository" >>RESULTS:results.txt
+  Else
+    Echo "PASS pkgmanager-installs-from-the-maintainers-repository" >>RESULTS:results.txt
+  EndIf
+  testinput:pmcmd QUIT >NIL:
+  C:apkg >RESULTS:sources-b.txt source-list SYS:Packages
+  Echo "CONTAINS both-sources-listed sources-b.txt AROS Packages" >>RESULTS:results.txt
+EndIf
+Echo "PASS first-start-done" >>RESULTS:results.txt
+C:apkg >NIL: flush SYS:
+Echo "done" >RESULTS:done

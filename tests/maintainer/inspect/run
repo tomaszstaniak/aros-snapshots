@@ -1,0 +1,35 @@
+; Traditional maintainer, step 1: the public snapshot installed with
+; InstallAROS and started. What does it hold for apkg? Nothing is changed.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute testinput:settings
+C:apkg --version >RESULTS:apkg-version.txt
+Echo "apkg-version $RC" >>RESULTS:rc.txt
+C:apkg >RESULTS:list-sys.txt *>RESULTS:list-sys-errors.txt list SYS:
+Echo "list-sys $RC" >>RESULTS:rc.txt
+C:apkg >RESULTS:list-packages.txt *>RESULTS:list-packages-errors.txt list SYS:Packages
+Echo "list-packages $RC" >>RESULTS:rc.txt
+If EXISTS SYS:.apkg
+  Echo "INFO system-root-registered yes" >>RESULTS:facts.txt
+Else
+  Echo "INFO system-root-registered no" >>RESULTS:facts.txt
+EndIf
+If EXISTS SYS:Packages/.apkg
+  Echo "INFO apps-root-registered yes" >>RESULTS:facts.txt
+Else
+  Echo "INFO apps-root-registered no" >>RESULTS:facts.txt
+EndIf
+If EXISTS SYS:Utilities/PkgManager
+  Echo "INFO pkgmanager-present yes" >>RESULTS:facts.txt
+Else
+  Echo "INFO pkgmanager-present no" >>RESULTS:facts.txt
+EndIf
+If EXISTS SYS:S/Release
+  Echo "INFO release-file yes" >>RESULTS:facts.txt
+Else
+  Echo "INFO release-file no" >>RESULTS:facts.txt
+EndIf
+List SYS:Prefs/Env-Archive/SYS/Packages >RESULTS:package-startups.txt
+Echo "PASS inspected" >>RESULTS:results.txt
+Echo "done" >RESULTS:done

@@ -1,0 +1,14 @@
+; The public Snapshots channel, read from the public boot ISO's own C:apkg
+; (a throwaway root in RAM:, trusting the channel's published policy).
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute testinput:settings
+Execute testinput:startnet example.org
+C:apkg --version >RESULTS:apkg-version.txt
+C:apkg >RESULTS:init.txt *>RESULTS:init-errors.txt init RAM:probe x86_64-aros-v1-native TESTINPUT:nightly-policy.json --yes
+Echo "probe-init $RC" >>RESULTS:rc.txt
+C:apkg >RESULTS:inspect.txt *>RESULTS:inspect-errors.txt channel-inspect RAM:probe $puburl $pubchan
+Echo "STATUS public-snapshots-channel-read-and-verified inspect.txt ok" >>RESULTS:results.txt
+Echo "CONTAINS public-channel-offers-aros-base inspect.txt aros-base" >>RESULTS:results.txt
+Echo "done" >RESULTS:done

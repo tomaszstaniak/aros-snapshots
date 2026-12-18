@@ -1,0 +1,48 @@
+; Traditional maintainer, step 3: the registered system started from its
+; disk, with a network. The maintainer makes it a distribution with AROS
+; itself: PkgManager (WORKAROUND: its only public build is inside the
+; Distribution Kit), applications from AROS Packages through PkgManager, a
+; program from outside the catalogue, a library, a Zune class, a wallpaper,
+; a changed setting, changed system files, a drawer of their own and a line
+; in S:User-Startup. Then the state is recorded; nothing else is prepared.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute testinput:settings
+Execute testinput:startnet example.org
+Copy TESTINPUT:PkgManager SYS:Utilities/PkgManager QUIET
+Echo "INFO pkgmanager-from WORKAROUND: Distribution Kit 0.9.0-rc2 bin/PkgManager" >>RESULTS:facts.txt
+Run >NIL: SYS:Utilities/PkgManager --no-auto --yes
+testinput:pmcmd --job UPDATE >RESULTS:pm-refresh.txt
+testinput:pmcmd --job INSTALL eza >RESULTS:pm-install.txt
+If WARN
+  Echo "FAIL pkgmanager-installs-from-aros-packages" >>RESULTS:results.txt
+Else
+  Echo "PASS pkgmanager-installs-from-aros-packages" >>RESULTS:results.txt
+EndIf
+testinput:pmcmd QUIT >NIL:
+C:apkg >RESULTS:apps.txt list SYS:Packages
+; Outside apkg: a program, a library, a class, a wallpaper, a drawer.
+MakeDir SYS:Tools/MaintTool SYS:Distro SYS:Prefs/Presets/Wallpapers >NIL:
+Copy TESTINPUT:maint/MaintTool SYS:Tools/MaintTool/MaintTool QUIET
+Copy TESTINPUT:maint/maint.library SYS:Libs/maint.library QUIET
+Copy TESTINPUT:maint/Maint.mcc SYS:Classes/Zune/Maint.mcc QUIET
+Copy TESTINPUT:maint/wallpaper.png SYS:Prefs/Presets/Wallpapers/maint-wallpaper.png QUIET
+Echo "Example distribution, prepared on AROS" >SYS:Distro/About
+Echo "Assign Distro: SYS:Distro" >>SYS:S/User-Startup
+; A setting the system ships (Prefs/Env-Archive: configuration of aros-base),
+; once where the newer snapshot keeps it and once where it changes it.
+Echo "<!-- set by the maintainer -->" >>SYS:$cfgsame
+Echo "<!-- set by the maintainer -->" >>SYS:$cfgdiff
+; System files that are not configuration, changed by the maintainer:
+; one the newer snapshot keeps, one it changes.
+Protect SYS:$modsame +rwed QUIET
+Protect SYS:$moddiff +rwed QUIET
+Echo "; changed by the maintainer" >>SYS:$modsame
+Echo "; changed by the maintainer" >>SYS:$moddiff
+C:apkg >RESULTS:verify-custom.txt verify SYS: aros-base
+Copy SYS:.apkg/state RESULTS:state-master.txt
+Copy SYS:Packages/.apkg/state RESULTS:apps-state-master.txt
+Echo "PASS customized" >>RESULTS:results.txt
+C:apkg >NIL: flush SYS:
+Echo "done" >RESULTS:done

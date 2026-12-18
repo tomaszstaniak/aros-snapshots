@@ -1,0 +1,86 @@
+; The updated copy started from its own disk. What the update kept,
+; replaced or removed, file by file and setting by setting.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute testinput:settings
+Execute testinput:startnet example.org
+C:apkg --version >RESULTS:apkg-version.txt
+C:apkg >RESULTS:verify.txt verify SYS: aros-base --strict
+Echo "VERIFY system-is-the-newer-snapshot verify.txt aros-base $vnew" >>RESULTS:results.txt
+Copy SYS:.apkg/state RESULTS:state-after.txt
+Copy SYS:Packages/.apkg/state RESULTS:apps-state-after.txt
+; What the maintainer added outside apkg.
+If EXISTS SYS:Tools/MaintTool/MaintTool
+  Echo "PASS program-outside-apkg-kept" >>RESULTS:results.txt
+Else
+  Echo "FAIL program-outside-apkg-kept" >>RESULTS:results.txt
+EndIf
+If EXISTS SYS:Libs/maint.library
+  Echo "PASS added-library-kept" >>RESULTS:results.txt
+Else
+  Echo "FAIL added-library-kept" >>RESULTS:results.txt
+EndIf
+If EXISTS SYS:Classes/Zune/Maint.mcc
+  Echo "PASS added-class-kept" >>RESULTS:results.txt
+Else
+  Echo "FAIL added-class-kept" >>RESULTS:results.txt
+EndIf
+If EXISTS SYS:Prefs/Presets/Wallpapers/maint-wallpaper.png
+  Echo "PASS wallpaper-kept" >>RESULTS:results.txt
+Else
+  Echo "FAIL wallpaper-kept" >>RESULTS:results.txt
+EndIf
+If EXISTS SYS:Distro/About
+  Echo "PASS own-drawer-kept" >>RESULTS:results.txt
+Else
+  Echo "FAIL own-drawer-kept" >>RESULTS:results.txt
+EndIf
+Copy SYS:S/User-Startup RESULTS:user-startup.txt
+Echo "CONTAINS startup-entry-kept user-startup.txt Assign Distro:" >>RESULTS:results.txt
+Assign >RESULTS:assigns.txt
+Echo "CONTAINS startup-entry-runs assigns.txt Distro" >>RESULTS:results.txt
+; Settings of aros-base the maintainer changed (configuration).
+Copy SYS:$cfgsame RESULTS:cfg-same.txt
+Echo "CONTAINS maintainers-setting-kept-where-the-snapshot-kept-it cfg-same.txt set by the maintainer" >>RESULTS:results.txt
+Copy SYS:$cfgdiff RESULTS:cfg-diff.txt
+Echo "CONTAINS maintainers-setting-kept-where-the-snapshot-changed-it cfg-diff.txt set by the maintainer" >>RESULTS:results.txt
+; System files (not configuration) the maintainer changed: recorded as they are.
+Copy SYS:$modsame RESULTS:mod-same.txt
+Copy SYS:$moddiff RESULTS:mod-diff.txt
+; The user's own.
+If EXISTS SYS:MyFiles/note.txt
+  Echo "PASS users-file-kept" >>RESULTS:results.txt
+Else
+  Echo "FAIL users-file-kept" >>RESULTS:results.txt
+EndIf
+Copy SYS:Prefs/Env-Archive/AROSTCP/timesync.conf RESULTS:timesync.txt
+Echo "CONTAINS users-setting-kept timesync.txt changed by the user" >>RESULTS:results.txt
+; Applications, sources, apkg and PkgManager.
+C:apkg >RESULTS:apps.txt list SYS:Packages
+Echo "CONTAINS application-from-aros-packages-kept apps.txt eza" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-eza.txt verify SYS:Packages eza
+Echo "VERIFY application-verifies verify-eza.txt" >>RESULTS:results.txt
+C:apkg >RESULTS:sources.txt source-list SYS:Packages
+Echo "CONTAINS aros-packages-still-a-source sources.txt AROS Packages" >>RESULTS:results.txt
+If EXISTS SYS:Utilities/PkgManager
+  Echo "PASS pkgmanager-still-there" >>RESULTS:results.txt
+Else
+  Echo "FAIL pkgmanager-still-there" >>RESULTS:results.txt
+EndIf
+Run >NIL: SYS:Utilities/PkgManager --no-auto --yes
+testinput:pmcmd --job UPDATE >RESULTS:pm-refresh.txt
+testinput:pmcmd --job UPGRADEALL >RESULTS:pm-update-all.txt
+If WARN
+  Echo "FAIL pkgmanager-update-all-after-the-system-update" >>RESULTS:results.txt
+Else
+  Echo "PASS pkgmanager-update-all-after-the-system-update" >>RESULTS:results.txt
+EndIf
+testinput:pmcmd QUIT >NIL:
+If "$variant" EQ "B"
+  C:apkg >RESULTS:hello.txt info SYS:Packages hello version
+  Echo "CONTAINS application-of-the-maintainer-updated-after-the-system-update hello.txt 1.1" >>RESULTS:results.txt
+  C:apkg >RESULTS:sources-b.txt source-list SYS:Packages
+  Echo "CONTAINS maintainers-repository-still-a-source sources-b.txt Example AROS" >>RESULTS:results.txt
+EndIf
+Echo "done" >RESULTS:done

@@ -1,0 +1,14 @@
+; The copy's system updated to the newer snapshot, from that snapshot's boot
+; ISO (apkg never changes the system it runs from), with the policy the
+; maintainer kept on the disk: the same command for every copy.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute testinput:settings
+Execute testinput:startnet example.org
+C:apkg --version >RESULTS:apkg-version-iso.txt
+C:apkg >RESULTS:update.txt *>RESULTS:update-errors.txt channel-update AROS: $snapurl $snapchan aros-base --policy AROS:S/SnapshotsPolicy --yes
+Echo "STATUS system-updated-from-the-snapshots-channel update.txt $expect" >>RESULTS:results.txt
+C:apkg >RESULTS:verify.txt verify AROS: aros-base --strict
+C:apkg >NIL: flush AROS:
+Echo "done" >RESULTS:done

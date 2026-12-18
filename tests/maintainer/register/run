@@ -1,0 +1,38 @@
+; Traditional maintainer, step 2: from the boot ISO of the same snapshot,
+; the installed system (AROS:) is registered as aros-base of the Snapshots
+; channel (--takeover: its files are already there), with the ISO's own
+; C:apkg. The channel's policy is kept on the disk for later updates. Then
+; an application root SYS:Packages trusting AROS Packages for applications.
+; Where the snapshot's C:apkg cannot do a step, the same step is repeated
+; with apkg 0.9 from the Distribution Kit (WORKAROUND, marked in the facts).
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute testinput:settings
+Execute testinput:startnet example.org
+C:apkg --version >RESULTS:apkg-version-iso.txt
+C:apkg >RESULTS:takeover.txt *>RESULTS:takeover-errors.txt channel-update AROS: $snapurl $snapchan aros-base --policy TESTINPUT:snap-policy.json --target x86_64-aros-v1-native --takeover --yes
+Echo "STATUS registered-with-the-snapshot-iso-apkg takeover.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:verify.txt verify AROS: aros-base --strict
+Echo "VERIFY registered-as-the-installed-snapshot verify.txt aros-base $v1" >>RESULTS:results.txt
+Copy TESTINPUT:snap-policy.json AROS:S/SnapshotsPolicy QUIET
+; The application root with AROS Packages, with the ISO's C:apkg first.
+C:apkg >RESULTS:init-apps.txt *>RESULTS:init-apps-errors.txt init AROS:Packages x86_64-aros-v1-native TESTINPUT:apps-policy.json --yes
+Echo "init-apps-iso $RC" >>RESULTS:rc.txt
+C:apkg >RESULTS:source-add.txt *>RESULTS:source-add-errors.txt source-add AROS:Packages "AROS Packages" $apsurl $apschan --yes
+Echo "source-add-iso $RC" >>RESULTS:rc.txt
+C:apkg >RESULTS:sources-iso.txt *>RESULTS:sources-iso-errors.txt source-list AROS:Packages
+If NOT EXISTS AROS:Packages/.apkg
+  Echo "INFO apps-root-with-iso-apkg no (WORKAROUND: kit apkg used)" >>RESULTS:facts.txt
+  testinput:apkg >RESULTS:init-apps-kit.txt *>RESULTS:init-apps-kit-errors.txt init AROS:Packages x86_64-aros-v1-native TESTINPUT:apps-policy.json --yes
+  testinput:apkg >RESULTS:source-add-kit.txt *>RESULTS:source-add-kit-errors.txt source-add AROS:Packages "AROS Packages" $apsurl $apschan --yes
+Else
+  Echo "INFO apps-root-with-iso-apkg yes" >>RESULTS:facts.txt
+EndIf
+If EXISTS AROS:Packages/.apkg
+  Echo "PASS apps-root-made" >>RESULTS:results.txt
+Else
+  Echo "FAIL apps-root-made" >>RESULTS:results.txt
+EndIf
+C:apkg >NIL: flush AROS:
+Echo "done" >RESULTS:done
