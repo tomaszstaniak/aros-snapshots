@@ -33,6 +33,9 @@ on:
       variants:
         description: Variants as a JSON list (empty for all)
         default: ''
+      snapshot_iso_run:
+        description: A build run whose trial-release artifact gives the snapshot-iso medium instead of the public ISO (another apkg engine)
+        default: ''
 
 env:
   AROS_REPO: https://github.com/aros-development-team/AROS
@@ -143,7 +146,14 @@ jobs:
           k['public_key'] = base64.b64encode(bytes(raw)).decode()
           open(sys.argv[2], 'w').write(json.dumps(p, sort_keys=True, separators=(',', ':')))
           PY
-          mkdir -p "$ROOT/snapiso" && gh release download "${{ inputs.second }}" -R "$GITHUB_REPOSITORY" --pattern "*.iso" --dir "$ROOT/snapiso"
+          mkdir -p "$ROOT/snapiso"
+          if [ -n "${{ inputs.snapshot_iso_run }}" ]; then
+            gh run download "${{ inputs.snapshot_iso_run }}" -R "$GITHUB_REPOSITORY" -p "trial-release-*" -D "$ROOT/snapiso-dl"
+            find "$ROOT/snapiso-dl" -name '*.iso' -exec cp {} "$ROOT/snapiso/" \;
+            echo "- snapshot-iso medium: trial build of run ${{ inputs.snapshot_iso_run }}" >> "$GITHUB_STEP_SUMMARY"
+          else
+            gh release download "${{ inputs.second }}" -R "$GITHUB_REPOSITORY" --pattern "*.iso" --dir "$ROOT/snapiso"
+          fi
           cd "$GITHUB_WORKSPACE"
           xorriso -osirrox on:auto_chmod_on -indev "$(ls "$m"/out-1.0/*.iso)" -extract /Developer "$ROOT/sdk" >/dev/null 2>&1
           chmod -R u+w "$ROOT/sdk"
