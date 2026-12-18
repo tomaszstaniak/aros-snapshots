@@ -231,7 +231,7 @@ jobs:
         shell: bash
         run: |
           accel=tcg; if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; accel=kvm; fi
-          s="--summary $GITHUB_STEP_SUMMARY"; st="$ROOT/stage.sh"; fails=$(cat "$ROOT/failed-stages" 2>/dev/null | wc -l)
+          s="--summary $GITHUB_STEP_SUMMARY"; st="$ROOT/stage.sh"; fails=0; [ -f "$ROOT/failed-stages" ] && fails=$(wc -l < "$ROOT/failed-stages")
           snap() { rm -rf "$ROOT/www/snap" && mkdir -p "$ROOT/www/snap" && cp -R "$ROOT/$1/." "$ROOT/www/snap/"; }
           for c in A B C; do
             $st first-$c firststart "SetEnv variant $c"
