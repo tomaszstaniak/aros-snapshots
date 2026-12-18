@@ -30,13 +30,20 @@ Else
 EndIf
 TESTINPUT:apkg-0.9.0-rc1/apkg >RESULTS:verify-system.txt verify SYS: aros-base
 Echo "VERIFY system-still-whole verify-system.txt" >>RESULTS:results.txt
-C:apkg >RESULTS:sources.txt source-list SYS:Packages
+TESTINPUT:apkg-0.9.0-rc1/apkg >RESULTS:sources.txt source-list SYS:Packages
 Echo "CONTAINS aros-packages-is-a-source sources.txt $apschan" >>RESULTS:results.txt
-C:apkg >RESULTS:install-fastfetch.txt source-install SYS:Packages fastfetch --yes
-Echo "STATUS zip-app-with-the-system-apkg install-fastfetch.txt ok" >>RESULTS:results.txt
-Run >NIL: SYS:Tools/PackageManager/PkgManager --no-auto
+; The system's C:apkg is the snapshot's (20406a6): recorded, not used for
+; applications (it has no --yes; PkgManager is the way here).
+C:apkg >RESULTS:system-apkg-list.txt list SYS:Packages
+Run >NIL: SYS:Tools/PackageManager/PkgManager --no-auto --yes
+TESTINPUT:pmcmd >RESULTS:pm-refresh.txt --job UPDATE
+Echo "pm-refresh $RC" >>RESULTS:rc.txt
 TESTINPUT:pmcmd >RESULTS:pm-list.txt LIST
 Echo "CONTAINS pkgmanager-shows-the-catalogue pm-list.txt eza" >>RESULTS:results.txt
+TESTINPUT:pmcmd >RESULTS:pm-install.txt --job INSTALL fastfetch
+Echo "pm-install $RC" >>RESULTS:rc.txt
 TESTINPUT:pmcmd >NIL: QUIT
+TESTINPUT:apkg-0.9.0-rc1/apkg >RESULTS:verify-fastfetch.txt verify SYS:Packages fastfetch
+Echo "VERIFY zip-app-installed-by-pkgmanager verify-fastfetch.txt fastfetch 2.70.0" >>RESULTS:results.txt
 C:apkg >NIL: flush SYS:
 Echo "done" >RESULTS:done
