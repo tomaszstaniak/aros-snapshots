@@ -45,6 +45,10 @@ on:
       trial_run:
         description: The build run whose trial-release artifact copy B updates to (apkg d0e7329)
         default: '50003880851'
+      only_public:
+        description: Only the read of the public Snapshots channel
+        type: boolean
+        default: false
       kit_url:
         description: The kit PkgManager and apkg 0.9 come from
         default: https://github.com/tomaszstaniak/aros-snapshots/releases/download/kit-0.9.0-rc2/aros-distribution-kit-0.9.0-rc2.tar.gz
@@ -189,6 +193,7 @@ jobs:
           $st public public; $st inspect inspect; $st register register; $st customize customize
           python3 scripts/guest-test.py --iso "$(ls "$ROOT"/newer/*.iso)" --tests "$ROOT/in-public" --nic rtl8139 \
             --out "$ROOT/results/public" --accel "$accel" --run-timeout 600 --title "The public Snapshots channel over HTTPS, planned without changes (ISO's C:apkg and the kit's apkg)" $s || true
+          [ "${{ inputs.only_public }}" = true ] && exit 0
           python3 scripts/install-test.py --iso "$(ls "$ROOT"/older/*.iso)" --out "$ROOT/results/install" --accel "$accel" --keep-disk "$ROOT/disk.img" $s
           python3 scripts/install-test.py --run-on-disk "$ROOT/disk.img" --tests-input "$ROOT/in-inspect" --name inspect --nic rtl8139 \
             --title "The installed public snapshot: what it holds for apkg" --out "$ROOT/results/inspect" --accel "$accel" $s || true
@@ -199,6 +204,7 @@ jobs:
           for c in A B C; do cp "$ROOT/disk.img" "$ROOT/copy-$c.img"; done
 
       - name: Three copies, first start, updates, checks
+        if: ${{ !inputs.only_public }}
         shell: bash
         run: |
           accel=tcg; if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; accel=kvm; fi
