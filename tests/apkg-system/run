@@ -33,9 +33,14 @@ Else
 EndIf
 
 ; A plain copy of the system files, as an installed system that apkg has
-; never seen. The Developer drawer is not part of aros-base and stays behind.
+; never seen. The Developer drawer is not part of aros-base and stays behind,
+; and so do the records of an ISO that comes with apkg set up (its own
+; registration, applications root and first-start drawer).
 Date >RESULTS:time-1-copy-start.txt
-Copy SYS:~(Developer#?) Target: ALL CLONE QUIET
+Copy SYS:~(Developer#?|.apkg#?|Packages#?) Target: ALL CLONE QUIET
+If EXISTS Target:System/apkg
+  Delete >NIL: Target:System/apkg ALL QUIET
+EndIf
 Echo "rc=$RC" >RESULTS:copy-rc.txt
 Date >RESULTS:time-2-copy-end.txt
 If EXISTS Target:C/Copy
