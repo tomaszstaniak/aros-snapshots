@@ -1,0 +1,251 @@
+name: Acceptance of apkg 0.9 in a snapshot
+
+# One run through what a user of a snapshot does, on the candidate ISO of a
+# trial build (build.yml with apkg_ref, its trial-release artifact):
+#
+#   1-3. InstallAROS from the candidate, first start: apkg set up, nothing
+#        typed (tests/acceptance-09/first);
+#   4-8. PkgManager of the system, the AROS Packages catalogue, an
+#        application installed in PkgManager and one with apkg, the user's
+#        settings and files, a distribution repository added and Update all
+#        in PkgManager (hello 1.0 -> 1.1), PkgManager quits; an author's
+#        LHA archive unpacked by the system's apkg;
+#   9.   the next revision's boot ISO updates the installed system, with a
+#        newer apkg and PkgManager in aros-base (tests/acceptance-09/update);
+#   10-12. the disk started again: next revision, verify, the same root
+#        identities, applications, sources, settings and files; the updated
+#        apkg installs another application, the updated PkgManager starts,
+#        refreshes and quits (tests/acceptance-09/after).
+#
+# The next revision (N+1) is made here from the candidate ISO with
+# scripts/make-distribution.py in the snapshot mode build.yml uses, with
+# apkg and PkgManager built from newer_repo/newer_ref against the
+# candidate's SDK: a revision because the snapshot's part changed. Both
+# revisions must be signed with the same keys, and a trial's keys are not
+# kept, so the candidate is signed again here as revision N with this
+# run's keys: the summary lists every file in which that image differs
+# from the candidate ISO (only apkg's records, the seed and the trust
+# policy may).
+
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_run:
+        description: Run of build.yml whose trial-release artifact holds the candidate
+        required: true
+      newer_repo:
+        description: Repository of the engine of the next revision's apkg and PkgManager
+        default: https://github.com/pomaros/apkg-fusion
+      newer_ref:
+        description: Its commit
+        default: d0e7329f79917f4f9f13e42e1fb65608ceea7be3
+
+env:
+  AROS_REPO: https://github.com/aros-development-team/AROS
+  TARGET: pc-x86_64
+  ROOT: /home/runner/aros
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  user:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch the candidate
+        id: src
+        run: |
+          mkdir -p "$ROOT/cand"
+          gh run download "${{ inputs.candidate_run }}" --pattern 'trial-release-*' --dir "$ROOT/cand"
+          d=$(dirname "$(ls "$ROOT"/cand/*/*.iso)")
+          ( cd "$d" && sha256sum -c SHA256SUMS >/dev/null )
+          iso=$(ls "$d"/*.iso); manifest=$(ls "$d"/*-manifest.json)
+          read -r sha day rev apkg apkgc < <(python3 -c "
+          import json,sys
+          m=json.load(open(sys.argv[1]))
+          s=m.get('snapshot') or {}
+          print(m['sources']['commit'], (s.get('aros_base') or {}).get('version',''), s.get('revision',1), m['build']['apkg'], m['build'].get('apkg_commit',''))" "$manifest")
+          name=$(basename "$iso" .iso); name=${name#aros-$TARGET-}
+          {
+            echo "CAND_ISO=$iso"; echo "CAND_DIR=$d"; echo "SHA=$sha"; echo "DAY=$day"; echo "REV=$rev"
+            echo "NEWREV=$((rev + 1))"; echo "CAND_NAME=$name"
+            echo "APKG_REPO=${apkg%@*}"; echo "APKG_COMMIT=$apkgc"
+          } | tee -a "$GITHUB_ENV"
+          {
+            echo "### Candidate"
+            echo "- run ${{ inputs.candidate_run }}: \`$(basename "$iso")\`, SHA-256 \`$(sha256sum "$iso" | cut -c1-64)\`"
+            echo "- AROS \`$sha\`, aros-base $day revision $rev, apkg $apkg ($apkgc)"
+          } >> "$GITHUB_STEP_SUMMARY"
+          git init -q "$ROOT/src" && cd "$ROOT/src"
+          git fetch -q --depth 1 "$AROS_REPO" "$sha" && git checkout -q FETCH_HEAD
+          key=$(git ls-tree -r HEAD tools/crosstools configure | sha256sum | cut -c1-16)
+          echo "key=toolchain-$TARGET-$key" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the toolchain
+        uses: actions/cache/restore@v4
+        with:
+          path: /home/runner/aros/toolchain
+          key: ${{ steps.src.outputs.key }}
+          fail-on-cache-miss: true
+
+      - name: Install tools
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y qemu-system-x86 mtools xorriso netpbm openssl zlib1g-dev
+          echo "- $(qemu-system-x86_64 --version | head -1)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: The candidate signed again, and the next revision
+        shell: bash
+        run: |
+          set -euo pipefail
+          clone() { git init -q "$2" && git -C "$2" fetch -q --depth 1 "$1" "$3" && git -C "$2" checkout -q FETCH_HEAD; }
+          engine() { for d in . engine; do [ -f "$1/$d/tools/build-pkgmanager-mainline.sh" ] && { echo "$1/$d"; return; }; done; exit 1; }
+          clone "$APKG_REPO" "$ROOT/apkg-src" "$APKG_COMMIT"; ln -s "$(engine "$ROOT/apkg-src")" "$ROOT/apkg"
+          make -s -C "$ROOT/apkg" build/apkg
+          clone "${{ inputs.newer_repo }}" "$ROOT/newer-src" "${{ inputs.newer_ref }}"; newer=$(engine "$ROOT/newer-src")
+          xorriso -osirrox on:auto_chmod_on -indev "$CAND_ISO" -extract /Developer "$ROOT/sdk" >/dev/null 2>&1; chmod -R u+w "$ROOT/sdk"
+          ( cd "$newer" && AROS_V1_TC="$ROOT/toolchain" AROS_V1_SDK="$ROOT/sdk" OUT="$ROOT/newer-bin" sh tools/build-pkgmanager-mainline.sh >/dev/null )
+          echo "- next revision's engine: ${{ inputs.newer_repo }} $(git -C "$ROOT/newer-src" rev-parse --short HEAD); \`apkg --version\` of the host build: $(cd "$newer" && make -s build/apkg >/dev/null && ./build/apkg --version)" >> "$GITHUB_STEP_SUMMARY"
+          scripts/make-channel-keys.sh "$ROOT/apkg" "$ROOT/keys" "$TARGET" >/dev/null
+          conf() {  # REVISION [apkg_aros pkgmanager_aros]
+            echo 'name = "AROS Snapshots"'; echo 'volume = "AROS Live CD"'
+            echo "version = \"$DAY\""; echo "revision = $1"; echo "iso = \"$CAND_ISO\""
+            echo "snapshot = \"snapshot-$CAND_NAME\""; echo "aros_commit = \"$SHA\""
+            echo "built_from = \"tomaszstaniak/aros-snapshots $GITHUB_SHA (acceptance test)\""
+            echo "keys = \"$ROOT/keys\""; echo "channel = \"$ROOT/snapchan\""
+            echo 'system_source = "https://snapshots.invalid/nightly/pc-x86_64"'
+            echo "apkg = \"$ROOT/apkg\""; echo 'apkg_package = false'
+            [ -n "${2:-}" ] && { echo "apkg_aros = \"$2\""; echo "pkgmanager_aros = \"$3\""; }
+            echo; echo '[aros_packages]'; echo 'enabled = true'
+          }
+          conf "$REV" > "$ROOT/r-cand.toml"
+          conf "$NEWREV" "$ROOT/newer-bin/apkg" "$ROOT/newer-bin/PkgManager" > "$ROOT/r-next.toml"
+          python3 scripts/make-distribution.py "$ROOT/r-cand.toml" "$ROOT/iso/cand.iso" --work "$ROOT/w-cand" > "$ROOT/make-cand.log"
+          python3 scripts/make-distribution.py "$ROOT/r-next.toml" "$ROOT/iso/next.iso" --work "$ROOT/w-next" > "$ROOT/make-next.log"
+          tail -n 1 "$ROOT/make-cand.log"; tail -n 1 "$ROOT/make-next.log"
+          # What the candidate signed again differs in from the candidate ISO.
+          xorriso -osirrox on:auto_chmod_on -indev "$CAND_ISO" -extract / "$ROOT/t-orig" >/dev/null 2>&1; chmod -R u+w "$ROOT/t-orig"
+          python3 - "$ROOT/t-orig" "$ROOT/w-cand/tree" >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import hashlib, os, sys
+          from pathlib import Path
+          a, b = Path(sys.argv[1]), Path(sys.argv[2])
+          def inv(t):
+              out = {}
+              for d, _, fs in os.walk(t):
+                  for f in fs:
+                      p = Path(d) / f
+                      if not p.is_symlink():
+                          out[str(p.relative_to(t))] = hashlib.sha256(p.read_bytes()).hexdigest()
+              return out
+          x, y = inv(a), inv(b)
+          diff = sorted(n for n in set(x) | set(y) if x.get(n) != y.get(n))
+          allowed = ('.apkg', 'Packages', 'System/apkg/', 'S/SystemPolicy', 'boot.catalog')
+          other = [n for n in diff if not n.startswith(allowed)]
+          print(f"- candidate signed again with this run's keys: {len(diff)} files differ from the candidate ISO, all apkg records, seed or trust policy" if not other
+                else f"- candidate signed again: files differ beyond apkg's records: {other[:20]}")
+          sys.exit(1 if other else 0)
+          PY
+          for f in C/apkg Utilities/PkgManager; do
+            cmp "$ROOT/w-next/tree/$f" "$ROOT/newer-bin/$(basename $f)"
+          done
+          echo "APKGSHA=$(sha256sum "$ROOT/newer-bin/apkg" | cut -c1-64)" >> "$GITHUB_ENV"
+          echo "PMSHA=$(sha256sum "$ROOT/newer-bin/PkgManager" | cut -c1-64)" >> "$GITHUB_ENV"
+          echo "SNAPCHAN=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['channels']['pc-x86_64'])" "$ROOT/keys/identities.json")" >> "$GITHUB_ENV"
+
+      - name: A distribution repository, the guest's inputs, the server
+        shell: bash
+        run: |
+          set -euo pipefail
+          repochan=$(python3 tests/maintainer/prepare.py repo "$ROOT/apkg" "$ROOT/maint" 1.0 | sed -n 's/^SetEnv repochan //p')
+          python3 tests/maintainer/prepare.py repo "$ROOT/apkg" "$ROOT/maint" 1.1 >/dev/null
+          read -r reposnap hello10 < <(python3 - "$ROOT/maint/repo" <<'PY'
+          import hashlib, json, sys
+          from pathlib import Path
+          ch = Path(sys.argv[1]); cur = (ch / 'current').read_text().strip()
+          enc = lambda v: json.dumps(v, ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode()
+          e = json.loads((ch / 'snapshots' / cur / 'channel.json').read_text())['body']['entries']
+          one = [x for x in e if x['descriptor']['body']['version'] == '1.0']
+          print(cur, hashlib.sha256(enc(one[0]['descriptor'])).hexdigest())
+          PY
+          )
+          aps=https://raw.githubusercontent.com/tomaszstaniak/arospkg-index/channel
+          curl -fsSL -o "$ROOT/policy-apps.json" "$aps/policy-apps.json"
+          python3 tests/maintainer/prepare.py policy "$ROOT/policy-apps.json" "$ROOT/maint/repo-keys" "$ROOT/apps-policy-b.json" "$ROOT/apkg"
+          curl -fsSL "$aps/x86_64-aros-v1-native/current" > "$ROOT/apscur"
+          read -r ffv ezv < <(curl -fsSL "$aps/x86_64-aros-v1-native/snapshots/$(cat "$ROOT/apscur")/channel.json" | python3 -c "
+          import json,sys
+          e={x['descriptor']['body']['name']:x['descriptor']['body']['version'] for x in json.load(sys.stdin)['body']['entries']}
+          print(e['fastfetch'], e['eza'])")
+          for t in pmcmd confirm; do
+            "$ROOT/toolchain/x86_64-aros-gcc" --sysroot="$ROOT/sdk" -O2 -Wall -Werror=implicit-function-declaration tests/tools/$t.c -o "$ROOT/$t" -lrexxsyslib
+          done
+          c="$ROOT/https"; mkdir -p "$c" "$ROOT/www"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=acceptance test CA" -keyout "$c/ca.key" -out "$c/ca.pem" 2>/dev/null
+          openssl req -newkey rsa:2048 -nodes -subj "/CN=example.org" -keyout "$c/server.key" -out "$c/server.csr" 2>/dev/null
+          printf 'subjectAltName=DNS:example.org\n' > "$c/san.ext"
+          openssl x509 -req -in "$c/server.csr" -CA "$c/ca.pem" -CAkey "$c/ca.key" -CAcreateserial -days 2 -extfile "$c/san.ext" -out "$c/server.pem" 2>/dev/null
+          cp -R "$ROOT/maint/repo" "$ROOT/www/repo"
+          sudo nohup python3 scripts/https-serve.py --cert "$c/server.pem" --key "$c/server.key" --port 443 \
+            --map "/repo=$ROOT/www/repo" --log "$c/requests.log" > "$c/server.out" 2>&1 &
+          sleep 2
+          {
+            echo "SetEnv snapversion $DAY"; echo "SetEnv rev $REV"; echo "SetEnv newrev $NEWREV"
+            echo "SetEnv repourl https://example.org/repo"; echo "SetEnv repochan $repochan"
+            echo "SetEnv reposnap $reposnap"; echo "SetEnv hello10 $hello10"
+            echo "SetEnv fastfetchv $ffv"; echo "SetEnv ezav $ezv"
+            echo "SetEnv apkgsha $APKGSHA"; echo "SetEnv pmsha $PMSHA"
+          } > "$ROOT/settings"
+          cat "$ROOT/settings" >> "$GITHUB_STEP_SUMMARY"
+          for part in first update after; do
+            i="$ROOT/in-$part"; mkdir -p "$i"
+            cp tests/acceptance-09/$part/run tests/acceptance-09/$part/expected "$ROOT/settings" "$i/"
+          done
+          cp tests/kit-lifecycle/startnet "$ROOT/pmcmd" "$ROOT/confirm" "$ROOT/apps-policy-b.json" "$ROOT/policy-apps.json" "$ROOT/in-first/"
+          cat /etc/ssl/certs/ca-certificates.crt "$c/ca.pem" > "$ROOT/in-first/ca.pem"
+          cp -R "$ROOT/snapchan" "$ROOT/in-update/snapchan"
+          cp tests/kit-lifecycle/startnet "$ROOT/pmcmd" "$ROOT/in-first/ca.pem" "$ROOT/in-after/"
+
+      - name: "Steps 1-8: install the candidate, first start, applications"
+        shell: bash
+        run: |
+          accel=tcg
+          if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; accel=kvm; fi
+          echo "ACCEL=$accel" >> "$GITHUB_ENV"
+          python3 scripts/install-test.py --iso "$ROOT/iso/cand.iso" --out "$ROOT/results/install" \
+            --accel "$accel" --keep-disk "$ROOT/disk.img" --summary "$GITHUB_STEP_SUMMARY"
+          python3 scripts/install-test.py --run-on-disk "$ROOT/disk.img" --tests-input "$ROOT/in-first" --nic rtl8139 \
+            --name first --title "First start, PkgManager, AROS Packages, applications, Update all" \
+            --out "$ROOT/results/first" --accel "$accel" --run-timeout 2400 --summary "$GITHUB_STEP_SUMMARY"
+          python3 scripts/check-root-ids.py --iso "ISO" "$ROOT/make-cand.log" \
+            --disk "installation" "$ROOT/results/first/first" ISO >> "$GITHUB_STEP_SUMMARY"
+
+      - name: "Step 9: the next revision's ISO updates the system"
+        shell: bash
+        run: |
+          cp "$ROOT/results/first/first/system-state.txt" "$ROOT/in-after/system-state-before.txt"
+          cp "$ROOT/results/first/first/apps-state.txt" "$ROOT/in-after/apps-state-before.txt"
+          python3 scripts/guest-test.py --iso "$ROOT/iso/next.iso" --attach "$ROOT/disk.img" --tests "$ROOT/in-update" \
+            --out "$ROOT/results/update" --accel "$ACCEL" --run-timeout 3000 \
+            --title "The next revision's boot ISO updates the installed system (apkg and PkgManager with it)" \
+            --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: "Steps 10-12: restart, the system, the user's data, the updated apkg and PkgManager"
+        shell: bash
+        run: |
+          python3 scripts/install-test.py --run-on-disk "$ROOT/disk.img" --tests-input "$ROOT/in-after" --nic rtl8139 \
+            --name after --title "The updated system started from its disk" \
+            --out "$ROOT/results/after" --accel "$ACCEL" --run-timeout 1200 --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the results
+        if: always()
+        run: |
+          find "$ROOT/results" -name '*.ppm' | while read -r f; do pnmtopng "$f" > "${f%.ppm}.png" && rm "$f"; done
+          cp "$ROOT"/make-*.log "$ROOT/https/requests.log" "$ROOT/results/" 2>/dev/null || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: acceptance-09
+          retention-days: 14
+          path: /home/runner/aros/results

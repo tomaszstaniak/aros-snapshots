@@ -1,0 +1,66 @@
+name: make-distribution.py in the snapshot mode
+
+# A quick check of what build.yml does after the ISO is built, on a
+# published snapshot ISO (apkg and PkgManager from the published kit): the
+# ISO set up with apkg as one aros-base, a revision, and the same ISO given
+# again (an ISO that comes with apkg set up is brought back to its plain
+# files first).
+
+on:
+  workflow_dispatch:
+    inputs:
+      snapshot:
+        default: snapshot-20261213-ac8f8469
+
+env:
+  ROOT: /home/runner/aros
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  mode:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Inputs
+        run: |
+          sudo apt-get update -y && sudo apt-get install -y xorriso zlib1g-dev
+          mkdir -p "$ROOT/snap" "$ROOT/kit"
+          gh release download "${{ inputs.snapshot }}" --pattern '*.iso' --dir "$ROOT/snap"
+          curl -fsSL https://github.com/tomaszstaniak/aros-snapshots/releases/download/kit-0.9.0-rc2/aros-distribution-kit-0.9.0-rc2.tar.gz | tar -xzf - -C "$ROOT/kit"
+          kit=$(echo "$ROOT"/kit/aros-distribution-kit-*/ | sed 's#/$##')
+          echo "KIT=$kit" >> "$GITHUB_ENV"
+          ln -s "$kit/apkg-fusion" "$ROOT/apkg"
+          make -s -C "$ROOT/apkg" build/apkg
+          scripts/make-channel-keys.sh "$ROOT/apkg" "$ROOT/keys" pc-x86_64 >/dev/null
+      - name: Revision 2 and 3
+        shell: bash
+        run: |
+          set -euo pipefail
+          conf() {
+            echo 'name = "AROS Snapshots"'; echo 'volume = "AROS Live CD"'; echo 'version = "20261213"'
+            echo "revision = $1"; echo "iso = \"$2\""; echo 'snapshot = "snapshot-20261213-ac8f8469"'
+            echo 'aros_commit = "ac8f8469ba0c2a46f152dbffe4469bc22430d8a3"'; echo "keys = \"$ROOT/keys\""
+            echo "channel = \"$ROOT/chan\""; echo 'system_source = "https://snapshots.invalid/nightly/pc-x86_64"'
+            echo "apkg = \"$ROOT/apkg\""; echo 'apkg_package = false'
+            echo "apkg_aros = \"$KIT/bin/apkg\""; echo "pkgmanager_aros = \"$KIT/bin/PkgManager\""
+            echo; echo '[aros_packages]'; echo 'enabled = true'
+          }
+          conf 2 "$(ls "$ROOT"/snap/*.iso)" > "$ROOT/r2.toml"
+          python3 scripts/make-distribution.py "$ROOT/r2.toml" "$ROOT/out/r2.iso" --work "$ROOT/w2" | tail -n 8
+          conf 3 "$ROOT/out/r2.iso" > "$ROOT/r3.toml"
+          python3 scripts/make-distribution.py "$ROOT/r3.toml" "$ROOT/out/r3.iso" --work "$ROOT/w3" | tail -n 8
+          python3 - "$ROOT/chan" <<'PY'
+          import json, sys
+          from pathlib import Path
+          ch = Path(sys.argv[1]); cur = (ch / 'current').read_text().strip()
+          e = json.loads((ch / 'snapshots' / cur / 'channel.json').read_text())['body']['entries']
+          rows = sorted((x['descriptor']['body']['name'], x['descriptor']['body']['version'], x['descriptor']['body']['revision']) for x in e)
+          print(rows)
+          assert rows == [('aros-base', '20261213', '2'), ('aros-base', '20261213', '3')], rows
+          files = {f['path'] for x in e for f in x['descriptor']['body']['files']}
+          for need in ('C/apkg', 'Utilities/PkgManager', 'S/Release', 'S/SystemPolicy'):
+              assert need in files, need
+          PY
+          cat "$ROOT/w3/tree/S/Release"
+          xorriso -indev "$ROOT/out/r3.iso" -pvd_info 2>/dev/null | grep -i 'volume id'
