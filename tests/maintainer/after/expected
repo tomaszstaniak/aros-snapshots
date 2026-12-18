@@ -5,7 +5,6 @@ application-verifies
 aros-packages-still-a-source
 maintainers-setting-kept-where-the-snapshot-changed-it
 maintainers-setting-kept-where-the-snapshot-kept-it
-own-apkg-lists-the-applications
 own-apkg-lists-the-system
 own-apkg-shows-the-system-version
 own-apkg-verifies-the-system

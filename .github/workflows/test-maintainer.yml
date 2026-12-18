@@ -240,7 +240,7 @@ jobs:
               --max-restarts 1 --title "Copy $c: first start and a restart" --out "$ROOT/results/first-$c" --accel "$accel" --run-timeout 900 $s || fails=$((fails+1))
           done
           # A: the newer public snapshot.
-          snap chan-new; $st update-A update "SetEnv expect ok" "SetEnv updapkg testinput:apkg"; $st after-A after "SetEnv variant A" "SetEnv vnew $NEWV"
+          snap chan-new; $st update-A update "SetEnv expect ok" "SetEnv updapkg testinput:apkg"; $st after-A after "SetEnv variant A" "SetEnv vnew $NEWV"; cat tests/maintainer/after/expected-A >> "$ROOT/in-after-A/expected"
           python3 scripts/guest-test.py --iso "$(ls "$ROOT"/newer/*.iso)" --tests "$ROOT/in-update-A" --attach "$ROOT/copy-A.img" --nic rtl8139 \
             --out "$ROOT/results/update-A" --accel "$accel" --run-timeout 1800 --title "Copy A updated to $NEWV from its boot ISO" $s || fails=$((fails+1))
           python3 scripts/install-test.py --run-on-disk "$ROOT/copy-A.img" --tests-input "$ROOT/in-after-A" --name after --nic rtl8139 \

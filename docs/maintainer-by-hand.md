@@ -20,7 +20,10 @@ InstallAROS as usual.
 - **Today** (snapshots up to 20261213): the installed system has `C:apkg`,
   but apkg does not manage it yet: there is no `SYS:.apkg`, no PkgManager
   and no list of software sources. Its `C:apkg` (engine 20406a6) cannot
-  give a copied system an identity of its own (step 5).
+  give a copied system an identity of its own (step 5), and it cannot
+  read an applications root whose source list apkg 0.9 wrote (it accepts
+  no space in a source name, as in "AROS Packages"). Use apkg 0.9 and
+  PkgManager 0.9 for the applications.
 - **Next snapshot:** ships the apkg engine of apkg 0.9.0-rc1 as `C:apkg`
   and the two scripts used in step 5.
 

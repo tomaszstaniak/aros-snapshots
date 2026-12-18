@@ -29,7 +29,13 @@ Echo "own-apkg-list-apps $st" >>RESULTS:rc.txt
 Echo "CONTAINS own-apkg-lists-the-system own-list.txt aros-base" >>RESULTS:results.txt
 Echo "CONTAINS own-apkg-shows-the-system-version own-info.txt $vnew" >>RESULTS:results.txt
 Echo "STATUS own-apkg-verifies-the-system own-verify.txt ok" >>RESULTS:results.txt
-Echo "CONTAINS own-apkg-lists-the-applications own-list-apps.txt eza" >>RESULTS:results.txt
+; 20406a6 reads no root whose source list has a name with a space (its
+; names: letters, digits, "._-"); apkg 0.9 names the source "AROS Packages".
+If "$variant" EQ "A"
+  Echo "CONTAINS limit-old-engine-refuses-the-applications-root own-list-apps-errors.txt invalid common root" >>RESULTS:results.txt
+Else
+  Echo "CONTAINS own-apkg-lists-the-applications own-list-apps.txt eza" >>RESULTS:results.txt
+EndIf
 ; The system checked with apkg d0e7329.
 testinput:apkg >RESULTS:verify.txt verify SYS: aros-base --strict
 Echo "VERIFY system-is-the-newer-snapshot verify.txt aros-base $vnew" >>RESULTS:results.txt
