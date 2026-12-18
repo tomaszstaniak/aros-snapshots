@@ -37,11 +37,28 @@ EndIf
 ; and so do the records of an ISO that comes with apkg set up (its own
 ; registration, applications root and first-start drawer).
 Date >RESULTS:time-1-copy-start.txt
-Copy SYS:~(Developer#?|.apkg#?|Packages#?) Target: ALL CLONE QUIET
+Copy SYS:~(Developer#?) Target: ALL CLONE QUIET
+Echo "rc=$RC" >RESULTS:copy-rc.txt
+; (A pattern of several alternatives starting with a dot copied nothing on
+; AROS; the records are deleted from the copy by their exact names.)
+If EXISTS Target:.apkg
+  Delete >NIL: Target:.apkg ALL QUIET
+EndIf
+If EXISTS Target:.apkg-sources
+  Delete >NIL: Target:.apkg-sources ALL QUIET
+EndIf
+If EXISTS Target:Packages
+  Delete >NIL: Target:Packages ALL QUIET
+EndIf
+If EXISTS Target:Packages.apkg-sources
+  Delete >NIL: Target:Packages.apkg-sources ALL QUIET
+EndIf
+If EXISTS Target:Packages.apkg-objects
+  Delete >NIL: Target:Packages.apkg-objects ALL QUIET
+EndIf
 If EXISTS Target:System/apkg
   Delete >NIL: Target:System/apkg ALL QUIET
 EndIf
-Echo "rc=$RC" >RESULTS:copy-rc.txt
 Date >RESULTS:time-2-copy-end.txt
 If EXISTS Target:C/Copy
   Echo "PASS system-copied" >>RESULTS:results.txt
