@@ -22,7 +22,12 @@ name: Test a distribution prepared the traditional way on AROS
 #      the maintainer at a path the newer snapshot adds, the same way;
 #   6. copies A and B started and checked (after); copy B's application from
 #      the maintainer's repository updated after the system update.
-# WORKAROUND, recorded in the results: the public Snapshots channel holds one
+# WORKAROUND, recorded in the results: the published snapshots' C:apkg
+# (20406a6) cannot reach an HTTPS channel (20261212: "HTTP channel refused";
+# 20261213: takes https:// for a volume name), so registering and updating
+# from the public snapshots' ISOs use apkg 0.9 from the Distribution Kit;
+# copy B's update uses the trial build ISO's own C:apkg (d0e7329). The
+# public Snapshots channel holds one
 # version only (aros-base 20261213), so the update needs a copy of that
 # channel with the two published snapshots (and the trial build), signed
 # with keys made for this run. PkgManager 0.9 has no download of its own;
@@ -205,17 +210,17 @@ jobs:
               --title "Copy $c: first start" --out "$ROOT/results/first-$c" --accel "$accel" --run-timeout 900 $s || fails=$((fails+1))
           done
           # A: the newer public snapshot.
-          snap chan-new; $st update-A update "SetEnv expect ok"; $st after-A after "SetEnv variant A" "SetEnv vnew $NEWV"
+          snap chan-new; $st update-A update "SetEnv expect ok" "SetEnv updapkg testinput:apkg"; $st after-A after "SetEnv variant A" "SetEnv vnew $NEWV"
           python3 scripts/guest-test.py --iso "$(ls "$ROOT"/newer/*.iso)" --tests "$ROOT/in-update-A" --attach "$ROOT/copy-A.img" --nic rtl8139 \
             --out "$ROOT/results/update-A" --accel "$accel" --run-timeout 1800 --title "Copy A updated to $NEWV from its boot ISO" $s || fails=$((fails+1))
           python3 scripts/install-test.py --run-on-disk "$ROOT/copy-A.img" --tests-input "$ROOT/in-after-A" --name after --nic rtl8139 \
             --title "Copy A after the update" --out "$ROOT/results/after-A" --accel "$accel" --run-timeout 1500 $s || fails=$((fails+1))
           # C: a file of the maintainer where the newer snapshot puts one.
-          $st collide-C collide
+          $st collide-C collide "SetEnv updapkg testinput:apkg"
           python3 scripts/guest-test.py --iso "$(ls "$ROOT"/newer/*.iso)" --tests "$ROOT/in-collide-C" --attach "$ROOT/copy-C.img" --nic rtl8139 \
             --out "$ROOT/results/collide-C" --accel "$accel" --run-timeout 1800 --title "Copy C: a maintainer's file where $NEWV adds one" $s || fails=$((fails+1))
           # B: the trial build with apkg d0e7329; then hello 1.1 in the repository.
-          snap chan-trial; $st update-B update "SetEnv expect ok"
+          snap chan-trial; $st update-B update "SetEnv expect ok" "SetEnv updapkg C:apkg"
           $st after-B after "SetEnv variant B" "SetEnv vnew $TRIALV"; cat tests/maintainer/after/expected-B >> "$ROOT/in-after-B/expected"
           python3 scripts/guest-test.py --iso "$(ls "$ROOT"/trial/*.iso)" --tests "$ROOT/in-update-B" --attach "$ROOT/copy-B.img" --nic rtl8139 \
             --out "$ROOT/results/update-B" --accel "$accel" --run-timeout 1800 --title "Copy B updated to the trial build (apkg d0e7329) from its boot ISO" $s || fails=$((fails+1))

@@ -39,7 +39,7 @@ If "$variant" EQ "B"
     Echo "PASS pkgmanager-installs-from-the-maintainers-repository" >>RESULTS:results.txt
   EndIf
   testinput:pmcmd QUIT >NIL:
-  C:apkg >RESULTS:sources-b.txt source-list SYS:Packages
+  testinput:apkg >RESULTS:sources-b.txt source-list SYS:Packages
   Echo "CONTAINS both-sources-listed sources-b.txt AROS Packages" >>RESULTS:results.txt
 EndIf
 Echo "PASS first-start-done" >>RESULTS:results.txt

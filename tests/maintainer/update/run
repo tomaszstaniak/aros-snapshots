@@ -7,8 +7,10 @@ Stack 8388608
 Execute testinput:settings
 Execute testinput:startnet example.org
 C:apkg --version >RESULTS:apkg-version-iso.txt
-C:apkg >RESULTS:update.txt *>RESULTS:update-errors.txt channel-update AROS: $snapurl $snapchan aros-base --policy AROS:S/SnapshotsPolicy --yes
+$updapkg --version >RESULTS:apkg-version-used.txt
+Echo "INFO update-made-with $updapkg" >>RESULTS:facts.txt
+$updapkg >RESULTS:update.txt *>RESULTS:update-errors.txt channel-update AROS: $snapurl $snapchan aros-base --policy AROS:S/SnapshotsPolicy --yes
 Echo "STATUS system-updated-from-the-snapshots-channel update.txt $expect" >>RESULTS:results.txt
-C:apkg >RESULTS:verify.txt verify AROS: aros-base --strict
+$updapkg >RESULTS:verify.txt verify AROS: aros-base --strict
 C:apkg >NIL: flush AROS:
 Echo "done" >RESULTS:done

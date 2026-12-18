@@ -21,7 +21,7 @@ Else
   Echo "PASS pkgmanager-installs-from-aros-packages" >>RESULTS:results.txt
 EndIf
 testinput:pmcmd QUIT >NIL:
-C:apkg >RESULTS:apps.txt list SYS:Packages
+testinput:apkg >RESULTS:apps.txt list SYS:Packages
 ; Outside apkg: a program, a library, a class, a wallpaper, a drawer.
 MakeDir SYS:Tools/MaintTool SYS:Distro SYS:Prefs/Presets/Wallpapers >NIL:
 Copy TESTINPUT:maint/MaintTool SYS:Tools/MaintTool/MaintTool QUIET

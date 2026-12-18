@@ -10,9 +10,9 @@ Execute testinput:startnet example.org
 MakeDir AROS:$newdir ALL >NIL:
 Echo "the maintainer's own file" >AROS:$newpath
 Copy AROS:$newpath RESULTS:collide-before.txt
-C:apkg >RESULTS:update.txt *>RESULTS:update-errors.txt channel-update AROS: $snapurl $snapchan aros-base --policy AROS:S/SnapshotsPolicy --yes
+$updapkg >RESULTS:update.txt *>RESULTS:update-errors.txt channel-update AROS: $snapurl $snapchan aros-base --policy AROS:S/SnapshotsPolicy --yes
 Echo "update-with-collision $RC" >>RESULTS:rc.txt
 Copy AROS:$newpath RESULTS:collide-after.txt
-C:apkg >RESULTS:verify.txt verify AROS: aros-base --strict
+$updapkg >RESULTS:verify.txt verify AROS: aros-base --strict
 Echo "PASS collision-recorded" >>RESULTS:results.txt
 Echo "done" >RESULTS:done

@@ -11,9 +11,19 @@ Stack 8388608
 Execute testinput:settings
 Execute testinput:startnet example.org
 C:apkg --version >RESULTS:apkg-version-iso.txt
-C:apkg >RESULTS:takeover.txt *>RESULTS:takeover-errors.txt channel-update AROS: $snapurl $snapchan aros-base --policy TESTINPUT:snap-policy.json --target x86_64-aros-v1-native --takeover --yes
-Echo "STATUS registered-with-the-snapshot-iso-apkg takeover.txt ok" >>RESULTS:results.txt
-C:apkg >RESULTS:verify.txt verify AROS: aros-base --strict
+; The snapshot's own C:apkg first (recorded: the published snapshots' apkg
+; cannot reach an HTTPS channel), then apkg 0.9 from the kit (WORKAROUND).
+C:apkg >RESULTS:takeover-iso-apkg.txt *>RESULTS:takeover-iso-apkg-errors.txt channel-update AROS: $snapurl $snapchan aros-base --policy TESTINPUT:snap-policy.json --target x86_64-aros-v1-native --takeover --yes
+Echo "takeover-iso-apkg $RC" >>RESULTS:rc.txt
+If NOT EXISTS AROS:.apkg
+  Echo "INFO takeover-with-snapshot-apkg no (WORKAROUND: kit apkg)" >>RESULTS:facts.txt
+  testinput:apkg >RESULTS:takeover.txt *>RESULTS:takeover-errors.txt channel-update AROS: $snapurl $snapchan aros-base --policy TESTINPUT:snap-policy.json --target x86_64-aros-v1-native --takeover --yes
+Else
+  Echo "INFO takeover-with-snapshot-apkg yes" >>RESULTS:facts.txt
+  Copy RESULTS:takeover-iso-apkg.txt RESULTS:takeover.txt
+EndIf
+Echo "STATUS registered-with-the-snapshots-channel takeover.txt ok" >>RESULTS:results.txt
+testinput:apkg >RESULTS:verify.txt verify AROS: aros-base --strict
 Echo "VERIFY registered-as-the-installed-snapshot verify.txt aros-base $v1" >>RESULTS:results.txt
 Copy TESTINPUT:snap-policy.json AROS:S/SnapshotsPolicy QUIET
 ; The application root with AROS Packages, with the ISO's C:apkg first.
@@ -23,12 +33,21 @@ C:apkg >RESULTS:source-add.txt *>RESULTS:source-add-errors.txt source-add AROS:P
 Echo "source-add-iso $RC" >>RESULTS:rc.txt
 C:apkg >RESULTS:sources-iso.txt *>RESULTS:sources-iso-errors.txt source-list AROS:Packages
 If NOT EXISTS AROS:Packages/.apkg
-  Echo "INFO apps-root-with-iso-apkg no (WORKAROUND: kit apkg used)" >>RESULTS:facts.txt
+  Echo "INFO apps-root-init-with-snapshot-apkg no (WORKAROUND: kit apkg)" >>RESULTS:facts.txt
   testinput:apkg >RESULTS:init-apps-kit.txt *>RESULTS:init-apps-kit-errors.txt init AROS:Packages x86_64-aros-v1-native TESTINPUT:apps-policy.json --yes
+Else
+  Echo "INFO apps-root-init-with-snapshot-apkg yes" >>RESULTS:facts.txt
+EndIf
+testinput:apkg >RESULTS:sources-check.txt source-list AROS:Packages
+Search >NIL: RESULTS:sources-check.txt "AROS Packages" QUIET
+If WARN
+  Echo "INFO source-add-with-snapshot-apkg no (WORKAROUND: kit apkg)" >>RESULTS:facts.txt
   testinput:apkg >RESULTS:source-add-kit.txt *>RESULTS:source-add-kit-errors.txt source-add AROS:Packages "AROS Packages" $apsurl $apschan --yes
 Else
-  Echo "INFO apps-root-with-iso-apkg yes" >>RESULTS:facts.txt
+  Echo "INFO source-add-with-snapshot-apkg yes" >>RESULTS:facts.txt
 EndIf
+testinput:apkg >RESULTS:sources.txt source-list AROS:Packages
+Echo "CONTAINS aros-packages-is-a-source sources.txt AROS Packages" >>RESULTS:results.txt
 If EXISTS AROS:Packages/.apkg
   Echo "PASS apps-root-made" >>RESULTS:results.txt
 Else

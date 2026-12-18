@@ -57,11 +57,11 @@ EndIf
 Copy SYS:Prefs/Env-Archive/AROSTCP/timesync.conf RESULTS:timesync.txt
 Echo "CONTAINS users-setting-kept timesync.txt changed by the user" >>RESULTS:results.txt
 ; Applications, sources, apkg and PkgManager.
-C:apkg >RESULTS:apps.txt list SYS:Packages
+testinput:apkg >RESULTS:apps.txt list SYS:Packages
 Echo "CONTAINS application-from-aros-packages-kept apps.txt eza" >>RESULTS:results.txt
-C:apkg >RESULTS:verify-eza.txt verify SYS:Packages eza
+testinput:apkg >RESULTS:verify-eza.txt verify SYS:Packages eza
 Echo "VERIFY application-verifies verify-eza.txt" >>RESULTS:results.txt
-C:apkg >RESULTS:sources.txt source-list SYS:Packages
+testinput:apkg >RESULTS:sources.txt source-list SYS:Packages
 Echo "CONTAINS aros-packages-still-a-source sources.txt AROS Packages" >>RESULTS:results.txt
 If EXISTS SYS:Utilities/PkgManager
   Echo "PASS pkgmanager-still-there" >>RESULTS:results.txt
@@ -78,9 +78,9 @@ Else
 EndIf
 testinput:pmcmd QUIT >NIL:
 If "$variant" EQ "B"
-  C:apkg >RESULTS:hello.txt info SYS:Packages hello version
+  testinput:apkg >RESULTS:hello.txt info SYS:Packages hello version
   Echo "CONTAINS application-of-the-maintainer-updated-after-the-system-update hello.txt 1.1" >>RESULTS:results.txt
-  C:apkg >RESULTS:sources-b.txt source-list SYS:Packages
+  testinput:apkg >RESULTS:sources-b.txt source-list SYS:Packages
   Echo "CONTAINS maintainers-repository-still-a-source sources-b.txt Example AROS" >>RESULTS:results.txt
 EndIf
 Echo "done" >RESULTS:done
