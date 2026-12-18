@@ -14,9 +14,11 @@ C:apkg --version >RESULTS:apkg-version-iso.txt
 ; The snapshot's own C:apkg first (recorded: the published snapshots' apkg
 ; cannot reach an HTTPS channel), then apkg 0.9 from the kit (WORKAROUND).
 C:apkg >RESULTS:takeover-iso-apkg.txt *>RESULTS:takeover-iso-apkg-errors.txt channel-update AROS: $snapurl $snapchan aros-base --policy TESTINPUT:snap-policy.json --target x86_64-aros-v1-native --takeover --yes
-Echo "takeover-iso-apkg $RC" >>RESULTS:rc.txt
-If NOT EXISTS AROS:.apkg
-  Echo "INFO takeover-with-snapshot-apkg no (WORKAROUND: kit apkg)" >>RESULTS:facts.txt
+Set tk $RC
+Echo "takeover-iso-apkg $tk" >>RESULTS:rc.txt
+List AROS: #?.apkg#? LFORMAT "%N" >RESULTS:after-iso-attempt.txt
+If NOT $tk EQ 0 VAL
+  Echo "INFO takeover-with-snapshot-apkg no, status $tk (WORKAROUND: kit apkg)" >>RESULTS:facts.txt
   testinput:apkg >RESULTS:takeover.txt *>RESULTS:takeover-errors.txt channel-update AROS: $snapurl $snapchan aros-base --policy TESTINPUT:snap-policy.json --target x86_64-aros-v1-native --takeover --yes
 Else
   Echo "INFO takeover-with-snapshot-apkg yes" >>RESULTS:facts.txt

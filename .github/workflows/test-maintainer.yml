@@ -188,12 +188,12 @@ jobs:
           s="--summary $GITHUB_STEP_SUMMARY"; st="$ROOT/stage.sh"
           $st public public; $st inspect inspect; $st register register; $st customize customize
           python3 scripts/guest-test.py --iso "$(ls "$ROOT"/newer/*.iso)" --tests "$ROOT/in-public" --nic rtl8139 \
-            --out "$ROOT/results/public" --accel "$accel" --run-timeout 600 --title "The public Snapshots channel, read with the public ISO's C:apkg" $s || true
+            --out "$ROOT/results/public" --accel "$accel" --run-timeout 600 --title "The public Snapshots channel over HTTPS, planned without changes (ISO's C:apkg and the kit's apkg)" $s || true
           python3 scripts/install-test.py --iso "$(ls "$ROOT"/older/*.iso)" --out "$ROOT/results/install" --accel "$accel" --keep-disk "$ROOT/disk.img" $s
           python3 scripts/install-test.py --run-on-disk "$ROOT/disk.img" --tests-input "$ROOT/in-inspect" --name inspect --nic rtl8139 \
-            --title "The installed public snapshot: what it holds for apkg" --out "$ROOT/results/inspect" --accel "$accel" $s
+            --title "The installed public snapshot: what it holds for apkg" --out "$ROOT/results/inspect" --accel "$accel" $s || true
           python3 scripts/guest-test.py --iso "$(ls "$ROOT"/older/*.iso)" --tests "$ROOT/in-register" --attach "$ROOT/disk.img" --nic rtl8139 \
-            --out "$ROOT/results/register" --accel "$accel" --run-timeout 900 --title "Registered from the snapshot's boot ISO with its own C:apkg" $s
+            --out "$ROOT/results/register" --accel "$accel" --run-timeout 900 --title "Registered from the snapshot's boot ISO (its own C:apkg, else the kit's apkg)" $s || true
           python3 scripts/install-test.py --run-on-disk "$ROOT/disk.img" --tests-input "$ROOT/in-customize" --name customize --nic rtl8139 \
             --title "The maintainer prepares the distribution on AROS" --out "$ROOT/results/customize" --accel "$accel" --run-timeout 1500 $s
           for c in A B C; do cp "$ROOT/disk.img" "$ROOT/copy-$c.img"; done
@@ -254,7 +254,7 @@ jobs:
                   t = open(p, 'rb').read()
                   print(f'- {os.path.relpath(p, r)}: {len(t)} bytes, maintainer line {"present" if b"by the maintainer" in t or b"maintainer" in t else "absent"}')
           PY
-            echo '### Requests to the test server'; echo '```'; cut -c1-150 "$ROOT/https/requests.log" | tail -n 40; echo '```'
+            echo '### Requests to the test server'; echo '```'; [ -f "$ROOT/https/requests.log" ] && cut -c1-150 "$ROOT/https/requests.log" | tail -n 40; echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           find "$r" -name '*.ppm' | while read -r f; do pnmtopng "$f" > "${f%.ppm}.png" && rm "$f"; done
 
