@@ -100,14 +100,13 @@ jobs:
             --policy "$ROOT/policy-apps.json" --channels "$ROOT/channels.json" --catalogue-commit "$cat" \
             --version "${{ inputs.version }}" --revision "${{ inputs.revision }}" \
             --build-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
-            --out "$ROOT/out" | tee "$ROOT/out/make.json"
+            --out "$ROOT/out" | tee "$ROOT/make.json"
           { echo '```'; cat "$ROOT/out/SHA256SUMS"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           # Nothing of the build machine in the archive: contents and names.
           mkdir "$ROOT/check" && cd "$ROOT/check" && unzip -q "$ROOT"/out/*.zip
           if grep -rlaE '/home/runner|/Users/|/private/|/Volumes/' . || find . | grep -E 'runner|Users'; then
             echo "::error::a build machine path in the archive"; exit 1
           fi
-          rm "$ROOT/out/make.json"
 
       - uses: actions/upload-artifact@v4
         with:
