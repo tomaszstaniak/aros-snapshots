@@ -460,7 +460,7 @@ jobs:
       - name: Publish a trial's aros-base into a stand-in of the channel server
         if: inputs.apkg_ref != ''
         run: |
-          srv="$ROOT/channel-server"; rm -rf "$srv"; mkdir -p "$srv"
+          srv="$ROOT/channel-server"; rm -rf "$srv"; mkdir -p "$srv/nightly/$TARGET"
           keys=$(tar -C "$ROOT/snapshot-keys" -czf - . | base64 -w0)
           CHANNEL_KEYS="$keys" CHANNEL_LOCAL="$srv" PREBUILT_CHANNEL="$ROOT/system-channel" PREBUILT_KEYS="$ROOT/snapshot-keys" \
             scripts/channel-publish.sh nightly "$TARGET" "$ROOT/build/bin/$TARGET/AROS" "$DAY" "$ROOT/apkg" \

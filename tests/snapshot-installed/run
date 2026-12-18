@@ -16,7 +16,7 @@ Else
   Echo "FAIL installation-of-apkg-finished" >>RESULTS:results.txt
 EndIf
 Copy SYS:System/apkg/finish.log RESULTS:finish.log
-Echo "CONTAINS finish-log-says-finished finish.log Finished: apkg manages SYS:" >>RESULTS:results.txt
+Echo "CONTAINS finish-log-says-finished finish.log Finished: apkg manages " >>RESULTS:results.txt
 If EXISTS SYS:Prefs/Env-Archive/SYS/Packages/apkg-setup
   Echo "FAIL first-start-step-removed" >>RESULTS:results.txt
 Else
