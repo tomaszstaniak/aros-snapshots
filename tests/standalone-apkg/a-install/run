@@ -65,22 +65,6 @@ Echo "pm-wb-refresh $RC" >>RESULTS:rc.txt
 TESTINPUT:pmcmd >RESULTS:pm-wb-list.txt LIST
 Echo "CONTAINS catalogue-lists-fastfetch pm-wb-list.txt fastfetch" >>RESULTS:results.txt
 Echo "CONTAINS catalogue-lists-eza pm-wb-list.txt eza" >>RESULTS:results.txt
-Set n 0
-Lab install
-Set n `Eval $n + 1`
-TESTINPUT:pmcmd >RESULTS:pm-wb-install.txt --job INSTALL fastfetch
-Set st $RC
-Echo "pm-wb-install $st" >>RESULTS:rc.txt
-If $st EQ 5 VAL
-  If $n LT 10 VAL
-    Wait 10
-    Skip install BACK
-  EndIf
-EndIf
-C:apkg >RESULTS:verify-fastfetch.txt verify SYS:Packages fastfetch
-Echo "VERIFY zip-app-installed-by-pkgmanager verify-fastfetch.txt fastfetch 2.70.0" >>RESULTS:results.txt
-TESTINPUT:pmcmd >RESULTS:pm-wb-upgradeall.txt --job UPGRADEALL
-Echo "pm-wb-upgradeall $RC" >>RESULTS:rc.txt
 TESTINPUT:pmcmd >RESULTS:pm-wb-quit.txt QUIT
 Wait 5
 ; With PkgManager gone, its port is gone: pmcmd gives up after a minute.
@@ -92,12 +76,11 @@ Else
   Echo "FAIL pkgmanager-quits" >>RESULTS:results.txt
 EndIf
 
-; The Shell.
-C:apkg >RESULTS:install-edgesnap.txt source-install SYS:Packages edgesnap --yes
-Echo "STATUS zip-app-installed-from-the-shell install-edgesnap.txt ok" >>RESULTS:results.txt
-C:apkg >RESULTS:verify-edgesnap.txt verify SYS:Packages edgesnap
-Echo "VERIFY zip-app-whole verify-edgesnap.txt edgesnap 0.61" >>RESULTS:results.txt
-Run >NIL: SYS:Tools/PackageManager/PkgManager --no-auto
+; PkgManager from the Shell, with --yes: its plans are confirmed without
+; the window's Proceed (a click this test cannot make; started from
+; Wanderer, PkgManager shows the plan in its confirm window and waits).
+; An application through it, then Update all.
+Run >NIL: SYS:Tools/PackageManager/PkgManager --no-auto --yes
 TESTINPUT:pmcmd >RESULTS:pm-shell-version.txt VERSION
 Set st $RC
 If $st EQ 0 VAL
@@ -105,8 +88,25 @@ If $st EQ 0 VAL
 Else
   Echo "FAIL pkgmanager-starts-from-the-shell" >>RESULTS:results.txt
 EndIf
+TESTINPUT:pmcmd >RESULTS:pm-install.txt --job INSTALL fastfetch
+Echo "pm-install $RC" >>RESULTS:rc.txt
+C:apkg >RESULTS:verify-fastfetch.txt verify SYS:Packages fastfetch
+Echo "VERIFY zip-app-installed-by-pkgmanager verify-fastfetch.txt fastfetch 2.70.0" >>RESULTS:results.txt
+TESTINPUT:pmcmd >RESULTS:pm-upgradeall.txt --job UPGRADEALL
+Set st $RC
+If $st EQ 0 VAL
+  Echo "PASS update-all-nothing-newer" >>RESULTS:results.txt
+Else
+  Echo "FAIL update-all-nothing-newer" >>RESULTS:results.txt
+EndIf
 TESTINPUT:pmcmd >NIL: QUIT
 Wait 5
+
+; apkg in the Shell.
+C:apkg >RESULTS:install-edgesnap.txt source-install SYS:Packages edgesnap --yes
+Echo "STATUS zip-app-installed-from-the-shell install-edgesnap.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-edgesnap.txt verify SYS:Packages edgesnap
+Echo "VERIFY zip-app-whole verify-edgesnap.txt edgesnap 0.61" >>RESULTS:results.txt
 C:apkg >RESULTS:list-packages.txt list SYS:Packages
 
 ; The test source (WORKAROUND), in its own root.
