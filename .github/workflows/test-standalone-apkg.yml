@@ -26,9 +26,12 @@ on:
       engine_ref:
         description: Commit of the engine (apkg and PkgManager are built from it)
         default: d0e7329f79917f4f9f13e42e1fb65608ceea7be3
-      build_script:
-        description: The engine's script that cross-builds apkg and PkgManager for AROS x86_64 ABIv1
-        default: tools/build-pkgmanager-mainline.sh
+      engine_dir:
+        description: Drawer of the engine inside that repository (engine for tomaszstaniak/arospkg engine-0.9)
+        default: ''
+      build_command:
+        description: Run at the repository's top with OUT set; cross-builds apkg and PkgManager for AROS x86_64 ABIv1 (sh tools/build-0.9.sh aros-v1 on arospkg engine-0.9)
+        default: sh tools/build-pkgmanager-mainline.sh
       arospkg_ref:
         description: Branch or commit of tomaszstaniak/arospkg with tools/make-apkg09-archive.py
         default: apkg-0.9-standalone
@@ -85,7 +88,8 @@ jobs:
           git init -q "$ROOT/engine" && cd "$ROOT/engine"
           git fetch -q --depth 1 "${{ inputs.engine_repo }}" "${{ inputs.engine_ref }}" && git checkout -q FETCH_HEAD
           echo "- engine: ${{ inputs.engine_repo }} $(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
-          AROS_V1_TC="$ROOT/toolchain" AROS_V1_SDK="$ROOT/sdk" OUT="$ROOT/aros-bin" sh "${{ inputs.build_script }}" >/dev/null
+          AROS_V1_TC="$ROOT/toolchain" AROS_V1_SDK="$ROOT/sdk" OUT="$ROOT/aros-bin" ${{ inputs.build_command }} >/dev/null
+          ls -l "$ROOT/aros-bin/apkg" "$ROOT/aros-bin/PkgManager"
 
       - name: Make the archive
         run: |
@@ -96,7 +100,7 @@ jobs:
           curl -fsSL -o "$ROOT/channels.json" "$INDEX/channels.json"
           cat=$(gh api repos/tomaszstaniak/arospkg-index/commits/channel -q .sha)
           python3 tools/make-apkg09-archive.py --apkg "$ROOT/aros-bin/apkg" --pkgmanager "$ROOT/aros-bin/PkgManager" \
-            --engine-source "$ROOT/engine" --engine-repository "${{ inputs.engine_repo }}" \
+            --engine-source "$ROOT/engine/${{ inputs.engine_dir }}" --engine-repository "${{ inputs.engine_repo }}" \
             --policy "$ROOT/policy-apps.json" --channels "$ROOT/channels.json" --catalogue-commit "$cat" \
             --version "${{ inputs.version }}" --revision "${{ inputs.revision }}" \
             --build-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
@@ -155,13 +159,13 @@ jobs:
           cd "$GITHUB_WORKSPACE"
           curl -fsSL -o "$ROOT/apkg-pack.pyz" \
             https://github.com/tomaszstaniak/arospkg/releases/download/apkg-pack-v0.3.0-rc2/apkg-pack-0.3.0-rc2.pyz
-          python3 tests/standalone-apkg/prepare.py source --engine-source "$ROOT/engine" --arospkg "$ROOT/arospkg" \
+          python3 tests/standalone-apkg/prepare.py source --engine-source "$ROOT/engine/${{ inputs.engine_dir }}" --arospkg "$ROOT/arospkg" \
             --pyz "$ROOT/apkg-pack.pyz" --work "$ROOT/testsrc" | tee -a "$GITHUB_STEP_SUMMARY"
           # A Snapshots channel copy of the installed snapshot, for case c.
           xorriso -osirrox on -indev "$(ls "$ROOT"/snapshot/*.iso)" -extract / "$ROOT/tree" >/dev/null 2>&1; chmod -R u+w "$ROOT/tree"
           sed -E 's/^[0-9a-f]+ +(\*?\.\/)?//' "$ROOT"/snapshot/*-files.sha256 > "$ROOT/files.lst"
-          scripts/make-channel-keys.sh "$ROOT/engine" "$ROOT/snapkeys" pc-x86_64 >/dev/null
-          python3 scripts/make-system-channel.py --apkg-source "$ROOT/engine" --keys "$ROOT/snapkeys" --channel "$ROOT/snapchan" \
+          scripts/make-channel-keys.sh "$ROOT/engine/${{ inputs.engine_dir }}" "$ROOT/snapkeys" pc-x86_64 >/dev/null
+          python3 scripts/make-system-channel.py --apkg-source "$ROOT/engine/${{ inputs.engine_dir }}" --keys "$ROOT/snapkeys" --channel "$ROOT/snapchan" \
             --platform pc-x86_64 --tree "$ROOT/tree" --files "$ROOT/files.lst" \
             --version "$(echo "${{ inputs.snapshot }}" | cut -d- -f2)" > /dev/null
           rm -rf "$ROOT/tree"
