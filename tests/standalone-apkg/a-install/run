@@ -1,6 +1,6 @@
 ; Case 1, a system without apkg: the installed public snapshot with its
-; C:apkg removed. The unpacked archive is copied to SYS:Downloads, as a user
-; copies it; Install is started from Wanderer (WBRun: a double-click, the
+; C:apkg removed. The self-extracting file unpacks itself into
+; SYS:Downloads; Install is started from Wanderer (WBRun: a double-click, the
 ; project icon runs the script through IconX). Then PkgManager from
 ; Wanderer and from the Shell, an application from AROS Packages through
 ; PkgManager and one through the Shell. Last, the test source (WORKAROUND:
@@ -19,9 +19,53 @@ If EXISTS C:apkg
 Else
   Echo "PASS case-1-system-without-apkg" >>RESULTS:results.txt
 EndIf
+; The self-extracting file arrives as one plain file, made new on the disk
+; as a download would be (NOPRO: the protection a new file gets, not the
+; CD's). No unpacker of the system is used: mainline AROS has none.
 MakeDir SYS:Downloads >NIL:
-Copy TESTINPUT:apkg-0.9.0-rc1 SYS:Downloads/apkg-0.9.0-rc1 ALL CLONE QUIET
-Copy TESTINPUT:apkg-0.9.0-rc1.info SYS:Downloads/apkg-0.9.0-rc1.info CLONE QUIET
+Copy TESTINPUT:$sfxname SYS:Downloads/$sfxname NOPRO QUIET
+List >RESULTS:sfx-protection.txt SYS:Downloads/$sfxname
+CD SYS:Downloads
+SYS:Downloads/$sfxname >RESULTS:sfx-run.txt
+Set st $RC
+CD SYS:
+If $st EQ 0 VAL
+  Echo "PASS sfx-unpacks-from-the-shell" >>RESULTS:results.txt
+Else
+  Echo "FAIL sfx-unpacks-from-the-shell" >>RESULTS:results.txt
+EndIf
+Echo "CONTAINS sfx-says-where sfx-run.txt Downloads/apkg-0.9.0-rc1." >>RESULTS:results.txt
+; Compared with the ZIP byte for byte on the test machine.
+Copy SYS:Downloads/apkg-0.9.0-rc1 RESULTS:sfx-tree ALL CLONE QUIET
+Copy SYS:Downloads/apkg-0.9.0-rc1.info RESULTS:sfx-tree.info QUIET
+; Once more: the drawer exists, nothing is written over.
+Echo "kept" >SYS:Downloads/apkg-0.9.0-rc1/marker
+SYS:Downloads/$sfxname >RESULTS:sfx-again.txt
+Set st $RC
+If $st GT 0 VAL
+  Echo "PASS sfx-second-run-refused" >>RESULTS:results.txt
+Else
+  Echo "FAIL sfx-second-run-refused" >>RESULTS:results.txt
+EndIf
+Echo "CONTAINS sfx-second-run-says-why sfx-again.txt exists already" >>RESULTS:results.txt
+Copy SYS:Downloads/apkg-0.9.0-rc1/marker RESULTS:marker.txt QUIET
+Echo "CONTAINS sfx-second-run-wrote-nothing marker.txt kept" >>RESULTS:results.txt
+Delete SYS:Downloads/apkg-0.9.0-rc1/marker QUIET
+; A copy with one byte of its ZIP changed: refused, nothing written.
+MakeDir RAM:bad >NIL:
+Copy TESTINPUT:corrupt.run RAM:corrupt.run NOPRO QUIET
+RAM:corrupt.run TO RAM:bad >RESULTS:sfx-corrupt.txt
+Set st $RC
+If $st GT 0 VAL
+  Echo "PASS sfx-damaged-file-refused" >>RESULTS:results.txt
+Else
+  Echo "FAIL sfx-damaged-file-refused" >>RESULTS:results.txt
+EndIf
+Echo "CONTAINS sfx-damaged-file-says-why sfx-corrupt.txt damaged" >>RESULTS:results.txt
+List >RESULTS:bad-list.txt RAM:bad ALL
+Echo "LACKS sfx-damaged-file-wrote-nothing bad-list.txt apkg" >>RESULTS:results.txt
+List >RESULTS:t-list.txt T: ALL
+Echo "LACKS sfx-no-leftover-in-t t-list.txt apkg-sfx" >>RESULTS:results.txt
 
 ; Install from Wanderer.
 Delete >NIL: T:apkg-install.log QUIET

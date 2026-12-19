@@ -70,8 +70,9 @@ jobs:
           gh release download "${{ inputs.snapshot }}" --pattern '*.iso' --dir "$ROOT/snapshot"
           short=$(echo "${{ inputs.snapshot }}" | cut -d- -f3); sha=$(gh api "repos/aros-development-team/AROS/commits/$short" -q .sha)
           git init -q "$ROOT/src" && cd "$ROOT/src"
-          git fetch -q --depth 1 "$AROS_REPO" "$sha" && git checkout -q FETCH_HEAD
-          echo "key=toolchain-$TARGET-$(git ls-tree -r HEAD tools/crosstools configure | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+          for try in 1 2 3 4; do git fetch -q --depth 1 --filter=blob:none "$AROS_REPO" "$sha" && break; sleep 30; done
+          git rev-parse -q --verify FETCH_HEAD >/dev/null
+          echo "key=toolchain-$TARGET-$(git ls-tree -r FETCH_HEAD tools/crosstools configure | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
 
       - name: Restore the toolchain
         uses: actions/cache/restore@v4
@@ -96,6 +97,8 @@ jobs:
           git init -q "$ROOT/arospkg" && cd "$ROOT/arospkg"
           git fetch -q --depth 1 https://github.com/tomaszstaniak/arospkg "${{ inputs.arospkg_ref }}" && git checkout -q FETCH_HEAD
           echo "- arospkg: $(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+          # The self-extracting program, with the engine's ZIP reader.
+          sh tools/build-apkg09-sfx.sh "$ROOT/engine/${{ inputs.engine_dir }}" "$ROOT/toolchain/x86_64-aros-gcc" "$ROOT/sdk" "$ROOT/aros-bin/apkg-sfx"
           curl -fsSL -o "$ROOT/policy-apps.json" "$INDEX/policy-apps.json"
           curl -fsSL -o "$ROOT/channels.json" "$INDEX/channels.json"
           cat=$(gh api repos/tomaszstaniak/arospkg-index/commits/channel -q .sha)
@@ -104,7 +107,7 @@ jobs:
             --policy "$ROOT/policy-apps.json" --channels "$ROOT/channels.json" --catalogue-commit "$cat" \
             --version "${{ inputs.version }}" --revision "${{ inputs.revision }}" \
             --build-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
-            --out "$ROOT/out" | tee "$ROOT/make.json"
+            --sfx "$ROOT/aros-bin/apkg-sfx" --out "$ROOT/out" | tee "$ROOT/make.json"
           { echo '```'; cat "$ROOT/out/SHA256SUMS"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           # Nothing of the build machine in the archive: contents and names.
           mkdir "$ROOT/check" && cd "$ROOT/check" && unzip -q "$ROOT"/out/*.zip
@@ -185,7 +188,17 @@ jobs:
           openssl req -newkey rsa:2048 -nodes -subj "/CN=example.org" -keyout "$c/server.key" -out "$c/server.csr" 2>/dev/null
           printf 'subjectAltName=DNS:example.org\n' > "$c/san.ext"
           openssl x509 -req -in "$c/server.csr" -CA "$c/ca.pem" -CAkey "$c/ca.key" -CAcreateserial -days 2 -extfile "$c/san.ext" -out "$c/server.pem" 2>/dev/null
-          { cat "$ROOT/testsrc/settings"; printf 'SetEnv apschan %s\nSetEnv snapchan %s\n' "$apschan" "$snapchan"; } > "$ROOT/settings"
+          run=$(basename "$(ls "$ROOT"/out/*.run)")
+          # A copy of the self-extracting file with one byte of its ZIP changed.
+          python3 - "$ROOT/out/$run" "$ROOT/corrupt.run" <<'PY'
+          import sys
+          b = bytearray(open(sys.argv[1], 'rb').read())
+          off = int.from_bytes(b[-88:-80], 'little'); n = int.from_bytes(b[-80:-72], 'little')
+          b[off + n // 2] ^= 0xFF
+          open(sys.argv[2], 'wb').write(b)
+          PY
+          mkdir -p "$ROOT/dl" && cp "$ROOT/out/$run" "$ROOT/dl/"
+          { cat "$ROOT/testsrc/settings"; printf 'SetEnv apschan %s\nSetEnv snapchan %s\nSetEnv sfxname %s\n' "$apschan" "$snapchan" "$run"; } > "$ROOT/settings"
           cat "$ROOT/settings" >> "$GITHUB_STEP_SUMMARY"
           for s in a-install a-update a-restart b-install c-register c-install d-install; do
             i="$ROOT/in-$s"; mkdir -p "$i"
@@ -193,6 +206,7 @@ jobs:
             cp -R "$ROOT"/archive/. "$i/"
             cp "$ROOT/testsrc/policy-apps.json" "$i/test-policy.json"
             cat /etc/ssl/certs/ca-certificates.crt "$c/ca.pem" > "$i/ca.pem"
+            cp "$ROOT/out/$run" "$ROOT/corrupt.run" "$i/"
           done
           cp "$ROOT"/archive/apkg-*/apkg "$ROOT/in-c-register/apkg"
           cp -R "$ROOT/snapchan" "$ROOT/in-c-register/snapchan"; cp "$ROOT/snapkeys/policy.json" "$ROOT/in-c-register/snap-policy.json"
@@ -200,7 +214,7 @@ jobs:
           rm -rf "$ROOT/snapkeys"
           mkdir -p "$ROOT/www/chan" && cp -R "$ROOT/testsrc/channel-1/." "$ROOT/www/chan/"
           sudo nohup python3 scripts/https-serve.py --cert "$c/server.pem" --key "$c/server.key" --port 443 \
-            --map "/apps=$ROOT/testsrc/uploads" --map "/chan=$ROOT/www/chan" --log "$c/requests.log" > "$c/server.out" 2>&1 &
+            --map "/apps=$ROOT/testsrc/uploads" --map "/dl=$ROOT/dl" --map "/chan=$ROOT/www/chan" --log "$c/requests.log" > "$c/server.out" 2>&1 &
           sleep 2
 
       - name: Install the snapshot; case a (no apkg), b (as it is), c (managed), d (arospkg 0.8)
@@ -213,7 +227,20 @@ jobs:
           for c in a b c d; do cp "$ROOT/base.img" "$ROOT/disk-$c.img"; done
           on() { python3 scripts/install-test.py --run-on-disk "$ROOT/disk-$1.img" --tests-input "$ROOT/in-$2" --name "$2" \
                    --out "$r/$2" --accel "$accel" --run-timeout 1500 --title "$3" $4 $s || fails=$((fails+1)); }
-          on a a-install "a: no apkg; Install and PkgManager from Wanderer; AROS Packages; the test source" --nic=rtl8139
+          on a a-install "a: no apkg; the self-extracting file; Install and PkgManager from Wanderer; AROS Packages; the test source" --nic=rtl8139
+          # What the self-extracting file wrote on AROS, against the ZIP.
+          python3 - "$r/a-install/a-install/sfx-tree" "$(ls -d "$ROOT"/archive/apkg-*/)" >> "$GITHUB_STEP_SUMMARY" <<'PY' || fails=$((fails+1))
+          import hashlib, os, sys
+          def tree(top):
+              return {os.path.relpath(os.path.join(d, f), top): hashlib.sha256(open(os.path.join(d, f), 'rb').read()).hexdigest()
+                      for d, _, fs in os.walk(top) for f in fs}
+          a, b = tree(sys.argv[1]), tree(sys.argv[2])
+          ok = a == b and len(a) > 0
+          print(f"- self-extracted drawer on AROS vs the ZIP: {len(a)} and {len(b)} files, {'identical' if ok else 'DIFFERENT'}")
+          for k in sorted(set(a) | set(b)):
+              if a.get(k) != b.get(k): print(f"  - {k}: {a.get(k, 'missing')[:12]} vs {b.get(k, 'missing')[:12]}")
+          sys.exit(0 if ok else 1)
+          PY
           rm -rf "$ROOT/www/chan" && mkdir -p "$ROOT/www/chan" && cp -R "$ROOT/testsrc/channel-2/." "$ROOT/www/chan/"
           on a a-update "a: zipdemo 1.1 in the test source; Update all" --nic=rtl8139
           on a a-restart "a: started again without a network; Install again"
