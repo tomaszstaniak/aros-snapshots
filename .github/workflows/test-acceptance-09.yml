@@ -1,4 +1,4 @@
-name: Acceptance of apkg 0.9 in a snapshot
+name: Acceptance of apkg in a snapshot
 
 # One run through what a user of a snapshot does, on the candidate ISO of a
 # trial build (build.yml with apkg_ref, its trial-release artifact):
@@ -34,11 +34,11 @@ on:
         description: Run of build.yml whose trial-release artifact holds the candidate
         required: true
       newer_repo:
-        description: Repository of the engine of the next revision's apkg and PkgManager
-        default: https://github.com/pomaros/apkg-fusion
+        description: Repository of the engine of the next revision's apkg and PkgManager (empty for .github/apkg-repo)
+        default: ''
       newer_ref:
-        description: Its commit
-        default: d0e7329f79917f4f9f13e42e1fb65608ceea7be3
+        description: Its commit (empty for .github/apkg-ref-nightly)
+        default: ''
       newer_mark:
         description: Appended to the version lines of the next revision's apkg and PkgManager (test builds only), so their replacement shows in the bytes even with the same engine commit; empty leaves them as they are
         default: next-revision-test
@@ -106,19 +106,30 @@ jobs:
           engine() { for d in . engine; do [ -f "$1/$d/tools/build-pkgmanager-mainline.sh" ] && { echo "$1/$d"; return; }; done; exit 1; }
           clone "$APKG_REPO" "$ROOT/apkg-src" "$APKG_COMMIT"; ln -s "$(engine "$ROOT/apkg-src")" "$ROOT/apkg"
           make -s -C "$ROOT/apkg" build/apkg
-          clone "${{ inputs.newer_repo }}" "$ROOT/newer-src" "${{ inputs.newer_ref }}"; newer=$(engine "$ROOT/newer-src")
+          newer_repo="${{ inputs.newer_repo }}"; newer_repo=${newer_repo:-$(cat .github/apkg-repo)}
+          newer_ref="${{ inputs.newer_ref }}"; newer_ref=${newer_ref:-$(cat .github/apkg-ref-nightly)}
+          echo "NEWER_REPO=$newer_repo" >> "$GITHUB_ENV"
+          clone "$newer_repo" "$ROOT/newer-src" "$newer_ref"; newer=$(engine "$ROOT/newer-src")
           mark="${{ inputs.newer_mark }}"
           if [ -n "$mark" ]; then
             # TEST BUILD: only the version lines change, so the next revision's
             # apkg and PkgManager differ in their bytes from the candidate's.
-            sed -i "s/apkg-fusion 0.1.0-alpha (common engine/apkg-fusion 0.1.0-alpha+$mark (common engine/" "$newer/src/apkg/main.c"
-            sed -i "s/^#define PM_VERSION \"0.9.0\"/#define PM_VERSION \"0.9.0+$mark\"/" "$newer/components/arospkg/src/pkgmanager/main.c"
-            grep -q "+$mark" "$newer/src/apkg/main.c" && grep -q "+$mark" "$newer/components/arospkg/src/pkgmanager/main.c"
+            # apkg 1.0 names its release once (include/apkg_release.h, which
+            # apkg's --version lines and PkgManager use); an older engine
+            # names it in each program.
+            if [ -f "$newer/include/apkg_release.h" ]; then
+              sed -i "s/^#define APKG_RELEASE \"\([^\"]*\)\"/#define APKG_RELEASE \"\1+$mark\"/" "$newer/include/apkg_release.h"
+              grep -q "+$mark\"" "$newer/include/apkg_release.h"
+            else
+              sed -i "s/apkg-fusion 0.1.0-alpha (common engine/apkg-fusion 0.1.0-alpha+$mark (common engine/" "$newer/src/apkg/main.c"
+              sed -i "s/^#define PM_VERSION \"0.9.0\"/#define PM_VERSION \"0.9.0+$mark\"/" "$newer/components/arospkg/src/pkgmanager/main.c"
+              grep -q "+$mark" "$newer/src/apkg/main.c" && grep -q "+$mark" "$newer/components/arospkg/src/pkgmanager/main.c"
+            fi
             echo "- next revision's apkg and PkgManager: version lines marked +$mark (test build)" >> "$GITHUB_STEP_SUMMARY"
           fi
           xorriso -osirrox on:auto_chmod_on -indev "$CAND_ISO" -extract /Developer "$ROOT/sdk" >/dev/null 2>&1; chmod -R u+w "$ROOT/sdk"
           ( cd "$newer" && AROS_V1_TC="$ROOT/toolchain" AROS_V1_SDK="$ROOT/sdk" OUT="$ROOT/newer-bin" sh tools/build-pkgmanager-mainline.sh >/dev/null )
-          echo "- next revision's engine: ${{ inputs.newer_repo }} $(git -C "$ROOT/newer-src" rev-parse --short HEAD); \`apkg --version\` of the host build: $(cd "$newer" && make -s build/apkg >/dev/null && ./build/apkg --version)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- next revision's engine: $newer_repo $(git -C "$ROOT/newer-src" rev-parse --short HEAD); \`apkg --version\` of the host build: $(cd "$newer" && make -s build/apkg >/dev/null && ./build/apkg --version)" >> "$GITHUB_STEP_SUMMARY"
           scripts/make-channel-keys.sh "$ROOT/apkg" "$ROOT/keys" "$TARGET" >/dev/null
           conf() {  # REVISION [apkg_aros pkgmanager_aros]
             echo 'name = "AROS Snapshots"'; echo 'volume = "AROS Live CD"'
@@ -126,7 +137,7 @@ jobs:
             echo "snapshot = \"snapshot-$CAND_NAME\""; echo "aros_commit = \"$SHA\""
             echo "built_from = \"tomaszstaniak/aros-snapshots $GITHUB_SHA (acceptance test)\""
             echo "keys = \"$ROOT/keys\""; echo "channel = \"$ROOT/snapchan\""
-            echo 'system_source = "https://snapshots.invalid/nightly/pc-x86_64"'
+            echo 'system_source = "https://snapshots.invalid/nightly/pc-x86_64"'; echo 'test_build = true'
             echo "apkg = \"$ROOT/apkg\""; echo 'apkg_package = false'
             [ -n "${2:-}" ] && { echo "apkg_aros = \"$2\""; echo "pkgmanager_aros = \"$3\""; }
             echo; echo '[aros_packages]'; echo 'enabled = true'
@@ -210,7 +221,7 @@ jobs:
             echo "SetEnv reposnap $reposnap"; echo "SetEnv hello10 $hello10"
             echo "SetEnv fastfetchv $ffv"; echo "SetEnv ezav $ezv"
             echo "SetEnv apkgsha $APKGSHA"; echo "SetEnv pmsha $PMSHA"
-            m="${{ inputs.newer_mark }}"; echo "SetEnv apkgmark ${m:+0.1.0-alpha+}${m:-contract}"
+            m="${{ inputs.newer_mark }}"; echo "SetEnv apkgmark ${m:++}${m:-apkg}"
           } > "$ROOT/settings"
           cat "$ROOT/settings" >> "$GITHUB_STEP_SUMMARY"
           for part in first update after; do

@@ -20,7 +20,7 @@ when=$(git -C "$ROOT/src" log -1 --format=%cI)
 "$here/scripts/pack-sources.sh" "$ROOT/src" "$out/aros-$NAME-sources.tar.xz" "aros-$NAME"
 python3 "$here/scripts/make-manifest.py" --src "$ROOT/src" --target "$TARGET" \
   "--configure=--target=$TARGET --enable-build-type=nightly" --compiler "$ROOT/toolchain/x86_64-aros-gcc" \
-  --extra "apkg=$APKG_REPO@$APKG_REF" --extra "apkg_commit=$(git -C "$ROOT/apkg-src" rev-parse HEAD)" \
+  --extra "apkg=$APKG_REPO@$APKG_REF" --extra "apkg_commit=$(git -C "$ROOT/apkg" rev-parse HEAD)" \
   --revision "$REV" --reason "${REASON:-}" --snapshots-commit "${GITHUB_SHA:-}" \
   --arch x86_64 --abi v1 --aros-base "$DAY" \
   --artifacts "$out" --out "$out/aros-$TARGET-$NAME-manifest.json"

@@ -18,10 +18,10 @@ on:
         type: boolean
         default: false
       apkg_ref:
-        description: A trial with another apkg-fusion commit than .github/apkg-ref-nightly; never published, the release files are kept as an artifact
+        description: A trial with this apkg commit (of .github/apkg-repo unless apkg_repo is given) instead of .github/apkg-ref-nightly; never published, the release files are kept as an artifact
         default: ''
       apkg_repo:
-        description: A trial only (with apkg_ref) - the engine from another repository, for example https://github.com/tomaszstaniak/arospkg
+        description: A trial only (with apkg_ref) - the engine from another repository than .github/apkg-repo
         default: ''
       revision:
         description: Empty for the first build of an AROS commit; 2 or more for a revision (the same AROS commit, a newer snapshot part - apkg, PkgManager, their setup, these scripts)
@@ -38,8 +38,8 @@ env:
   AROS_REPO: https://github.com/aros-development-team/AROS
   TARGET: pc-x86_64
   ROOT: /home/runner/aros
-  # apkg with system packages; the commit is pinned.
-  APKG_REPO: ${{ inputs.apkg_repo || 'https://github.com/pomaros/apkg-fusion' }}
+  # apkg and PkgManager: the repository in .github/apkg-repo (the engine in
+  # its engine/ drawer) at the commit pinned in .github/apkg-ref-nightly.
   APT_PACKAGES: >-
     libpng-dev zlib1g-dev libxcursor-dev libgl1-mesa-dev libasound2-dev
     gawk bison flex netpbm automake cmake genisoimage meson ninja-build
@@ -57,15 +57,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: The apkg-fusion commit snapshots ship (.github/apkg-ref-nightly, or a trial's)
+      - name: The apkg commit snapshots ship (.github/apkg-repo and apkg-ref-nightly, or a trial's)
         run: |
-          ref="${{ inputs.apkg_ref }}"
+          ref="${{ inputs.apkg_ref }}"; repo="${{ inputs.apkg_repo }}"
           if [ -n "$ref" ] && [ "${{ inputs.publish }}" = true ]; then
-            echo "::error::a trial with another apkg-fusion commit is never published"; exit 1
+            echo "::error::a trial with an apkg commit of its own is never published"; exit 1
           fi
-          if [ -n "${{ inputs.apkg_repo }}" ] && [ -z "$ref" ]; then
+          if [ -n "$repo" ] && [ -z "$ref" ]; then
             echo "::error::apkg_repo is for a trial: give apkg_ref too"; exit 1
           fi
+          echo "APKG_REPO=${repo:-$(cat .github/apkg-repo)}" >> "$GITHUB_ENV"
           echo "APKG_REF=${ref:-$(cat .github/apkg-ref-nightly)}" >> "$GITHUB_ENV"
 
       - name: Fetch sources
@@ -131,15 +132,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: The apkg-fusion commit snapshots ship (.github/apkg-ref-nightly, or a trial's)
+      - name: The apkg commit snapshots ship (.github/apkg-repo and apkg-ref-nightly, or a trial's)
         run: |
-          ref="${{ inputs.apkg_ref }}"
+          ref="${{ inputs.apkg_ref }}"; repo="${{ inputs.apkg_repo }}"
           if [ -n "$ref" ] && [ "${{ inputs.publish }}" = true ]; then
-            echo "::error::a trial with another apkg-fusion commit is never published"; exit 1
+            echo "::error::a trial with an apkg commit of its own is never published"; exit 1
           fi
-          if [ -n "${{ inputs.apkg_repo }}" ] && [ -z "$ref" ]; then
+          if [ -n "$repo" ] && [ -z "$ref" ]; then
             echo "::error::apkg_repo is for a trial: give apkg_ref too"; exit 1
           fi
+          echo "APKG_REPO=${repo:-$(cat .github/apkg-repo)}" >> "$GITHUB_ENV"
           echo "APKG_REF=${ref:-$(cat .github/apkg-ref-nightly)}" >> "$GITHUB_ENV"
 
       - name: Free disk space
@@ -216,14 +218,8 @@ jobs:
       # update brings new ones.
       - name: Put apkg and PkgManager into the system
         run: |
-          git init -q "$ROOT/apkg-src" && cd "$ROOT/apkg-src"
-          git fetch -q --depth 1 "$APKG_REPO" "$APKG_REF" && git checkout -q FETCH_HEAD
-          # The engine's drawer: the top of apkg-fusion, or engine/ in a
-          # repository that holds it beside other things.
-          for d in . engine; do
-            if [ -f "$d/tools/build-pkgmanager-mainline.sh" ]; then ln -s "$ROOT/apkg-src/$d" "$ROOT/apkg"; break; fi
-          done
-          test -e "$ROOT/apkg"
+          # $ROOT/apkg: the engine drawer (engine/ of arospkg) of the checkout.
+          scripts/fetch-apkg.sh "$ROOT/apkg" "$APKG_REF" "$APKG_REPO"
           cd "$ROOT/apkg"
           tree="$ROOT/build/bin/$TARGET/AROS"
           AROS_V1_TC="$ROOT/toolchain" AROS_V1_SDK="$tree/Developer" OUT="$ROOT/aros-bin" \
@@ -238,7 +234,7 @@ jobs:
             cp -R "$GITHUB_WORKSPACE/snapshot-layer/." "$tree/"
             echo "- snapshot layer: $(cd "$GITHUB_WORKSPACE/snapshot-layer" && find . -type f | sed 's|^\./||' | tr '\n' ' ')" >> "$GITHUB_STEP_SUMMARY"
           fi
-          echo "- apkg and PkgManager: $APKG_REPO $APKG_REF ($(git -C "$ROOT/apkg-src" rev-parse --short HEAD)), as C:apkg and SYS:Utilities/PkgManager" >> "$GITHUB_STEP_SUMMARY"
+          echo "- apkg and PkgManager $(sed -n 's/^#define APKG_RELEASE "\(.*\)"/\1/p' "$ROOT/apkg/include/apkg_release.h"): $APKG_REPO $APKG_REF ($(git -C "$ROOT/apkg" rev-parse --short HEAD)), as C:apkg and SYS:Utilities/PkgManager" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build the boot ISO
         run: |
@@ -302,14 +298,19 @@ jobs:
       # of applications in SYS:Packages, and the step that moves apkg's
       # records onto a disk installed with InstallAROS. A published snapshot
       # is signed with the nightly channel's keys and names its public
-      # address (vars.SNAPSHOTS_CHANNEL_BASE); anything else uses keys made
-      # for the run and, without that variable, an address that resolves
-      # nowhere.
+      # address, which comes only from configuration:
+      # vars.SNAPSHOTS_CHANNEL_BASE (https://...). A host that
+      # make-distribution.py refuses as temporary is accepted only when
+      # vars.SNAPSHOTS_CHANNEL_APPROVED_HOST names exactly that host.
+      # Anything else (a trial) uses keys made for the run and, without
+      # that variable, an address that resolves nowhere; it is marked as a
+      # test build and never published.
       - name: Set up apkg in the snapshot
         shell: bash
         env:
           CHANNEL_KEYS: ${{ secrets.CHANNEL_NIGHTLY_KEYS }}
           CHANNEL_BASE: ${{ vars.SNAPSHOTS_CHANNEL_BASE }}
+          APPROVED_HOST: ${{ vars.SNAPSHOTS_CHANNEL_APPROVED_HOST }}
           PUBLISH: ${{ github.event_name == 'schedule' || inputs.publish }}
           SHA: ${{ needs.toolchain.outputs.sha }}
         run: |
@@ -318,15 +319,17 @@ jobs:
           if [ "$PUBLISH" = true ]; then
             mkdir -m 700 "$keys"
             case "${CHANNEL_BASE:-}" in
-              https://*) ;;
+              https://?*) ;;
               *) echo "::error::vars.SNAPSHOTS_CHANNEL_BASE (https://...) is not set: a published snapshot names its channel's public address"; exit 1 ;;
             esac
             : "${CHANNEL_KEYS:?the keys of the nightly channel}"
             printf '%s' "$CHANNEL_KEYS" | base64 -d | tar -xzf - -C "$keys"
             source="${CHANNEL_BASE%/}/nightly/$TARGET"
+            test_build=false
           else
             scripts/make-channel-keys.sh "$ROOT/apkg" "$keys" "$TARGET" >/dev/null
             source="${CHANNEL_BASE:-https://snapshots.invalid}"; source="${source%/}/nightly/$TARGET"
+            test_build=true
           fi
           {
             echo 'name = "AROS Snapshots"'
@@ -342,6 +345,8 @@ jobs:
             echo "system_source = \"$source\""
             echo "apkg = \"$ROOT/apkg\""
             echo 'apkg_package = false'
+            echo "test_build = $test_build"
+            if [ -n "${APPROVED_HOST:-}" ]; then echo "approved_hosts = [\"$APPROVED_HOST\"]"; fi
             echo
             echo '[aros_packages]'
             echo 'enabled = true'
@@ -404,40 +409,7 @@ jobs:
           for f in "$ROOT"/guest-test/*.ppm; do pnmtopng "$f" > "${f%.ppm}.png" && rm "$f"; done
           exit $rc
 
-      # A build that started and passed tests/guest is published as a release
-      # named after the date and the commit of the AROS sources. A release
-      # that already exists is left as it is.
-      - name: Publish the snapshot
-        id: release
-        if: github.event_name == 'schedule' || inputs.publish
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SHA: ${{ needs.toolchain.outputs.sha }}
-          REASON: ${{ inputs.reason }}
-        run: |
-          name="$NAME"
-          tag="$TAG"
-          if gh release view "$tag" >/dev/null 2>&1; then
-            echo "Release $tag exists already, nothing published." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          out="$ROOT/release" && mkdir -p "$out"
-          scripts/release-files.sh "$out"
-          (cd "$out" && sha256sum * > SHA256SUMS)
-          python3 scripts/release-notes.py --sha "$SHA" \
-            --date "$(git -C "$ROOT/src" log -1 --format=%cI)" --target "$TARGET" \
-            --run "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
-            --report "The started system=$ROOT/guest-test/report.json" \
-            > "$ROOT/notes.md"
-          if [ "$REV" -gt 1 ]; then
-            printf '\nRevision %s of this AROS commit: %s\n' "$REV" "$REASON" >> "$ROOT/notes.md"
-          fi
-          gh release create "$tag" --title "AROS $TARGET snapshot $name" \
-            --notes-file "$ROOT/notes.md" "$out"/*
-          echo "Published [$tag]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$tag)" >> "$GITHUB_STEP_SUMMARY"
-          echo "published=1" >> "$GITHUB_OUTPUT"
-
-      # A trial with another apkg-fusion commit: the files a release would
+      # A trial with an apkg commit of its own: the files a release would
       # hold, kept as an artifact (a mirror for tests, never a release).
       - name: Keep a trial's release files
         if: inputs.apkg_ref != ''
@@ -452,6 +424,15 @@ jobs:
           tar -C "$ROOT" -czf "$out/system-channel.tar.gz" system-channel
           (cd "$out" && sha256sum * > SHA256SUMS)
           echo "- trial with $APKG_REPO $APKG_REF: release files kept as the artifact trial-release-$NAME (not published)" >> "$GITHUB_STEP_SUMMARY"
+          # The check a published ISO must pass refuses this one (keys made
+          # for the run, an address that resolves nowhere): the guard works.
+          rc=0
+          python3 scripts/check-public-iso.py --iso "$out/aros-$TARGET-$NAME.iso" --keys "$ROOT/snapshot-keys" \
+            --source "$SYSTEM_SOURCE" --version "$DAY" --revision "$REV" --platform "$TARGET" > "$ROOT/public-check.txt" 2>&1 || rc=$?
+          { echo "- the check of a public ISO on this trial ISO (status $rc):"; echo '```'; tail -n 8 "$ROOT/public-check.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          case "$SYSTEM_SOURCE" in
+            *.invalid/*) if [ $rc -eq 0 ]; then echo "::error::the check of a public ISO let an address that resolves nowhere through"; exit 1; fi ;;
+          esac
           echo "TRIAL_NAME=$NAME" >> "$GITHUB_ENV"
 
       # The publication into the nightly channel, against a local drawer
@@ -629,12 +610,87 @@ jobs:
           find "$ROOT/full-update" -name '*.ppm' | while read -r f; do pnmtopng "$f" > "${f%.ppm}.png" && rm "$f"; done
           exit $rc
 
-      # A snapshot published by this run that also passed the apkg tests
-      # goes into the signed nightly channel as aros-base. Skipped while
-      # the channel server is not configured (CHANNEL_HOST unset).
+      # Publication, only after every test above passed (success()): the
+      # files of the release are made and checked (the ISO names the public
+      # channel and its keys and nothing of a trial; the manifest names this
+      # commit, aros-base and revision), the release is made as a draft and
+      # its files compared with them, aros-base, the very archive the ISO
+      # registers, goes into the nightly channel, and only then is the
+      # release made public. A release that exists is never replaced; a
+      # draft left by a run that stopped is reported, not reused.
+      - name: Check what is published
+        id: check
+        if: success() && (github.event_name == 'schedule' || inputs.publish)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHANNEL_KEYS: ${{ secrets.CHANNEL_NIGHTLY_KEYS }}
+          CHANNEL_HOST: ${{ vars.CHANNEL_HOST }}
+          APPROVED_HOST: ${{ vars.SNAPSHOTS_CHANNEL_APPROVED_HOST }}
+          SHA: ${{ needs.toolchain.outputs.sha }}
+          REASON: ${{ inputs.reason }}
+        run: |
+          set -euo pipefail
+          if draft=$(gh release view "$TAG" --json isDraft -q .isDraft 2>/dev/null); then
+            if [ "$draft" = true ]; then
+              echo "::error::a draft of $TAG exists from a run that stopped; check it and delete it, then run again"; exit 1
+            fi
+            echo "Release $TAG exists already, nothing published." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [ -z "${CHANNEL_HOST:-}" ]; then
+            echo "::error::the nightly channel server is not configured (vars.CHANNEL_HOST): the ISO names that channel, so nothing is published"; exit 1
+          fi
+          # The identities of the nightly channel's keys, again from the
+          # secret: the ISO must name their channel, not one of a trial.
+          k="$ROOT/public-keys"; rm -rf "$k"; mkdir -m 700 "$k"
+          printf '%s' "${CHANNEL_KEYS:?the keys of the nightly channel}" | base64 -d | tar -xzf - -C "$k" identities.json
+          out="$ROOT/release"; rm -rf "$out"; mkdir -p "$out"
+          scripts/release-files.sh "$out"
+          (cd "$out" && sha256sum * > SHA256SUMS)
+          cmp "$out/aros-$TARGET-$NAME.iso" "$ISO"
+          python3 scripts/check-public-iso.py --iso "$out/aros-$TARGET-$NAME.iso" --keys "$k" --source "$SYSTEM_SOURCE" \
+            --version "$DAY" --revision "$REV" --platform "$TARGET" --approved-host "${APPROVED_HOST:-}" | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 - "$out" "$TARGET" "$NAME" "$DAY" "$REV" "$SHA" <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import json, sys
+          from pathlib import Path
+          out, target, name, day, rev, sha = sys.argv[1:]
+          m = json.loads((Path(out) / f'aros-{target}-{name}-manifest.json').read_text())
+          assert m['sources']['commit'] == sha, m['sources']
+          snap = m.get('snapshot') or {}
+          assert str((snap.get('aros_base') or {}).get('version')) == day, snap
+          assert int(snap.get('revision') or 1) == int(rev), snap
+          names = sorted(p.name for p in Path(out).iterdir())
+          assert f'aros-{target}-{name}.iso' in names and 'SHA256SUMS' in names, names
+          assert not [n for n in names if 'trial' in n or n.endswith('.key') or n.startswith('system-channel')], names
+          print(f"- release files: {', '.join(names)}")
+          PY
+          python3 scripts/release-notes.py --sha "$SHA" \
+            --date "$(git -C "$ROOT/src" log -1 --format=%cI)" --target "$TARGET" \
+            --run "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            --report "The started system=$ROOT/guest-test/report.json" \
+            > "$ROOT/notes.md"
+          if [ "$REV" -gt 1 ]; then
+            printf '\nRevision %s of this AROS commit: %s\n' "$REV" "$REASON" >> "$ROOT/notes.md"
+          fi
+          echo "publish=1" >> "$GITHUB_OUTPUT"
+
+      - name: Make the release as a draft and compare its files
+        if: success() && steps.check.outputs.publish == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          out="$ROOT/release"
+          gh release create "$TAG" --draft --title "AROS $TARGET snapshot $NAME" --notes-file "$ROOT/notes.md" "$out"/*
+          gh release view "$TAG" --json assets -q '.assets[] | "\(.name) \(.size)"' | sort > "$ROOT/release-assets"
+          (cd "$out" && for f in *; do echo "$f $(stat -c %s "$f")"; done) | sort > "$ROOT/release-local"
+          diff "$ROOT/release-local" "$ROOT/release-assets"
+
+      # The aros-base the ISO registers, byte for byte: an installed
+      # snapshot and the channel must hold the same signed package.
       - name: Put the build into the nightly channel
         shell: bash
-        if: success() && steps.release.outputs.published == '1' && vars.CHANNEL_HOST != ''
+        if: success() && steps.check.outputs.publish == '1'
         env:
           CHANNEL_KEYS: ${{ secrets.CHANNEL_NIGHTLY_KEYS }}
           CHANNEL_SSH_KEY: ${{ secrets.CHANNEL_SSH_KEY }}
@@ -642,10 +698,17 @@ jobs:
           CHANNEL_HOST: ${{ vars.CHANNEL_HOST }}
           CHANNEL_USER: ${{ vars.CHANNEL_USER }}
         run: |
-          # The aros-base the ISO registers, byte for byte: an installed
-          # snapshot and the channel must hold the same signed package.
-          PREBUILT_CHANNEL="$ROOT/system-channel" scripts/channel-publish.sh nightly "$TARGET" \
+          set -o pipefail
+          PREBUILT_CHANNEL="$ROOT/system-channel" PREBUILT_KEYS="$ROOT/snapshot-keys" scripts/channel-publish.sh nightly "$TARGET" \
             "$ROOT/build/bin/$TARGET/AROS" "$DAY" "$ROOT/apkg" "$ROOT/channel-publish" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish the snapshot
+        if: success() && steps.check.outputs.publish == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release edit "$TAG" --draft=false
+          echo "Published [$TAG]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG)" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload results
         if: always()
@@ -692,15 +755,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: The apkg-fusion commit snapshots ship (.github/apkg-ref-nightly, or a trial's)
+      - name: The apkg commit snapshots ship (.github/apkg-repo and apkg-ref-nightly, or a trial's)
         run: |
-          ref="${{ inputs.apkg_ref }}"
+          ref="${{ inputs.apkg_ref }}"; repo="${{ inputs.apkg_repo }}"
           if [ -n "$ref" ] && [ "${{ inputs.publish }}" = true ]; then
-            echo "::error::a trial with another apkg-fusion commit is never published"; exit 1
+            echo "::error::a trial with an apkg commit of its own is never published"; exit 1
           fi
-          if [ -n "${{ inputs.apkg_repo }}" ] && [ -z "$ref" ]; then
+          if [ -n "$repo" ] && [ -z "$ref" ]; then
             echo "::error::apkg_repo is for a trial: give apkg_ref too"; exit 1
           fi
+          echo "APKG_REPO=${repo:-$(cat .github/apkg-repo)}" >> "$GITHUB_ENV"
           echo "APKG_REF=${ref:-$(cat .github/apkg-ref-nightly)}" >> "$GITHUB_ENV"
 
       - name: Free disk space

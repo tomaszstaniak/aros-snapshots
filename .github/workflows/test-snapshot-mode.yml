@@ -41,7 +41,7 @@ jobs:
             echo 'name = "AROS Snapshots"'; echo 'volume = "AROS Live CD"'; echo 'version = "20261213"'
             echo "revision = $1"; echo "iso = \"$2\""; echo 'snapshot = "snapshot-20261213-ac8f8469"'
             echo 'aros_commit = "ac8f8469ba0c2a46f152dbffe4469bc22430d8a3"'; echo "keys = \"$ROOT/keys\""
-            echo "channel = \"$ROOT/chan\""; echo 'system_source = "https://snapshots.invalid/nightly/pc-x86_64"'
+            echo "channel = \"$ROOT/chan\""; echo 'system_source = "https://snapshots.invalid/nightly/pc-x86_64"'; echo 'test_build = true'
             echo "apkg = \"$ROOT/apkg\""; echo 'apkg_package = false'
             echo "apkg_aros = \"$KIT/bin/apkg\""; echo "pkgmanager_aros = \"$KIT/bin/PkgManager\""
             echo; echo '[aros_packages]'; echo 'enabled = true'

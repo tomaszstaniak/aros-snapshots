@@ -79,8 +79,8 @@ C:apkg >RESULTS:system-source.txt *>RESULTS:system-source-errors.txt system-sour
 Echo "CONTAINS system-update-source-set system-source.txt $distchannel" >>RESULTS:results.txt
 
 ; apkg and PkgManager start.
-C:apkg >RESULTS:apkg-version.txt --version
-Echo "CONTAINS apkg-starts apkg-version.txt apkg-fusion" >>RESULTS:results.txt
+C:apkg >RESULTS:apkg-version.txt --version --details
+Echo "CONTAINS apkg-starts apkg-version.txt contract" >>RESULTS:results.txt
 Version SYS:Utilities/PkgManager FULL >RESULTS:pkgmanager-version.txt
 Echo "CONTAINS pkgmanager-present pkgmanager-version.txt PkgManager" >>RESULTS:results.txt
 

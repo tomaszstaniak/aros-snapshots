@@ -49,7 +49,7 @@ Echo "CONTAINS aros-packages-trusted-for-applications apps-state.txt fe83988c3db
 Echo "LACKS aros-packages-not-trusted-for-the-system apps-state.txt 7321350c9d455e36f08f2ee464247a04" >>RESULTS:results.txt
 
 ; apkg and PkgManager.
-C:apkg >RESULTS:apkg-version.txt --version
+C:apkg >RESULTS:apkg-version.txt --version --details
 Echo "CONTAINS apkg-starts apkg-version.txt contract" >>RESULTS:results.txt
 Version SYS:Utilities/PkgManager FULL >RESULTS:pkgmanager-version.txt
 Echo "CONTAINS pkgmanager-present pkgmanager-version.txt PkgManager" >>RESULTS:results.txt

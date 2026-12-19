@@ -23,7 +23,7 @@ to the configuration file):
     system_source = "https://..."  # where you publish `channel`
     overlay = "overlay"            # optional: files copied over the system
     trust = ["more-policy.json"]   # optional: other publishers your systems trust
-    apkg = "apkg-fusion"           # apkg source tree (built here with make)
+    apkg = "apkg"                  # the apkg engine source (engine/ of arospkg; built here with make)
     apkg_aros = "apkg"             # optional: the AROS apkg to ship as C:apkg
     pkgmanager_aros = "PkgManager" # optional: the AROS PkgManager, as Utilities/PkgManager
     apkg_package = true            # optional: false keeps apkg and PkgManager inside
@@ -31,6 +31,10 @@ to the configuration file):
     volume = "Example AROS"        # optional: the ISO's volume name (default: name)
     built_from = "<commit>"        # optional: recorded in SYS:S/Release (the commit
                                    # of the scripts that made the image)
+    approved_hosts = ["host"]      # optional: hosts of system_source or [[sources]]
+                                   # that are otherwise refused as temporary
+    test_build = true              # optional: an image never published; its addresses
+                                   # may resolve nowhere (https://x.invalid)
 
     [repository]                   # optional: your own software repository
     name = "Example AROS"
@@ -58,7 +62,8 @@ What it does, in order:
    release's SHA256SUMS) and unpacks its files. A snapshot that already
    comes with apkg set up (snapshots from 2026-12 on) is first brought back
    to its plain system files: the records, the seed and the scripts of
-   that setup are left out, and the distribution's own are made below.
+   that setup are left out, and the distribution's own are made below. An
+   ISO whose apkg setup is newer than this script knows is refused.
 2. Copies the overlay over them: branding, settings, your own files.
 3. Packs the result as two system packages signed with your keys and puts
    them into your channel: `apkg`, the package manager on its own, and
@@ -121,8 +126,13 @@ AROS_PACKAGES = {
 # offers to replace C:apkg with the 0.8 one.
 NOT_INSTALLABLE = {'arospkg': 'it is the apkg 0.8 client, and this system has apkg 0.9 '
                               'as C:apkg and Utilities/PkgManager'}
-# Addresses that do not stay: never written into an image.
+# Addresses that do not stay: never written into an image, unless the
+# configuration names the host in approved_hosts (one explicit choice).
 TEMPORARY_HOSTS = ('on-forge.com',)
+# The form of the apkg setup an ISO comes with, as SYS:System/apkg/format
+# names it (none: 1, the first snapshots with apkg set up). An ISO with a
+# higher one was made by newer scripts than these.
+SETUP_FORMAT = 1
 
 # Where the installation is finished: InstallAROS's post-install script
 # (POST_INSTALL below), and failing that the first start of the installed
@@ -948,8 +958,14 @@ def strip_integration(tree):
     """Brings an image with apkg set up back to its plain system files (see
     INTEGRATION_TOP); returns what was left out. A plain snapshot loses
     nothing."""
+    marker = tree / SETUP_DRAWER / 'format'
+    if marker.is_file():
+        found = marker.read_text(errors='replace').strip()
+        if not found.isdigit() or int(found) > SETUP_FORMAT:
+            sys.exit(NEWER_SETUP)
     gone = []
-    for name in INTEGRATION_TOP + [p.name for p in tree.glob('.apkg-*')]:
+    for name in INTEGRATION_TOP + [p.name for p in tree.glob('.apkg-*')] + \
+            [p.name for p in tree.glob('Packages.apkg-*')]:
         p = tree / name
         if p.exists() or p.is_symlink():
             remove(p)
@@ -964,13 +980,38 @@ def strip_integration(tree):
             else:
                 post.unlink()
             gone.append(f'{POST_INSTALL_FILE} (the apkg step)')
+    # Whatever of an apkg setup is still there is of a kind these scripts
+    # do not know: refused rather than carried into another system.
+    left = [str(p.relative_to(tree)) for p in tree.rglob('.apkg')]
+    left += [f for f in ('S/apkg-update-system', 'S/apkg-repair-system', 'S/SystemPolicy') if (tree / f).exists()]
+    left += [str(p.relative_to(tree)) for p in (tree / 'Prefs/Env-Archive/SYS/Packages').glob('apkg-setup*')]
+    if post.exists() and 'Finish $INSTALLEDSYS' in post.read_text(errors='replace'):
+        left.append(POST_INSTALL_FILE)
+    if left:
+        sys.exit(NEWER_SETUP + f" (not known here: {', '.join(sorted(set(left))[:5])})")
     return sorted(set(gone))
 
 
-def check_address(what, address):
-    if any(host in address for host in TEMPORARY_HOSTS):
+NEWER_SETUP = ('This ISO already contains an apkg configuration that this version of the scripts '
+               'cannot take apart. Use a newer Distribution Kit.')
+
+
+def address_host(address):
+    m = re.match(r'[a-z][a-z0-9+.-]*://([^/:?#]+)', address or '', re.I)
+    return m.group(1).lower() if m else ''
+
+
+def check_address(what, address, approved=(), test_build=False):
+    host = address_host(address)
+    if host in {h.lower() for h in approved}:
+        return
+    if any(host == t or host.endswith('.' + t) or (not host and t in address) for t in TEMPORARY_HOSTS):
         sys.exit(f'{what}: {address} is a temporary address, and temporary addresses are never '
-                 'written into an image meant for users')
+                 'written into an image meant for users (name its host in approved_hosts if it is '
+                 'meant to stay)')
+    if host.endswith('.invalid') and not test_build:
+        sys.exit(f'{what}: {address} resolves nowhere (.invalid); give the published address '
+                 '(test_build = true allows it in an image that is never published)')
 
 
 def aros_packages_plan(c):
@@ -1077,17 +1118,33 @@ def system_policy(apkg, keys):
                       sort_keys=True, separators=(',', ':'))
 
 
+def kit_info(apkg_src):
+    """The KIT.json of the distribution kit apkg_src belongs to, or None."""
+    f = apkg_src.parent / 'KIT.json'
+    return json.loads(f.read_text()) if f.is_file() else None
+
+
+def engine_source(apkg_src):
+    """The commit and the repository of the apkg engine: from the kit's
+    KIT.json, or from the checkout apkg_src lies in (engine/ of arospkg,
+    or an older checkout that is the engine itself)."""
+    kit = kit_info(apkg_src)
+    if kit:
+        return kit.get('apkg_commit') or kit.get('apkg_fusion'), kit.get('apkg_repo') or 'apkg-fusion'
+    done = subprocess.run(['git', '-C', str(apkg_src), 'rev-parse', 'HEAD', '--show-prefix'],
+                          capture_output=True, text=True)
+    lines = done.stdout.split('\n') if done.returncode == 0 else []
+    if lines and re.fullmatch(r'[0-9a-f]{40}', lines[0].strip()):
+        return lines[0].strip(), 'arospkg' if lines[1].strip() == 'engine/' else 'apkg-fusion'
+    return None, None
+
+
 def engine_identity(apkg, apkg_src):
-    """apkg's own version line, and the apkg-fusion commit it was built from
-    when that is known (a checkout, or the KIT.json of a distribution kit)."""
+    """apkg's own version line ("apkg 1.0.0"), and the commit and
+    repository of the engine it was built from when they are known."""
     line = run(apkg, '--version', quiet=True).strip().splitlines()[0]
-    commit = None
-    done = subprocess.run(['git', '-C', str(apkg_src), 'rev-parse', 'HEAD'], capture_output=True, text=True)
-    if done.returncode == 0 and re.fullmatch(r'[0-9a-f]{40}', done.stdout.strip()):
-        commit = done.stdout.strip()
-    elif (apkg_src.parent / 'KIT.json').exists():
-        commit = json.loads((apkg_src.parent / 'KIT.json').read_text()).get('apkg_fusion')
-    return {'version': line, 'commit': commit}
+    commit, repo = engine_source(apkg_src)
+    return {'version': line, 'commit': commit, 'repo': repo}
 
 
 def release_identity(c, snap, engine, channel_id):
@@ -1101,8 +1158,14 @@ def release_identity(c, snap, engine, channel_id):
             'built_from': c.get('built_from'),
             'snapshot': snap['snapshot'], 'reference_snapshot': snap['reference'],
             'aros_commit': snap['commit'], 'platform': PLATFORM, 'arch': 'x86_64', 'abi': 'ABIv1',
-            'apkg': engine['version'], 'apkg_commit': engine['commit'],
+            'apkg': engine['version'], 'apkg_commit': engine['commit'], 'apkg_repo': engine.get('repo'),
             'system_channel': channel_id, 'system_source': c.get('system_source')}
+
+
+def repo_name(repo):
+    """The short name of an engine repository: arospkg for
+    https://github.com/tomaszstaniak/arospkg."""
+    return (repo or 'apkg').rstrip('/').rsplit('/', 1)[-1].removesuffix('.git')
 
 
 def release_text(ident):
@@ -1112,7 +1175,8 @@ def release_text(ident):
             ('Reference snapshot', ident['reference_snapshot'] or 'none (a nightly)'),
             ('AROS commit', ident['aros_commit'] or 'not recorded'),
             ('Platform', f"{ident['platform']} ({ident['arch']}, {ident['abi']})"),
-            ('apkg', ident['apkg'] + (f" (engine commit {ident['apkg_commit']})" if ident['apkg_commit'] else '')),
+            ('apkg', ident['apkg'] + (f" ({repo_name(ident.get('apkg_repo'))} commit {ident['apkg_commit']})"
+                                      if ident['apkg_commit'] else '')),
             ('System channel', ident['system_channel']),
             ('System updates from', ident['system_source'] or 'not set')]
     if ident.get('built_from'):
@@ -1181,6 +1245,7 @@ def make_seed(tree, c, apkg_src, has_apkg_package):
                                                  verify_apps=verify_apps, **fill))
     (drawer / 'S/Package-Startup').write_text(PACKAGE_STARTUP.format(**fill))
     (drawer / 'Finish-At-Start').write_text(FINISH_AT_START.format(**fill))
+    (drawer / 'format').write_text(f'{SETUP_FORMAT}\n')
     env = tree / 'Prefs/Env-Archive/SYS/Packages'
     env.mkdir(parents=True, exist_ok=True)
     (env / SETUP_VARIABLE).write_text(f'SYS:{SETUP_DRAWER}\n')
@@ -1235,10 +1300,15 @@ def main():
     channel_id = ids.get('channels', {}).get(PLATFORM)
     if not channel_id:
         sys.exit(f'{keys}/identities.json has no channel for {PLATFORM}')
+    approved = c.get('approved_hosts', [])
+    if not isinstance(approved, list) or not all(isinstance(h, str) for h in approved):
+        sys.exit('approved_hosts is a list of host names')
+    # A test build (never published) may name an address that resolves nowhere.
+    test_build = bool(c.get('test_build', False)) or a.local_repository
     for s in c.get('sources', []):
-        check_address(f"source {s.get('name')}", s.get('endpoint', ''))
+        check_address(f"source {s.get('name')}", s.get('endpoint', ''), approved, test_build)
     if 'system_source' in c:
-        check_address('system_source', c['system_source'])
+        check_address('system_source', c['system_source'], approved, test_build)
     wanted = []
     for spec in c.get('packages', {}).get('install', []):
         name, _, version = spec.partition('=')
@@ -1247,7 +1317,8 @@ def main():
         wanted.append((name, version))
 
     say('building the host apkg')
-    run('make', '-s', '-C', apkg_src, 'build/apkg', quiet=True)
+    commit, _ = engine_source(apkg_src)
+    run('make', '-s', '-C', apkg_src, 'build/apkg', *([f'COMMIT={commit[:7]}'] if commit else []), quiet=True)
     apkg = apkg_src / 'build/apkg'
 
     repo = build_repository(c, base, apkg, apkg_src, keys, ids) if 'repository' in c else None

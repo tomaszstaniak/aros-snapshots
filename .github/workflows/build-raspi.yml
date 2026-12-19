@@ -16,7 +16,7 @@ on:
         description: Commit, tag or branch of aros-development-team/AROS; "nightly" = the commit of the newest official raspi-aarch64 nightly
         default: nightly
       apkg_ref:
-        description: A trial with another apkg-fusion commit than .github/apkg-ref-nightly; never published, the release files are kept as an artifact
+        description: A trial with this apkg commit (of .github/apkg-repo) instead of .github/apkg-ref-nightly; never published
         default: ''
       revision:
         description: Empty for the first build of an AROS commit; 2 or more for a revision (the same AROS commit, a newer snapshot part)
@@ -42,8 +42,8 @@ env:
     gcc-multilib g++ libclang-dev jlha-utils wget liblzma-dev mtools xorriso
     nasm
 
-  # apkg with system packages; the same pinned commit as the PC build.
-  APKG_REPO: https://github.com/pomaros/apkg-fusion
+  # apkg: the repository in .github/apkg-repo at the commit pinned in
+  # .github/apkg-ref-nightly, as for the PC build.
   # A revision of the snapshot of an AROS commit: -rN after the commit in
   # every name (the first build has none), N as the revision of aros-base.
   REV: ${{ inputs.revision || '1' }}
@@ -59,12 +59,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: The apkg-fusion commit snapshots ship (.github/apkg-ref-nightly, or a trial's)
+      - name: The apkg commit snapshots ship (.github/apkg-repo and apkg-ref-nightly, or a trial's)
         run: |
           ref="${{ inputs.apkg_ref }}"
           if [ -n "$ref" ] && [ "${{ inputs.publish }}" = true ]; then
-            echo "::error::a trial with another apkg-fusion commit is never published"; exit 1
+            echo "::error::a trial with an apkg commit of its own is never published"; exit 1
           fi
+          echo "APKG_REPO=$(cat .github/apkg-repo)" >> "$GITHUB_ENV"
           case "$REV" in ''|*[!0-9]*|0*) echo "::error::revision is a whole number from 1"; exit 1 ;; esac
           if [ "$REV" -gt 1 ] && [ -z "${{ inputs.reason }}" ]; then echo "::error::a revision needs a reason"; exit 1; fi
           echo "APKG_REF=${ref:-$(cat .github/apkg-ref-nightly)}" >> "$GITHUB_ENV"
@@ -139,12 +140,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: The apkg-fusion commit snapshots ship (.github/apkg-ref-nightly, or a trial's)
+      - name: The apkg commit snapshots ship (.github/apkg-repo and apkg-ref-nightly, or a trial's)
         run: |
           ref="${{ inputs.apkg_ref }}"
           if [ -n "$ref" ] && [ "${{ inputs.publish }}" = true ]; then
-            echo "::error::a trial with another apkg-fusion commit is never published"; exit 1
+            echo "::error::a trial with an apkg commit of its own is never published"; exit 1
           fi
+          echo "APKG_REPO=$(cat .github/apkg-repo)" >> "$GITHUB_ENV"
           case "$REV" in ''|*[!0-9]*|0*) echo "::error::revision is a whole number from 1"; exit 1 ;; esac
           if [ "$REV" -gt 1 ] && [ -z "${{ inputs.reason }}" ]; then echo "::error::a revision needs a reason"; exit 1; fi
           echo "APKG_REF=${ref:-$(cat .github/apkg-ref-nightly)}" >> "$GITHUB_ENV"
@@ -184,12 +186,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: The apkg-fusion commit snapshots ship (.github/apkg-ref-nightly, or a trial's)
+      - name: The apkg commit snapshots ship (.github/apkg-repo and apkg-ref-nightly, or a trial's)
         run: |
           ref="${{ inputs.apkg_ref }}"
           if [ -n "$ref" ] && [ "${{ inputs.publish }}" = true ]; then
-            echo "::error::a trial with another apkg-fusion commit is never published"; exit 1
+            echo "::error::a trial with an apkg commit of its own is never published"; exit 1
           fi
+          echo "APKG_REPO=$(cat .github/apkg-repo)" >> "$GITHUB_ENV"
           case "$REV" in ''|*[!0-9]*|0*) echo "::error::revision is a whole number from 1"; exit 1 ;; esac
           if [ "$REV" -gt 1 ] && [ -z "${{ inputs.reason }}" ]; then echo "::error::a revision needs a reason"; exit 1; fi
           echo "APKG_REF=${ref:-$(cat .github/apkg-ref-nightly)}" >> "$GITHUB_ENV"
@@ -274,16 +277,14 @@ jobs:
       # build and its own SDK.
       - name: Put apkg into the system
         run: |
-          git init -q "$ROOT/apkg" && cd "$ROOT/apkg"
-          git fetch -q --depth 1 "$APKG_REPO" "$APKG_REF" && git checkout -q FETCH_HEAD
-          cd "$GITHUB_WORKSPACE"
+          scripts/fetch-apkg.sh "$ROOT/apkg" "$APKG_REF" "$APKG_REPO"
           export RASPI_CLANG=$(ls "$ROOT"/toolchain/bin/clang 2>/dev/null || ls "$ROOT"/toolchain/*/bin/clang | head -n 1)
           export RASPI_TOOLS=$(dirname "$(find /mnt/aros/build/bin -path '*/tools/*' -name collect-aros -type f | head -n 1)")
           export RASPI_BUILTINS=$(find "$ROOT/toolchain" /mnt/aros/build/bin -name 'libclang_rt.builtins*aarch64*.a' | head -n 1)
           echo "clang $RASPI_CLANG; tools $RASPI_TOOLS; builtins $RASPI_BUILTINS"
           scripts/build-apkg.sh "$ROOT/apkg" "$GITHUB_WORKSPACE/scripts/raspi-cc.sh" "$TREE/Developer" "$TREE/C/apkg"
           file "$TREE/C/apkg"
-          echo "- apkg: pomaros/apkg-fusion $APKG_REF, as C:apkg" >> "$GITHUB_STEP_SUMMARY"
+          echo "- apkg $(sed -n 's/^#define APKG_RELEASE "\(.*\)"/\1/p' "$ROOT/apkg/include/apkg_release.h"): $APKG_REPO $APKG_REF, as C:apkg" >> "$GITHUB_STEP_SUMMARY"
 
       # The same system tests as on PC (tests/guest), typed into a Shell;
       # the tests come on a USB stick, the results go to another.
@@ -320,7 +321,7 @@ jobs:
             "--configure=$OPTIONS" --compiler "$(ls "$ROOT"/toolchain/bin/clang 2>/dev/null || ls "$ROOT"/toolchain/*/bin/clang | head -n 1)" \
             --extra "qemu_start=$(python3 -c "import json;print(json.load(open('$ROOT/start-test/report.json'))['boot_seconds'])") s" \
             --extra "sources=aros-$day-${SHA:0:8}$REVSUFFIX-sources.tar.xz" \
-            --extra "apkg=$APKG_REPO@$APKG_REF" \
+            --extra "apkg=$APKG_REPO@$APKG_REF" --extra "apkg_commit=$(git -C "$ROOT/apkg" rev-parse HEAD)" \
             --revision "$REV" --reason "${{ inputs.reason }}" --snapshots-commit "$GITHUB_SHA" \
             --arch aarch64 --abi v1 --aros-base "$day" \
             --artifacts "$out" --out "$out/$name-manifest.json"
@@ -360,12 +361,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: The apkg-fusion commit snapshots ship (.github/apkg-ref-nightly, or a trial's)
+      - name: The apkg commit snapshots ship (.github/apkg-repo and apkg-ref-nightly, or a trial's)
         run: |
           ref="${{ inputs.apkg_ref }}"
           if [ -n "$ref" ] && [ "${{ inputs.publish }}" = true ]; then
-            echo "::error::a trial with another apkg-fusion commit is never published"; exit 1
+            echo "::error::a trial with an apkg commit of its own is never published"; exit 1
           fi
+          echo "APKG_REPO=$(cat .github/apkg-repo)" >> "$GITHUB_ENV"
           case "$REV" in ''|*[!0-9]*|0*) echo "::error::revision is a whole number from 1"; exit 1 ;; esac
           if [ "$REV" -gt 1 ] && [ -z "${{ inputs.reason }}" ]; then echo "::error::a revision needs a reason"; exit 1; fi
           echo "APKG_REF=${ref:-$(cat .github/apkg-ref-nightly)}" >> "$GITHUB_ENV"
@@ -427,9 +429,12 @@ jobs:
             exit 1
           fi
           if [ -z "$have" ]; then
+            # A new release stays a draft until its variants are in the
+            # nightly channel (the last step makes it public).
             printf 'Being published.\n' > "$ROOT/notes.md"
-            gh release create "$tag" --title "AROS raspi-aarch64 snapshot $day-${SHA:0:8}$REVSUFFIX" --latest=false \
+            gh release create "$tag" --draft --title "AROS raspi-aarch64 snapshot $day-${SHA:0:8}$REVSUFFIX" --latest=false \
               --notes-file "$ROOT/notes.md" "$new"/*
+            echo "draft=1" >> "$GITHUB_OUTPUT"
           else
             gh release upload "$tag" "$new"/*
           fi
@@ -468,6 +473,7 @@ jobs:
           gh release edit "$tag" --notes-file "$ROOT/notes.md"
           echo "Published [$tag]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$tag), added:$added; the release holds:$present" >> "$GITHUB_STEP_SUMMARY"
           echo "added=$added" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
       # Each variant added to the release goes into the signed nightly
       # channel of its platform as aros-base. Skipped while the channel
@@ -483,9 +489,7 @@ jobs:
           CHANNEL_USER: ${{ vars.CHANNEL_USER }}
           ADDED: ${{ steps.release.outputs.added }}
         run: |
-          git init -q "$ROOT/apkg" && cd "$ROOT/apkg"
-          git fetch -q --depth 1 "$APKG_REPO" "$APKG_REF" && git checkout -q FETCH_HEAD
-          cd "$GITHUB_WORKSPACE"
+          scripts/fetch-apkg.sh "$ROOT/apkg" "$APKG_REF" "$APKG_REPO"
           for v in $ADDED; do
             platform=$TARGET$([ "$v" = smp ] && echo -smp || true)
             archive=$(ls "$ROOT/variants/raspi-$v/out"/*-system.tar.xz)
@@ -496,3 +500,12 @@ jobs:
             CHANNEL_REVISION=$REV scripts/channel-publish.sh nightly "$platform" "$tree" "$version" \
               "$ROOT/apkg" "$ROOT/channel-publish-$v" | tee -a "$GITHUB_STEP_SUMMARY"
           done
+
+      - name: Make a new release public
+        if: steps.release.outputs.draft == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          gh release edit "$TAG" --draft=false --latest=false
+          echo "Public: [$TAG]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG)" >> "$GITHUB_STEP_SUMMARY"
