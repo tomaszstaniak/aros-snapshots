@@ -15,7 +15,6 @@ on:
       - .github/workflows/test-channel.yml
 
 env:
-  APKG_REPO: https://github.com/pomaros/apkg-fusion
 
 jobs:
   publish:
@@ -23,12 +22,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: The apkg-fusion commit snapshots ship (.github/apkg-ref-nightly)
+      - name: The apkg commit snapshots ship (.github/apkg-ref-nightly)
         run: echo "APKG_REF=$(cat .github/apkg-ref-nightly)" >> "$GITHUB_ENV"
       - name: Build the host apkg
         run: |
-          git init -q "$RUNNER_TEMP/apkg" && cd "$RUNNER_TEMP/apkg"
-          git fetch -q --depth 1 "$APKG_REPO" "$APKG_REF" && git checkout -q FETCH_HEAD
+          "$GITHUB_WORKSPACE/scripts/fetch-apkg.sh" "$RUNNER_TEMP/apkg" "$APKG_REF" >/dev/null && cd "$RUNNER_TEMP/apkg"
           make -s build/apkg
       - name: Publish four builds and check the channel
         run: tests/channel/run.sh "$RUNNER_TEMP/apkg" "$RUNNER_TEMP/work"

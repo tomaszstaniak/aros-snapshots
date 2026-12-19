@@ -3,11 +3,14 @@
 public channel and nothing of a test build.
 
     check-public-iso.py --iso ISO --keys DIR --source URL --version V --revision N
-                        [--platform pc-x86_64] [--approved-host HOST]
+                        [--platform pc-x86_64] [--approved-host HOST] [--forbid TEXT ...]
 
 --keys    the keys drawer of the channel the snapshot is published into
           (its identities.json; no private key is read)
 --source  the public address of the system channel (https://...)
+--forbid  text that must not be in the apkg setup (for a distribution
+          built from a snapshot with apkg set up: the snapshot's channel
+          and root identities)
 
 Refused: an address that resolves nowhere (.invalid), a temporary host
 (make-distribution.py TEMPORARY_HOSTS) unless it is --approved-host, a
@@ -45,6 +48,7 @@ def main():
     ap.add_argument('--revision', type=int, required=True)
     ap.add_argument('--platform', default='pc-x86_64')
     ap.add_argument('--approved-host', default='')
+    ap.add_argument('--forbid', action='append', default=[])
     a = ap.parse_args()
     problems = []
     if not re.match(r'https://[^/]+/', a.source):
@@ -61,6 +65,7 @@ def main():
             sys.exit(f'{a.iso}: no S/Release; this is not a snapshot with apkg set up')
         bad = [(re.compile(r'[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.invalid\b'), 'an address that resolves nowhere')]
         bad += [(re.compile(p), 'a local address or drawer') for p in LOCAL]
+        bad += [(re.compile(re.escape(t)), 'something of another installation') for t in a.forbid if t]
         for host in temporary_hosts():
             bad.append((re.compile(r'[A-Za-z0-9.-]*' + re.escape(host)), 'a temporary address'))
         for p in files:

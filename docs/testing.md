@@ -92,7 +92,7 @@ apkg on AROS:
   with a newer engine, read, repaired and updated by it.
 - `Test apkg moving out of aros-base`, `Test a system update staged on the
   running system`, `Test a system package from an author's archive
-  (Eleven)`, `Test signed ZIPs (apkg-fusion native-signed-zip) on AROS`,
+  (Eleven)`, `Test signed ZIPs (apkg native-signed-zip) on AROS`,
   `Test the channel publisher`: one part of apkg each.
 
 Snapshots:

@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       apkg_ref:
-        description: Commit of pomaros/apkg-fusion (empty for the one in apkg-ref)
+        description: Commit of the apkg repository in .github/apkg-repo (empty for the one in apkg-ref)
         default: ''
       snapshot:
         description: Tag of the snapshot
@@ -19,7 +19,6 @@ env:
   AROS_REPO: https://github.com/aros-development-team/AROS
   TARGET: pc-x86_64
   ROOT: /home/runner/aros
-  APKG_REPO: https://github.com/pomaros/apkg-fusion
   GH_TOKEN: ${{ github.token }}
 
 jobs:
@@ -57,9 +56,8 @@ jobs:
         shell: bash
         run: |
           ref="${{ inputs.apkg_ref }}"; ref="${ref:-$(cat .github/apkg-ref)}"
-          git init -q "$ROOT/apkg" && cd "$ROOT/apkg"
-          git fetch -q --depth 1 "$APKG_REPO" "$ref" && git checkout -q FETCH_HEAD
-          echo "apkg-fusion $(git rev-parse --short HEAD)" >> "$GITHUB_STEP_SUMMARY"
+          "$GITHUB_WORKSPACE/scripts/fetch-apkg.sh" "$ROOT/apkg" "$ref" >/dev/null && cd "$ROOT/apkg"
+          echo "apkg $(git rev-parse --short HEAD)" >> "$GITHUB_STEP_SUMMARY"
           make -s build/apkg
           xorriso -osirrox on:auto_chmod_on -indev "$ROOT"/snapshot/*.iso -extract /Developer "$ROOT/sdk" >/dev/null 2>&1
           chmod -R u+w "$ROOT/sdk"

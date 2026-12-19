@@ -1,7 +1,7 @@
 #!/bin/bash
 # One release of a distribution made by hand, as docs/distribution-by-hand.md
 # describes it: no distribution kit and no make-distribution.py. The tools
-# are curl, xorriso, python3 and apkg-fusion's own (apkg, tools/apkg-build,
+# are curl, xorriso, python3 and the apkg engine's own (apkg, tools/apkg-build,
 # tools/apkg-channel). The work drawer keeps the keys and both channels
 # between releases.
 #

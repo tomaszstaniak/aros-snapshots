@@ -68,7 +68,6 @@ env:
   AROS_REPO: https://github.com/aros-development-team/AROS
   TARGET: pc-x86_64
   ROOT: /home/runner/aros
-  APKG_REPO: https://github.com/pomaros/apkg-fusion
   GH_TOKEN: ${{ github.token }}
 
 jobs:
@@ -113,8 +112,7 @@ jobs:
       - name: Channels, the maintainer's repository, the guest's inputs
         shell: bash
         run: |
-          git init -q "$ROOT/apkg" && cd "$ROOT/apkg"
-          git fetch -q --depth 1 "$APKG_REPO" "$(cat "$GITHUB_WORKSPACE/.github/apkg-ref")" && git checkout -q FETCH_HEAD
+          "$GITHUB_WORKSPACE/scripts/fetch-apkg.sh" "$ROOT/apkg" >/dev/null && cd "$ROOT/apkg"
           make -s build/apkg
           cd "$GITHUB_WORKSPACE"
           for s in older newer trial; do

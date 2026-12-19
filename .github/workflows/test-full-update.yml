@@ -20,7 +20,6 @@ env:
   AROS_REPO: https://github.com/aros-development-team/AROS
   TARGET: pc-x86_64
   ROOT: /home/runner/aros
-  APKG_REPO: https://github.com/pomaros/apkg-fusion
   GH_TOKEN: ${{ github.token }}
 
 jobs:
@@ -30,7 +29,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: The apkg-fusion commit snapshots ship (.github/apkg-ref-nightly)
+      - name: The apkg commit snapshots ship (.github/apkg-ref-nightly)
         run: echo "APKG_REF=$(cat .github/apkg-ref-nightly)" >> "$GITHUB_ENV"
 
       - name: Fetch the snapshots
@@ -60,8 +59,7 @@ jobs:
 
       - name: Install, then update
         run: |
-          git init -q "$ROOT/apkg" && cd "$ROOT/apkg"
-          git fetch -q --depth 1 "$APKG_REPO" "$APKG_REF" && git checkout -q FETCH_HEAD
+          "$GITHUB_WORKSPACE/scripts/fetch-apkg.sh" "$ROOT/apkg" "$APKG_REF" >/dev/null && cd "$ROOT/apkg"
           cd "$GITHUB_WORKSPACE"
           xorriso -osirrox on -indev "$ROOT"/newer/*.iso -extract / "$ROOT/newer/tree" >/dev/null 2>&1
           chmod -R u+w "$ROOT/newer/tree"

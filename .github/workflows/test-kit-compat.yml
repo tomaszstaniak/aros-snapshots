@@ -4,11 +4,12 @@ name: Distribution Kit and a snapshot with apkg set up
 # with apkg set up (build.yml from 2026-12 on), and from a revision of a
 # snapshot (snapshot-YYYYMMDD-abcdef12-rN):
 #
-# - the published kit (kit_url) builds the example distribution from the
-#   candidate ISO of a trial build (candidate_run): its result is reported,
-#   not required;
-# - the scripts of this commit, with the kit's apkg and PkgManager, build
-#   the same distribution from the same ISO; it is installed with
+# - an earlier published kit (kit_url) builds the example distribution
+#   from the candidate ISO of a trial build (candidate_run): its result is
+#   only reported (kit 0.9.0-rc2 cannot take an ISO with apkg set up);
+# - the kit under test, the archive of a kit.yml run (kit_run), unpacked,
+#   builds the same distribution from the same ISO with its own scripts,
+#   apkg and PkgManager; this decides the result. It is installed with
 #   InstallAROS, finishes apkg at its first start and has root identities
 #   of its own (tests/distribution-identity, scripts/check-root-ids.py);
 # - make-distribution.py of this commit resolves a revision's tag
@@ -20,8 +21,11 @@ on:
       candidate_run:
         description: Run of build.yml whose trial-release artifact holds the candidate ISO
         required: true
+      kit_run:
+        description: Run of kit.yml whose artifact holds the kit under test
+        required: true
       kit_url:
-        description: The published kit
+        description: An earlier published kit, whose result is only reported
         default: https://github.com/tomaszstaniak/aros-snapshots/releases/download/kit-0.9.0-rc2/aros-distribution-kit-0.9.0-rc2.tar.gz
 
 env:
@@ -44,6 +48,15 @@ jobs:
           curl -fsSL -o "$ROOT/kit/kit.tar.gz" "${{ inputs.kit_url }}"
           tar -xzf "$ROOT/kit/kit.tar.gz" -C "$ROOT/kit"
           echo "KIT=$(echo "$ROOT"/kit/aros-distribution-kit-*/ | sed 's#/$##')" >> "$GITHUB_ENV"
+          mkdir -p "$ROOT/newkit/dl"
+          gh run download "${{ inputs.kit_run }}" --pattern 'aros-distribution-kit-*' --dir "$ROOT/newkit/dl"
+          a=$(find "$ROOT/newkit/dl" -name 'aros-distribution-kit-*.tar.gz' | head -n 1)
+          ( cd "$(dirname "$a")" && sha256sum -c --quiet "$(basename "$a").sha256" )
+          tar -xzf "$a" -C "$ROOT/newkit"
+          NEWKIT=$(echo "$ROOT"/newkit/aros-distribution-kit-*/ | sed 's#/$##')
+          ( cd "$NEWKIT" && sha256sum -c --quiet SHA256SUMS )
+          echo "NEWKIT=$NEWKIT" >> "$GITHUB_ENV"
+          echo "- kit under test: $(basename "$NEWKIT") from run ${{ inputs.kit_run }}; earlier kit: ${{ inputs.kit_url }}" >> "$GITHUB_STEP_SUMMARY"
           sudo apt-get update -y
           sudo apt-get install -y qemu-system-x86 mtools xorriso netpbm zlib1g-dev
 
@@ -51,21 +64,22 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
-          prep() {  # DRAWER
-            cp -R "$KIT/example" "$1"
-            ( cd "$KIT" && ./make-keys.sh "$1/keys" >/dev/null )
-            python3 - "$1/distribution.toml" "$CAND_ISO" "$CAND_SHA" "$KIT" <<'PY'
-          import re, sys
+          prep() {  # DRAWER KIT
+            cp -R "$2/example" "$1"
+            ( cd "$2" && ./make-keys.sh "$1/keys" >/dev/null )
+            python3 - "$1/distribution.toml" "$CAND_ISO" "$CAND_SHA" "$2" <<'PY'
+          import os, re, sys
           p, iso, sha, kit = sys.argv[1:]
           s = open(p).read()
           s = re.sub(r'(?m)^snapshot = .*$', f'iso = "{iso}"\naros_commit = "{sha}"', s)
-          s = re.sub(r'(?m)^apkg = .*$', f'apkg = "{kit}/apkg-fusion"', s)
+          engine = 'apkg' if os.path.isdir(f'{kit}/apkg') else 'apkg-fusion'
+          s = re.sub(r'(?m)^apkg = .*$', f'apkg = "{kit}/{engine}"', s)
           s = re.sub(r'(?m)^apkg_aros = .*$', f'apkg_aros = "{kit}/bin/apkg"', s)
           s = re.sub(r'(?m)^pkgmanager_aros = .*$', f'pkgmanager_aros = "{kit}/bin/PkgManager"', s)
           open(p, 'w').write(s)
           PY
           }
-          prep "$ROOT/old"; prep "$ROOT/new"
+          prep "$ROOT/old" "$KIT"; prep "$ROOT/new" "$NEWKIT"
           grep -E '^(iso|apkg|apkg_aros|pkgmanager_aros|aros_commit) ' "$ROOT/new/distribution.toml"
           # The published kit's own scripts.
           old=0
@@ -73,17 +87,17 @@ jobs:
             python3 "$KIT/scripts/make-distribution.py" "$ROOT/old/distribution.toml" "$ROOT/old/dist.iso" --local-repository >> "$ROOT/old.log" 2>&1 || old=$?
           tail -n 6 "$ROOT/old.log"
           {
-            echo "### The published kit ($(basename "$KIT")) and the candidate ISO"
+            echo "### An earlier kit ($(basename "$KIT")) and the candidate ISO (information only)"
             echo "exit status $old; last lines:"
             echo '```'; tail -n 6 "$ROOT/old.log"; echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-          # The scripts of this commit.
+          # The kit under test, its own scripts.
           new=0
-          python3 scripts/make-distribution.py "$ROOT/new/distribution.toml" "$ROOT/new/repo-only.iso" --repository-only > "$ROOT/new.log" 2>&1 &&
-            python3 scripts/make-distribution.py "$ROOT/new/distribution.toml" "$ROOT/new/dist.iso" --local-repository >> "$ROOT/new.log" 2>&1 || new=$?
+          python3 "$NEWKIT/scripts/make-distribution.py" "$ROOT/new/distribution.toml" "$ROOT/new/repo-only.iso" --repository-only > "$ROOT/new.log" 2>&1 &&
+            python3 "$NEWKIT/scripts/make-distribution.py" "$ROOT/new/distribution.toml" "$ROOT/new/dist.iso" --local-repository >> "$ROOT/new.log" 2>&1 || new=$?
           tail -n 6 "$ROOT/new.log"
           {
-            echo "### The scripts of this commit and the candidate ISO"
+            echo "### The kit under test ($(basename "$NEWKIT")) and the candidate ISO"
             echo "exit status $new"
             echo '```'; grep -E 'came with apkg set up|registered|files new or changed' "$ROOT/new.log"; tail -n 1 "$ROOT/new.log" | cut -c1-600; echo '```'
           } >> "$GITHUB_STEP_SUMMARY"

@@ -44,7 +44,7 @@ jobs:
         run: |
           o="$RUNNER_TEMP/ref"; w="$RUNNER_TEMP/dist"; mkdir -p "$w"
           ref=$(cat .github/apkg-ref)
-          git init -q "$w/apkg" && git -C "$w/apkg" fetch -q --depth 1 https://github.com/pomaros/apkg-fusion "$ref" && git -C "$w/apkg" checkout -q FETCH_HEAD
+          "$GITHUB_WORKSPACE/scripts/fetch-apkg.sh" "$w/apkg" "$ref" >/dev/null
           cp -R examples/distribution "$w/d"
           sed -i 's/^snapshot = .*/snapshot = "2026.12"/; s#^apkg = .*#apkg = "'"$w"'/apkg"#; /^apkg_aros = /d; /^pkgmanager_aros = /d' "$w/d/distribution.toml"
           python3 - "$w/d/distribution.toml" <<'PY'

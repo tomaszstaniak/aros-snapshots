@@ -30,7 +30,7 @@ jobs:
           curl -fsSL https://github.com/tomaszstaniak/aros-snapshots/releases/download/kit-0.9.0-rc2/aros-distribution-kit-0.9.0-rc2.tar.gz | tar -xzf - -C "$ROOT/kit"
           kit=$(echo "$ROOT"/kit/aros-distribution-kit-*/ | sed 's#/$##')
           echo "KIT=$kit" >> "$GITHUB_ENV"
-          ln -s "$kit/apkg-fusion" "$ROOT/apkg"
+          ln -s "$kit/$([ -d "$kit/apkg" ] && echo apkg || echo apkg-fusion)" "$ROOT/apkg"
           make -s -C "$ROOT/apkg" build/apkg
           scripts/make-channel-keys.sh "$ROOT/apkg" "$ROOT/keys" pc-x86_64 >/dev/null
       - name: Revision 2 and 3

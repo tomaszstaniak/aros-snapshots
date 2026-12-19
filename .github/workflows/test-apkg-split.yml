@@ -23,14 +23,13 @@ on:
         description: Tag of the newer snapshot
         default: snapshot-20261213-ac8f8469
       apkg_ref:
-        description: Commit of pomaros/apkg-fusion for the newer release (empty for the one in apkg-ref)
+        description: Commit of the apkg repository in .github/apkg-repo (empty for .github/apkg-ref) for the newer release (empty for the one in apkg-ref)
         default: ''
 
 env:
   AROS_REPO: https://github.com/aros-development-team/AROS
   TARGET: pc-x86_64
   ROOT: /home/runner/aros
-  APKG_REPO: https://github.com/pomaros/apkg-fusion
   GH_TOKEN: ${{ github.token }}
 
 jobs:
@@ -71,9 +70,8 @@ jobs:
         shell: bash
         run: |
           ref="${{ inputs.apkg_ref }}"; ref="${ref:-$(cat .github/apkg-ref)}"
-          git init -q "$ROOT/apkg" && cd "$ROOT/apkg"
-          git fetch -q --depth 1 "$APKG_REPO" "$ref" && git checkout -q FETCH_HEAD
-          echo "apkg-fusion $(git rev-parse --short HEAD) for the newer release" >> "$GITHUB_STEP_SUMMARY"
+          "$GITHUB_WORKSPACE/scripts/fetch-apkg.sh" "$ROOT/apkg" "$ref" >/dev/null && cd "$ROOT/apkg"
+          echo "apkg $(git rev-parse --short HEAD) for the newer release" >> "$GITHUB_STEP_SUMMARY"
           make -s build/apkg
           for s in older newer; do
             xorriso -osirrox on -indev "$ROOT"/$s/*.iso -extract / "$ROOT/tree-$s" >/dev/null 2>&1; chmod -R u+w "$ROOT/tree-$s"

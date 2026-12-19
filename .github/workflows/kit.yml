@@ -1,46 +1,75 @@
 name: Make and test the distribution kit
 
-# Makes the AROS distribution kit (scripts/make-kit.py, kit/README.md) from
-# an apkg-fusion commit: the AROS builds of apkg and PkgManager, the apkg
-# source, the scripts and the example. Then uses it as a maintainer would,
-# on a clean machine and without this repository: a distribution drawer
-# copied from the kit's example, keys made with make-keys.sh and given only
-# as the environment variable DISTRIBUTION_KEYS (as a CI secret), release
-# 1.0, then 1.1 added to what 1.0 published, and the 1.1 ISO installed
-# with InstallAROS and started.
+# Makes the AROS Distribution Kit (scripts/make-kit.py, kit/README.md) from
+# an arospkg commit: the AROS builds of apkg and PkgManager, the apkg
+# engine (engine/ of arospkg), the scripts and the example. Then uses the
+# kit archive, unpacked, as a maintainer would, on a clean machine and
+# without this repository: a distribution drawer copied from the kit's
+# example, keys made with make-keys.sh and given only as the environment
+# variable DISTRIBUTION_KEYS (as a CI secret),
+#   - release 1.0 from the public snapshot of the example,
+#   - release 1.1 added to what 1.0 published (the next release),
+#   - release 1.2 from a snapshot whose ISO comes with apkg set up (the
+#     trial-release artifact of a build.yml run, candidate_run): the
+#     snapshot's apkg setup is left out and the distribution's own made;
+#     its ISO must name the distribution's channel, address and trust and
+#     nothing of the snapshot's installation, and hold every other file of
+#     the snapshot as it was,
+#   - a distribution without a repository of its own;
+# the ISOs of 1.1, 1.2 and the minimal one are installed with InstallAROS
+# and started. The kit's maintainer lifecycle (install, an application,
+# the next release, the update keeping the user's data) is
+# test-kit-lifecycle.yml with kit_run set to this run.
 
 on:
   workflow_dispatch:
     inputs:
       version:
         description: Version of the kit
-        default: 0.9.0-rc1
+        default: 1.0.0
       apkg_ref:
-        description: Commit of pomaros/apkg-fusion
+        description: Commit of the apkg repository in .github/apkg-repo (empty for .github/apkg-ref)
+        default: ''
+      candidate_run:
+        description: Run of build.yml whose trial-release artifact holds a snapshot ISO with apkg set up
         required: true
 
 env:
   AROS_REPO: https://github.com/aros-development-team/AROS
   TARGET: pc-x86_64
   ROOT: /home/runner/aros
-  APKG_REPO: https://github.com/pomaros/apkg-fusion
   GH_TOKEN: ${{ github.token }}
 
 jobs:
   kit:
     runs-on: ubuntu-24.04
-    timeout-minutes: 150
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
 
-      - name: Fetch the example's snapshot
+      - name: Fetch the example's snapshot and the snapshot with apkg set up
         id: src
+        shell: bash
         run: |
           tag=$(python3 -c "import tomllib;print(tomllib.load(open('examples/distribution/distribution.toml','rb'))['snapshot'])")
-          mkdir -p "$ROOT/snapshot"
+          mkdir -p "$ROOT/snapshot" "$ROOT/cand"
           gh release download "$tag" --pattern '*.iso' --dir "$ROOT/snapshot"
           short=$(echo "$tag" | cut -d- -f3)
           sha=$(gh api "repos/aros-development-team/AROS/commits/$short" -q .sha)
+          gh run download "${{ inputs.candidate_run }}" --pattern 'trial-release-*' --dir "$ROOT/cand"
+          d=$(dirname "$(ls "$ROOT"/cand/*/*.iso)")
+          ( cd "$d" && sha256sum -c --quiet SHA256SUMS )
+          iso=$(ls "$d"/*.iso); name=$(basename "$iso" .iso); name=${name#aros-$TARGET-}
+          csha=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['sources']['commit'])" "$(ls "$d"/*-manifest.json)")
+          {
+            echo "PUBLIC_TAG=$tag"; echo "PUBLIC_SHA=$sha"
+            echo "CAND_ISO=$iso"; echo "CAND_TAG=snapshot-$name"; echo "CAND_SHA=$csha"
+          } >> "$GITHUB_ENV"
+          {
+            echo "### Snapshots"
+            echo "- public: $tag (AROS \`$sha\`)"
+            echo "- with apkg set up: snapshot-$name from run ${{ inputs.candidate_run }} (AROS \`$csha\`)"
+          } >> "$GITHUB_STEP_SUMMARY"
           git init -q "$ROOT/src" && cd "$ROOT/src"
           git fetch -q --depth 1 "$AROS_REPO" "$sha" && git checkout -q FETCH_HEAD
           key=$(git ls-tree -r HEAD tools/crosstools configure | sha256sum | cut -c1-16)
@@ -61,15 +90,15 @@ jobs:
       - name: Make the kit
         shell: bash
         run: |
-          git init -q "$ROOT/apkg" && cd "$ROOT/apkg"
-          git fetch -q --depth 1 "$APKG_REPO" "${{ inputs.apkg_ref }}" && git checkout -q FETCH_HEAD
+          set -euo pipefail
+          read -r repo ref commit < <(scripts/fetch-apkg.sh "$ROOT/apkg" "${{ inputs.apkg_ref }}")
           xorriso -osirrox on:auto_chmod_on -indev "$ROOT"/snapshot/*.iso -extract /Developer "$ROOT/sdk" >/dev/null 2>&1
           chmod -R u+w "$ROOT/sdk"
-          AROS_V1_TC="$ROOT/toolchain" AROS_V1_SDK="$ROOT/sdk" OUT="$ROOT/aros-bin" sh tools/build-pkgmanager-mainline.sh >/dev/null
-          cd "$GITHUB_WORKSPACE"
-          python3 scripts/make-kit.py --version "${{ inputs.version }}" --apkg-source "$ROOT/apkg" \
+          ( cd "$ROOT/apkg" && AROS_V1_TC="$ROOT/toolchain" AROS_V1_SDK="$ROOT/sdk" OUT="$ROOT/aros-bin" sh tools/build-pkgmanager-mainline.sh >/dev/null )
+          python3 scripts/make-kit.py --version "${{ inputs.version }}" --apkg-source "$ROOT/apkg" --apkg-repo "$repo" \
             --aros-bin "$ROOT/aros-bin" --out "$ROOT/kit" | tee -a "$GITHUB_STEP_SUMMARY"
           ls -l "$ROOT/kit"
+          test -f "$ROOT/kit/aros-distribution-kit-${{ inputs.version }}.tar.gz"
 
       - name: A server for the example's addresses
         shell: bash
@@ -100,19 +129,35 @@ jobs:
       - name: Use it as a maintainer, on a clean machine
         shell: bash
         run: |
+          set -euo pipefail
           # Nothing of this repository from here on: the kit archive only.
           m="$ROOT/maintainer"; mkdir -p "$m" && cd "$m"
           tar -xzf "$ROOT"/kit/aros-distribution-kit-*.tar.gz
           kit=$(echo "$m"/aros-distribution-kit-*)
+          echo "KIT=$kit" >> "$GITHUB_ENV"
           (cd "$kit" && sha256sum -c --quiet SHA256SUMS)
+          python3 - "$kit" "${{ inputs.version }}" <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import json, sys
+          from pathlib import Path
+          kit, version = Path(sys.argv[1]), sys.argv[2]
+          k = json.loads((kit / 'KIT.json').read_text())
+          assert kit.name == f'aros-distribution-kit-{version}', kit.name
+          assert k['kit'] == version, k
+          assert k['apkg_release'] and k['apkg_commit'] and k['apkg_repo'].endswith('/arospkg'), k
+          assert (kit / 'README.md').read_text().startswith(f'# AROS Distribution Kit {version}\n')
+          assert (kit / 'apkg/include/apkg_release.h').is_file() and not (kit / 'apkg-fusion').exists()
+          print(f"### The kit\n- {kit.name}: apkg {k['apkg_release']} (arospkg {k['apkg_commit'][:12]}), aros-snapshots {k['aros_snapshots'][:12]}")
+          PY
           cp -R "$kit/example" my-distribution
           keys=$("$kit/make-keys.sh" "$ROOT/offline-keys" | tail -n 1)
           echo "::add-mask::$keys"
+          echo "DISTRIBUTION_KEYS=$keys" >> "$GITHUB_ENV"
           DISTRIBUTION_KEYS="$keys" "$kit/build-distribution.sh" my-distribution out-1.0 --publish "$ROOT/publish.sh"
           cp -R out-1.0 published
           sed -i 's/^version = "1.0"/version = "1.1"/' my-distribution/distribution.toml
           DISTRIBUTION_KEYS="$keys" "$kit/build-distribution.sh" my-distribution out-1.1 --previous published --publish "$ROOT/publish.sh"
           (cd out-1.1 && sha256sum -c --quiet SHA256SUMS)
+          rm -rf published && cp -R out-1.1 published
           test ! -e my-distribution/keys
           for k in "$ROOT"/offline-keys/*.key; do
             seed=$(sed -n 's/^Seed: //p' "$k")
@@ -121,10 +166,13 @@ jobs:
           python3 - out-1.1 <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
           import json, sys
           b = json.load(open(f'{sys.argv[1]}/BUILD.json'))
-          print(f"### The kit's 1.1 build\n- aros-base {b['result']['aros-base']}, apkg-fusion {b['kit']['apkg_fusion'][:12]}")
+          r = b['result']['release']
+          print(f"### The kit's 1.1 build\n- aros-base {b['result']['aros-base']}, snapshot {r['snapshot']}, apkg: {r['apkg']} ({r.get('apkg_repo')} {(r['apkg_commit'] or '')[:12]})")
           assert b['result']['aros-base'] == '1.1', b
+          assert r['apkg'].startswith('apkg ') and r['apkg_commit'] == b['kit']['apkg_commit'], r
           PY
-          ls out-1.1/channel out-1.1/repository | head -20
+          xorriso -osirrox on -indev out-1.1/*.iso -extract /S/Release "$ROOT/release-1.1.txt" >/dev/null 2>&1
+          grep -q "^apkg: apkg .* (arospkg commit " "$ROOT/release-1.1.txt"
           # Every drawer went out in two calls, `current` alone and last.
           python3 - "$ROOT/publish.log" <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
           import sys
@@ -136,11 +184,107 @@ jobs:
               assert './current' not in first.split(':', 1)[1].split(), first[:80]
           PY
 
+      # The same distribution, release 1.2, from the snapshot whose ISO
+      # comes with apkg set up (same AROS commit as the public one).
+      - name: Release 1.2 from a snapshot with apkg set up
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$ROOT/maintainer"
+          python3 - my-distribution/distribution.toml "$CAND_ISO" "$CAND_TAG" "$CAND_SHA" <<'PY'
+          import re, sys
+          p, iso, tag, sha = sys.argv[1:]
+          s = open(p).read()
+          s = re.sub(r'(?m)^snapshot = .*$', f'iso = "{iso}"\nsnapshot = "{tag}"\naros_commit = "{sha}"', s)
+          s = s.replace('version = "1.1"', 'version = "1.2"')
+          open(p, 'w').write(s)
+          PY
+          DISTRIBUTION_KEYS="$DISTRIBUTION_KEYS" "$KIT/build-distribution.sh" my-distribution out-1.2 --previous published --publish "$ROOT/publish.sh"
+          (cd out-1.2 && sha256sum -c --quiet SHA256SUMS)
+          grep -E 'came with apkg set up' out-1.2/build.log | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # What the kit left out and what it made: the 1.2 ISO names the
+      # distribution's channel, address, trust and version, nothing of the
+      # snapshot's installation (its channel, root ids, name, test
+      # addresses); every other file of the snapshot is there as it was
+      # (system files, the snapshot's own layer, settings unrelated to
+      # apkg), changed only by the overlay and the configured apkg and
+      # PkgManager; its roots have identities of their own.
+      - name: Check what the kit left out and kept
+        shell: bash
+        run: |
+          set -euo pipefail
+          m="$ROOT/maintainer"; c="$ROOT/cand-check"; mkdir -p "$c"
+          for f in S/Release .apkg/state Packages/.apkg/state; do
+            mkdir -p "$c/$(dirname "$f")"
+            xorriso -osirrox on -indev "$CAND_ISO" -extract "/$f" "$c/$f" >/dev/null 2>&1
+          done
+          cchan=$(sed -n 's/^System channel: //p' "$c/S/Release")
+          csrc=$(sed -n 's/^System updates from: //p' "$c/S/Release")
+          croot=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['body']['root_id'])" "$c/.apkg/state")
+          capps=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['body']['root_id'])" "$c/Packages/.apkg/state")
+          printf '{"root_id": "%s", "apps_root_id": "%s"}\n' "$croot" "$capps" > "$ROOT/cand-ids.log"
+          python3 scripts/check-public-iso.py --iso "$(ls "$m"/out-1.2/*.iso)" --keys "$ROOT/offline-keys" \
+            --source https://example.org/example-aros/system/pc-x86_64 --version 1.2 --revision 1 \
+            --forbid "$cchan" --forbid "$csrc" --forbid "$croot" --forbid "$capps" --forbid "AROS Snapshots" | tee -a "$GITHUB_STEP_SUMMARY"
+          xorriso -osirrox on -indev "$(ls "$m"/out-1.2/*.iso)" -extract /S/Release "$ROOT/release-1.2.txt" >/dev/null 2>&1
+          grep -q '^Distribution: Example AROS$' "$ROOT/release-1.2.txt"
+          { echo '```'; cat "$ROOT/release-1.2.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          # The snapshot's own files, to hold the distribution's against.
+          xorriso -osirrox on:auto_chmod_on -indev "$CAND_ISO" -extract / "$ROOT/cand-tree" >/dev/null 2>&1
+          python3 - "$ROOT/cand-tree" "$m/out-1.2" "$m/my-distribution/overlay" "$croot" "$capps" <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import hashlib, json, os, sys
+          from pathlib import Path
+          snap, out, overlay, croot, capps = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3]), sys.argv[4], sys.argv[5]
+          def digest(p):
+              h = hashlib.sha256()
+              with open(p, 'rb') as f:
+                  for b in iter(lambda: f.read(1 << 20), b''):
+                      h.update(b)
+              return h.hexdigest()
+          fs = {}
+          for root, _, files in os.walk(snap):
+              for n in files:
+                  p = Path(root) / n
+                  if not p.is_symlink():
+                      fs[str(p.relative_to(snap))] = digest(p)
+          fd = json.loads(next(out.glob('*.iso.contents.json')).read_text())['files']
+          ours = {str(p.relative_to(overlay)) for p in overlay.rglob('*') if p.is_file()}
+          # The snapshot's apkg setup: left out, the distribution's own made.
+          setup = ('.apkg/', '.apkg-sources/', '.apkg-identity', 'Packages/', 'Packages.apkg-', 'System/apkg/',
+                   'S/Release', 'S/SystemPolicy', 'S/apkg-update-system', 'S/apkg-repair-system', 'S/apkg-finish-install',
+                   'Prefs/Env-Archive/SYS/Packages/apkg-setup', 'Tools/InstallAROS-Post-Install')
+          # What distribution.toml puts in instead of the snapshot's (apkg_aros, pkgmanager_aros).
+          replaced = {'C/apkg', 'Utilities/PkgManager'}
+          lost = [n for n in fs if not n.startswith(setup) and n not in fd]
+          changed = [n for n in fs if not n.startswith(setup) and n in fd and fd[n] != fs[n] and n not in ours | replaced]
+          added = [n for n in fd if n not in fs and n not in ours and not n.startswith(setup)]
+          # The files that say whose installation it is must be the distribution's.
+          identity = ['.apkg/state', 'Packages/.apkg/state', '.apkg-sources/settings', 'Packages.apkg-sources/settings',
+                      'S/Release', 'S/SystemPolicy', 'S/apkg-update-system', 'S/apkg-repair-system', 'System/apkg/Finish']
+          kept_setup = [n for n in identity if n in fs and fd.get(n) == fs[n]]
+          prefs = [n for n in fs if n.startswith('Prefs/Env-Archive/') and not n.startswith(setup) and n not in ours]
+          print('### 1.2 against the snapshot with apkg set up it is built from')
+          print(f'- {len(fs)} files in the snapshot ISO, {len(fd)} in the distribution\'s')
+          print(f'- system files lost: {lost[:10] or "none"}; changed beyond the overlay and apkg/PkgManager: {changed[:10] or "none"}')
+          print(f'- files added outside the overlay and apkg\'s setup: {added[:10] or "none"}')
+          print(f'- files of the snapshot\'s apkg setup kept as they were: {kept_setup[:10] or "none"}')
+          print(f'- {len(prefs)} files of Prefs/Env-Archive unrelated to apkg, all as the snapshot has them' if all(fd.get(n) == fs[n] for n in prefs) else '- Prefs/Env-Archive changed')
+          assert not lost and not changed and not added and not kept_setup, (lost[:5], changed[:5], added[:5], kept_setup[:5])
+          assert prefs and all(fd.get(n) == fs[n] for n in prefs)
+          assert all(n in fd for n in ('S/apkg-prepare-copy', 'System/apkg-copy/Renew')), 'the snapshot layer is a part of its system'
+          r = json.loads((out / 'BUILD.json').read_text())['result']
+          assert {croot, capps}.isdisjoint({r['root_id'], r.get('apps_root_id')}), r
+          assert r['release']['distribution'] == 'Example AROS' and r['release']['version'] == '1.2', r['release']
+          print(f"- left out of the snapshot's ISO: {', '.join(r['left_out_of_the_iso'])}")
+          PY
+          rm -rf "$ROOT/cand-tree"
+
       - name: A minimal distribution, without a repository of its own
         shell: bash
         run: |
-          m="$ROOT/maintainer"; cd "$m"; kit=$(echo "$m"/aros-distribution-kit-*)
-          cp -R "$kit/example" minimal
+          m="$ROOT/maintainer"; cd "$m"
+          cp -R "$KIT/example" minimal
           python3 - minimal/distribution.toml <<'PY'
           import re, sys
           p = sys.argv[1]; s = open(p).read()
@@ -150,15 +294,16 @@ jobs:
           PY
           ! grep -q '^\[repository\]' minimal/distribution.toml
           rm -rf minimal/packages
-          keys=$("$kit/make-keys.sh" "$ROOT/minimal-keys" | tail -n 1)
+          keys=$("$KIT/make-keys.sh" "$ROOT/minimal-keys" | tail -n 1)
           echo "::add-mask::$keys"
-          DISTRIBUTION_KEYS="$keys" "$kit/build-distribution.sh" minimal out-minimal --publish "$ROOT/publish.sh"
+          DISTRIBUTION_KEYS="$keys" "$KIT/build-distribution.sh" minimal out-minimal --publish "$ROOT/publish.sh"
           test ! -e out-minimal/repository
           ls out-minimal
 
       - name: Install the ISOs and start them
         shell: bash
         run: |
+          set -euo pipefail
           accel=tcg
           if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; accel=kvm; fi
           iso=$(ls "$ROOT"/maintainer/out-1.1/*.iso)
@@ -167,12 +312,35 @@ jobs:
           python3 scripts/install-test.py --run-on-disk "$ROOT/disk.img" --tests-input tests/kit --name kit \
             --title "The distribution built with the kit, installed and started" \
             --out "$ROOT/results/kit" --accel "$accel" --run-timeout 600 --summary "$GITHUB_STEP_SUMMARY"
+          rm -f "$ROOT/disk.img"
+          # 1.2, from the snapshot with apkg set up: installed, finished at
+          # once, verifies, roots of its own (not the snapshot ISO's, not
+          # the 1.2 ISO's).
+          iso=$(ls "$ROOT"/maintainer/out-1.2/*.iso)
+          python3 scripts/install-test.py --iso "$iso" --out "$ROOT/results/install-1.2" --accel "$accel" \
+            --keep-disk "$ROOT/disk-1.2.img" --summary "$GITHUB_STEP_SUMMARY"
+          python3 scripts/install-test.py --run-on-disk "$ROOT/disk-1.2.img" --tests-input tests/distribution-identity --name identity \
+            --title "1.2, built from a snapshot with apkg set up, installed and started" \
+            --out "$ROOT/results/identity-1.2" --accel "$accel" --run-timeout 600 --summary "$GITHUB_STEP_SUMMARY"
+          python3 scripts/check-root-ids.py --iso "snapshot ISO" "$ROOT/cand-ids.log" --iso "1.2 ISO" "$ROOT/maintainer/out-1.2/build.log" \
+            --disk "1.2 installed" "$ROOT/results/identity-1.2/identity" "1.2 ISO" >> "$GITHUB_STEP_SUMMARY"
+          rm -f "$ROOT/disk-1.2.img"
           iso=$(ls "$ROOT"/maintainer/out-minimal/*.iso)
           python3 scripts/install-test.py --iso "$iso" --out "$ROOT/results/install-minimal" --accel "$accel" \
             --keep-disk "$ROOT/disk-minimal.img" --summary "$GITHUB_STEP_SUMMARY"
           python3 scripts/install-test.py --run-on-disk "$ROOT/disk-minimal.img" --tests-input tests/kit-minimal --name minimal \
             --title "A distribution without a repository of its own, installed and started" \
             --out "$ROOT/results/minimal" --accel "$accel" --run-timeout 600 --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the results
+        if: always()
+        run: |
+          mkdir -p "$ROOT/results"
+          for o in "$ROOT"/maintainer/out-*; do
+            cp "$o/BUILD.json" "$ROOT/results/$(basename "$o")-BUILD.json" 2>/dev/null || true
+            cp "$o/build.log" "$ROOT/results/$(basename "$o")-build.log" 2>/dev/null || true
+          done
+          find "$ROOT/results" -name '*.ppm' | while read -r f; do pnmtopng "$f" > "${f%.ppm}.png" && rm "$f"; done
 
       - uses: actions/upload-artifact@v4
         if: always()

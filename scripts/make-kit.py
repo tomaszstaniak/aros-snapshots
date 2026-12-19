@@ -56,8 +56,9 @@ def main():
     repo = git('config', '--get', 'remote.origin.url', cwd=src) if subprocess.run(
         ['git', 'config', '--get', 'remote.origin.url'], cwd=src, capture_output=True).returncode == 0 else ''
     repo = a.apkg_repo or repo or 'https://github.com/tomaszstaniak/arospkg'
+    top = git('rev-parse', '--show-toplevel', cwd=src)
     archive = subprocess.run(['git', 'archive', '--format=tar', f'HEAD:{prefix}' if prefix else 'HEAD'],
-                             cwd=src, check=True, capture_output=True).stdout
+                             cwd=top, check=True, capture_output=True).stdout
     (kit / 'apkg').mkdir()
     subprocess.run(['tar', '-xf', '-', '-C', str(kit / 'apkg')], input=archive, check=True)
     # Only what builds the host apkg and the AROS programs: no test trees

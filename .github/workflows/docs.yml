@@ -18,8 +18,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: The apkg of .github/apkg-ref
         run: |
-          git init -q "$RUNNER_TEMP/apkg" && cd "$RUNNER_TEMP/apkg"
-          git fetch -q --depth 1 https://github.com/pomaros/apkg-fusion "$(cat "$GITHUB_WORKSPACE/.github/apkg-ref")" && git checkout -q FETCH_HEAD
+          "$GITHUB_WORKSPACE/scripts/fetch-apkg.sh" "$RUNNER_TEMP/apkg" >/dev/null && cd "$RUNNER_TEMP/apkg"
           make -s build/apkg
       - name: Check
         run: python3 tests/docs/check_docs.py --apkg "$RUNNER_TEMP/apkg/build/apkg" --online

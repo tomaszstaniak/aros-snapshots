@@ -124,7 +124,7 @@ jobs:
           echo "OLDKIT=$old" >> "$GITHUB_ENV"; echo "NEWKIT=$new" >> "$GITHUB_ENV"
           {
             echo "- 1.0 made with: ${{ inputs.first_kit_url }} ($(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['kit'])" "$old/KIT.json"))"
-            echo "- 1.1 and 1.2 made with: the artifact of run ${{ inputs.kit_run }} ($(python3 -c "import json,sys;k=json.load(open(sys.argv[1]));print(k['kit'], 'apkg-fusion', k['apkg_fusion'][:7], 'aros-snapshots', k['aros_snapshots'][:7])" "$new/KIT.json")), sha256 $(cut -d' ' -f1 "$m"/new/aros-distribution-kit-*.tar.gz.sha256)"
+            echo "- 1.1 and 1.2 made with: the artifact of run ${{ inputs.kit_run }} ($(python3 -c "import json,sys;k=json.load(open(sys.argv[1]));print(k['kit'], 'apkg', (k.get('apkg_commit') or k.get('apkg_fusion'))[:7], 'aros-snapshots', k['aros_snapshots'][:7])" "$new/KIT.json")), sha256 $(cut -d' ' -f1 "$m"/new/aros-distribution-kit-*.tar.gz.sha256)"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Release 1.0 with the old kit, installed and used

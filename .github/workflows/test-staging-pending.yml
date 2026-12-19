@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       apkg_ref:
-        description: Commit of pomaros/apkg-fusion (empty for .github/apkg-ref)
+        description: Commit of the apkg repository in .github/apkg-repo (empty for .github/apkg-ref)
         default: ''
 
 jobs:
@@ -21,9 +21,8 @@ jobs:
       - name: Build apkg
         run: |
           ref="${{ inputs.apkg_ref }}"; ref="${ref:-$(cat .github/apkg-ref)}"
-          git init -q "$RUNNER_TEMP/apkg" && cd "$RUNNER_TEMP/apkg"
-          git fetch -q --depth 1 https://github.com/pomaros/apkg-fusion "$ref" && git checkout -q FETCH_HEAD
-          echo "apkg-fusion $(git rev-parse --short HEAD)" >> "$GITHUB_STEP_SUMMARY"
+          "$GITHUB_WORKSPACE/scripts/fetch-apkg.sh" "$RUNNER_TEMP/apkg" "$ref" >/dev/null && cd "$RUNNER_TEMP/apkg"
+          echo "apkg $(git rev-parse --short HEAD)" >> "$GITHUB_STEP_SUMMARY"
           make -s build/apkg
       - name: The scenario
         run: |

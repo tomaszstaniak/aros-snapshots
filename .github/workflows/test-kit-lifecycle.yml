@@ -21,7 +21,9 @@ name: Test a maintainer's lifecycle with the published kit
 #      removed, new), the user's files, setting and sources;
 #   5. release 1.2 on the newest snapshot; the 1.1 disk is updated to it,
 #      and the kept 1.0 disk is updated straight to 1.2. Both are checked
-#      as in 4, against the 1.2 snapshot.
+#      as in 4, against the 1.2 snapshot. With newer_run, that snapshot is
+#      the trial-release artifact of a build.yml run: a snapshot whose ISO
+#      comes with apkg set up, not yet published.
 
 on:
   workflow_dispatch:
@@ -41,6 +43,9 @@ on:
       newer:
         description: Snapshot of release 1.2
         default: snapshot-20261213-ac8f8469
+      newer_run:
+        description: Instead, the build.yml run whose trial-release artifact holds the snapshot of release 1.2 (newer is then its name)
+        default: ''
 
 env:
   AROS_REPO: https://github.com/aros-development-team/AROS
@@ -83,10 +88,21 @@ jobs:
           mkdir -p "$ROOT/lists"
           for k in older middle newer; do
             tag=$(case $k in older) echo "${{ inputs.older }}";; middle) echo "${{ inputs.middle }}";; newer) echo "${{ inputs.newer }}";; esac)
+            if [ $k = newer ] && [ -n "${{ inputs.newer_run }}" ]; then
+              gh run download "${{ inputs.newer_run }}" --pattern 'trial-release-*' --dir "$ROOT/newer-run"
+              d=$(dirname "$(ls "$ROOT"/newer-run/*/*.iso)")
+              ( cd "$d" && sha256sum -c --quiet SHA256SUMS )
+              cp "$d"/*-files.sha256 "$ROOT/lists/newer.sha256"
+              name=$(basename "$(ls "$d"/*.iso)" .iso); echo "snapshot-${name#aros-$TARGET-}" > "$ROOT/lists/newer.tag"
+              python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['sources']['commit'])" "$(ls "$d"/*-manifest.json)" > "$ROOT/lists/newer.commit"
+              echo "NEWER_ISO=$(ls "$d"/*.iso)" >> "$GITHUB_ENV"
+              echo "- release 1.2 on $(cat "$ROOT/lists/newer.tag") from run ${{ inputs.newer_run }} (apkg set up in its ISO, not published)" >> "$GITHUB_STEP_SUMMARY"
+              continue
+            fi
             gh release download "$tag" --pattern '*-files.sha256' -O "$ROOT/lists/$k.sha256"
             echo "$tag" > "$ROOT/lists/$k.tag"
             # Releases before 20261212 have no manifest.
-            gh api "repos/aros-development-team/AROS/commits/${tag##*-}" -q .sha > "$ROOT/lists/$k.commit"
+            gh api "repos/aros-development-team/AROS/commits/$(echo "$tag" | cut -d- -f3)" -q .sha > "$ROOT/lists/$k.commit"
           done
 
       - name: The maintainer's server
@@ -249,6 +265,11 @@ jobs:
         run: |
           cd "$ROOT/maintainer"; d=my-distribution
           sed -i "s/^snapshot = .*/snapshot = \"${{ inputs.newer }}\"/; s/^version = \"1.1\"/version = \"1.2\"/" $d/distribution.toml
+          if [ -n "${NEWER_ISO:-}" ]; then
+            # A snapshot that is not published: its ISO from the artifact.
+            sed -i "s#^snapshot = .*#iso = \"$NEWER_ISO\"\nsnapshot = \"$(cat "$ROOT/lists/newer.tag")\"\naros_commit = \"$(cat "$ROOT/lists/newer.commit")\"#" $d/distribution.toml
+            grep -E '^(iso|snapshot|aros_commit) ' $d/distribution.toml >> "$GITHUB_STEP_SUMMARY"
+          fi
           printf 'Echo "Hello 1.2"\n' > $d/packages/Hello/Hello
           sed -i 's/^version = "1.1"/version = "1.2"/' $d/packages/Hello.arospkg.toml
           printf 'Example AROS 1.2\n' > $d/overlay/S/Distribution
