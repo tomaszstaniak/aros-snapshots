@@ -300,7 +300,7 @@ jobs:
       # is signed with the nightly channel's keys and names its public
       # address, which comes only from configuration:
       # vars.SNAPSHOTS_CHANNEL_BASE (https://..., for example
-      # https://snapshots.apkg.cc). A host make-distribution.py knows as
+      # https://apkg.cc). A host make-distribution.py knows as
       # temporary is refused.
       # Anything else (a trial) uses keys made for the run and, without
       # that variable, an address that resolves nowhere; it is marked as a

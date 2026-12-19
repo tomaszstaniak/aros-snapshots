@@ -37,8 +37,8 @@ base comes only from the Actions configuration of this repository, never
 from the scripts:
 
 - `SNAPSHOTS_CHANNEL_BASE` (variable): the `https://` address the channel
-  lines are served from, for example `https://snapshots.apkg.cc` (the
-  nightly channel of PCs is then `https://snapshots.apkg.cc/nightly/pc-x86_64`).
+  lines are served from, for example `https://apkg.cc` (the
+  nightly channel of PCs is then `https://apkg.cc/nightly/pc-x86_64`).
   Without it nothing is published.
 - `CHANNEL_HOST`, `CHANNEL_USER`, `CHANNEL_KNOWN_HOSTS` (variables),
   `CHANNEL_SSH_KEY` and `CHANNEL_NIGHTLY_KEYS` (secrets): the server the
