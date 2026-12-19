@@ -16,7 +16,7 @@ A distribution can use several channels at once.
 | --- | --- | --- |
 | [Snapshots nightly](../channels/nightly/channels.json) | AROS Snapshots | A tested mainline system packaged as `aros-base` for each target |
 | Your distribution’s system channel | You | Your build of `aros-base`, including your settings, and the `apkg` package |
-| [AROS Packages](https://github.com/tomaszstaniak/arospkg-index/tree/channel) | Catalogue maintainers | Applications that users can install and update through PkgManager |
+| [AROS Packages](https://apkg.cc/packages/x86_64-aros-v1-native) (one address per target, `https://apkg.cc/packages/<target>`) | Catalogue maintainers | Applications that users can install and update through PkgManager |
 
 You can host your system channel on your own HTTPS server. A new nightly leaves your users on the system version you published. Meanwhile, they can update applications from AROS Packages without waiting for your next ISO.
 
@@ -24,7 +24,7 @@ You can host your system channel on your own HTTPS server. A new nightly leaves 
 
 In your `distribution.toml`, the top-level `channel` setting names the local drawer where the build writes **your system updates**. Each `[[sources]]` entry describes a repository that apkg **reads applications from**. Within that entry, `endpoint` is the address and `channel` is the publisher’s channel ID.
 
-The [AROS Packages channel directory](https://github.com/tomaszstaniak/arospkg-index/tree/channel) lists the address and ID for each target. For a PC snapshot, use `x86_64-aros-v1-native`. The `policy-apps.json` file lets you trust the catalogue for applications without granting permission to replace system files.
+AROS Packages is served at `https://apkg.cc/packages/<target>`. For a PC snapshot, use `x86_64-aros-v1-native`: the address is `https://apkg.cc/packages/x86_64-aros-v1-native` and the channel ID is `091dcba5ce29888f9f28970319dac1df`. The `policy-apps.json` file lets you trust the catalogue for applications without granting permission to replace system files.
 
 With AROS Packages enabled, put this section in your file to ship Limpet.
 

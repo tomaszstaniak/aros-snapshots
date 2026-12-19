@@ -13,14 +13,18 @@ Each one is a mainline AROS build of one commit, tested in QEMU, with its
 ISO, SDK, sources, file list, manifest and checksums. PC releases are
 called `snapshot-YYYYMMDD-commit`, Raspberry Pi releases
 `raspi-snapshot-YYYYMMDD-commit`. Since 20261210 the PC ISO contains
-`C:apkg`.
+`C:apkg`. The managed snapshot `snapshot-20261213-ac8f8469-r2` carries
+apkg 1.0.0 as `C:apkg` and is managed by apkg; it is being prepared for
+release, like Distribution Kit 1.0.0.
 
 You can also use an AROS you built yourself. apkg does not need our
 builds, only a system it can register (see decision 4).
 
 ### 2. Which snapshot do I choose?
 
-A reference snapshot (named `YYYY.MM`; the first one is not published
+The managed snapshot `snapshot-20261213-ac8f8469-r2` once it is
+published: its installed systems are managed by apkg from the first start.
+Or a reference snapshot (named `YYYY.MM`; the first one is not published
 yet), if you want a base that many others use too and that stays
 downloadable for at least twelve months. A nightly, if
 you need a fix that came later. Either way, read the checks the snapshot
@@ -60,21 +64,19 @@ Download the kit, copy its `example/` drawer, edit `distribution.toml` and
 run `build-distribution.sh`. The kit brings the AROS builds of apkg and
 PkgManager, so you build neither AROS nor apkg. Its `README.md` walks
 through the first build and the next release. The kit is tested on Linux
-(Ubuntu 24.04); it does not run on macOS. The current pre-release is:
-[aros-distribution-kit-0.9.0-rc2.tar.gz](https://github.com/tomaszstaniak/aros-snapshots/releases/download/kit-0.9.0-rc2/aros-distribution-kit-0.9.0-rc2.tar.gz)
-([checksum](https://github.com/tomaszstaniak/aros-snapshots/releases/download/kit-0.9.0-rc2/aros-distribution-kit-0.9.0-rc2.tar.gz.sha256),
-[release notes](https://github.com/tomaszstaniak/aros-snapshots/releases/tag/kit-0.9.0-rc2)).
+(Ubuntu 24.04); it does not run on macOS. Distribution Kit 1.0.0 is being
+prepared for release; it will be published at:
+[aros-distribution-kit-1.0.0.tar.gz](https://github.com/tomaszstaniak/aros-snapshots/releases/download/kit-1.0.0/aros-distribution-kit-1.0.0.tar.gz)
+([checksum](https://github.com/tomaszstaniak/aros-snapshots/releases/download/kit-1.0.0/aros-distribution-kit-1.0.0.tar.gz.sha256),
+[release notes](https://github.com/tomaszstaniak/aros-snapshots/releases/tag/kit-1.0.0)).
+Check the archive against its checksum before you unpack it.
 
-These parts of this page need kit 0.9.0-rc2 or later; kit 0.9.0-rc1 does
-not have them. They are marked *(kit 0.9.0-rc2)*:
-
-- `S:apkg-update-system` and `S:apkg-repair-system` on the ISO;
-- `SYS:S/SystemPolicy`, the system policy on the ISO;
-- `SYS:S/Release`, what the system says it is;
-- a reference snapshot by its name in `snapshot`.
-
-Systems made with kit 0.9.0-rc1 are updated with the ISO of a release
-built with kit 0.9.0-rc2 or later, the same way as systems made with it.
+Kit 1.0.0 carries apkg 1.0.0 with PkgManager, builds the ISO with the
+update and repair commands, the system policy and `SYS:S/Release`, and
+accepts a reference snapshot by its name. Systems made with the earlier
+kits 0.9.0-rc1 and 0.9.0-rc2 are updated from an ISO built with kit 1.0.0
+the same way as any other system. The kit refuses an ISO whose apkg setup
+it does not know and tells you to use a newer kit.
 
 To work on the scripts or apkg themselves instead, see
 [Building apkg and the scripts from source](building-apkg.md).
@@ -98,7 +100,7 @@ out of git.
 | Your definition, overlay and package sources | your git repository |
 | Your system channel (`aros-base`, `apkg`) | your HTTPS server, at `system_source` |
 | Your software repository (your packages) | your HTTPS server, at `[repository] endpoint` |
-| AROS Packages applications | the catalogue at github.com/tomaszstaniak/arospkg-index (branch `channel`); each archive stays on its author's server |
+| AROS Packages applications | the catalogue at `https://apkg.cc/packages/<target>`; each archive stays on its author's server |
 | On an installed system | applications in `SYS:Packages`, apkg's records in `SYS:.apkg` and `SYS:Packages/.apkg`, what the system is in `SYS:S/Release` |
 
 ### 8. How do I make the first release?
@@ -138,7 +140,7 @@ Applications: PkgManager's **Update all**, from the running system, as soon
 as your repository or AROS Packages offers them.
 
 The system: from the boot ISO of the new release, with the installed disk
-attached (here `DH0:`) *(kit 0.9.0-rc2)*:
+attached (here `DH0:`):
 
 ```text
 Execute S:apkg-update-system DH0:
@@ -193,7 +195,7 @@ Paths are relative to the file.
   manager along. Your
   version is your own: it is neither the snapshot's date nor the ABI.
 - `snapshot` is a nightly's tag, or the name of a published reference
-  snapshot (`"YYYY.MM"`, *kit 0.9.0-rc2*). The build downloads the ISO and
+  snapshot (`"YYYY.MM"`). The build downloads the ISO and
   checks it against the release's checksums, and for a reference snapshot
   also against the record the index names.
   With `iso = "file.iso"` you can use an ISO you already have.
@@ -212,7 +214,7 @@ Paths are relative to the file.
 
 ### What the system says it is
 
-*(kit 0.9.0-rc2)* Every build writes `SYS:S/Release` into the system, as part of `aros-base`,
+Every build writes `SYS:S/Release` into the system, as part of `aros-base`,
 so each system update replaces it. For example:
 
 ```text
@@ -267,8 +269,10 @@ nightly snapshot channel: an image meant for users names only addresses
 that stay.
 
 `arospkg`, the apkg 0.8 client from AROS Packages, cannot be installed into a
-distribution. Its own registry in `SYS:Packages/db` stops apkg 0.9 from
+distribution. Its own registry in `SYS:Packages/db` stops apkg 1.0 from
 changing that drawer, and its self-update would offer to replace `C:apkg`.
+Users of arospkg 0.8.x keep using it; apkg 1.0 does not take over an
+arospkg 0.8 installation.
 
 ### Your own repository
 
@@ -285,7 +289,7 @@ first and `current` last.
 The trust policy an installed system holds is fixed when the release is
 built: your system channel, your repository, AROS Packages and the `trust`
 files. A system update must name exactly that policy. `SYS:S/SystemPolicy`
-is it, and `S:apkg-update-system` uses it *(kit 0.9.0-rc2)*. Keep the same keys, repository
+is it, and `S:apkg-update-system` uses it. Keep the same keys, repository
 and AROS Packages trust from release to release.
 
 ## Builds you can repeat
@@ -346,7 +350,7 @@ again at the next start. By hand: `Execute SYS:System/apkg/Finish SYS:`.
 The boot ISO of the same or a newer release is the rescue system. Start it
 with the installed disk attached (here `DH0:`). `apkg verify` names every
 file of the system that is not as your channel published it, and the
-repair command puts those files back from your channel *(kit 0.9.0-rc2)*:
+repair command puts those files back from your channel:
 
 ```text
 C:apkg verify DH0: aros-base --strict

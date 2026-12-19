@@ -27,7 +27,7 @@ Execute SYS:System/apkg/Finish SYS:
 
 ## Which system you have
 
-On distributions built with kit 0.9.0-rc2 or later, `Type SYS:S/Release` shows the distribution and its version, the AROS
+On distributions built with kit 1.0.0 or later, `Type SYS:S/Release` shows the distribution and its version, the AROS
 snapshot and commit it is built on, the platform and where its system
 updates come from. `C:apkg list SYS:` shows the installed system packages.
 Both change with every system update.
@@ -63,7 +63,7 @@ disk attached (here `DH0:`) and type in a Shell
 Execute S:apkg-update-system DH0:
 ```
 
-(This command is on ISOs built with kit 0.9.0-rc2 or later; otherwise the
+(This command is on ISOs built with kit 1.0.0 or later; otherwise the
 distribution's own pages say how to update.) It returns 0 when the system
 was updated. If it stops with another status, nothing was changed that a
 second run cannot finish: fix the cause it names, such as a network or a
@@ -85,7 +85,7 @@ are not as the distribution published them, and
 Execute S:apkg-repair-system DH0:
 ```
 
-puts them back from the distribution's channel (kit 0.9.0-rc2 or later).
+puts them back from the distribution's channel (kit 1.0.0 or later).
 It needs the network, or a copy of the channel given as `CHANNEL=`: an
 installed system does not keep copies of the system's own files, so
 `C:apkg repair DH0: aros-base --yes` without the channel stops with

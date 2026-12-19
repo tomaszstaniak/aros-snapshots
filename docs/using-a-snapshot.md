@@ -2,9 +2,11 @@
 
 This page is for people who install a PC snapshot (AROS x86_64, ABIv1)
 directly, without a distribution on top. It applies to snapshots whose
-ISO comes with apkg set up; the release notes of a snapshot say so. Older
-snapshots, up to `snapshot-20261213-ac8f8469`, install a system that apkg
-does not manage yet.
+ISO comes with apkg set up; the release notes of a snapshot say so. The
+first is `snapshot-20261213-ac8f8469-r2`, which carries apkg 1.0.0 as
+`C:apkg` and is being prepared for release. Older snapshots, up to
+`snapshot-20261213-ac8f8469`, install a system that apkg does not manage
+yet.
 
 ## Which snapshot
 
@@ -28,10 +30,11 @@ afterwards. The installed system is the registered system package
 `aros-base` of the snapshot, with:
 
 - **PkgManager** in `SYS:Utilities`, which lists the applications of
-  [AROS Packages](https://github.com/tomaszstaniak/arospkg-index), the
+  AROS Packages (`https://apkg.cc/packages/x86_64-aros-v1-native`), the
   shared catalogue, and installs them into `SYS:Packages`;
 - **apkg** as `C:apkg`, the same engine on the command line;
-- the snapshot's channel named as the source of system updates;
+- the snapshot's channel (`https://apkg.cc/nightly/pc-x86_64`) named as
+  the source of system updates;
 - identities of its own for the system and the applications, so two
   installations from the same ISO are told apart.
 

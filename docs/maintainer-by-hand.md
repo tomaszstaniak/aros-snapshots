@@ -7,8 +7,9 @@ through apkg. You need no Linux machine, no keys, no channel of your own
 and no compiler. The [Distribution Kit](making-a-distribution.md) is an
 optional alternative for building your own ISOs, channels and releases.
 
-What works with the published snapshots today and what needs the next
-snapshot is marked in each step.
+What works with the published snapshots and what needs the managed
+snapshot `snapshot-20261213-ac8f8469-r2` (being prepared for release) is
+marked in each step.
 
 ## 1. Pick a snapshot and install it
 
@@ -17,15 +18,17 @@ Download a PC x86_64 ABIv1 ISO from the
 it against the release's `SHA256SUMS`, start it and install it with
 InstallAROS as usual.
 
-- **Today** (snapshots up to 20261213): the installed system has `C:apkg`,
-  but apkg does not manage it yet: there is no `SYS:.apkg`, no PkgManager
-  and no list of software sources. Its `C:apkg` (engine 20406a6) cannot
-  give a copied system an identity of its own (step 5), and it cannot
-  read an applications root whose source list apkg 0.9 wrote (it accepts
-  no space in a source name, as in "AROS Packages"). Use apkg 0.9 and
-  PkgManager 0.9 for the applications.
-- **Next snapshot:** ships the apkg engine of apkg 0.9.0-rc1 as `C:apkg`
-  and the two scripts used in step 5.
+- **Snapshots up to `snapshot-20261213-ac8f8469`:** the installed system
+  has `C:apkg`, but apkg does not manage it: there is no `SYS:.apkg`, no
+  PkgManager and no list of software sources. Its `C:apkg` (engine
+  20406a6) cannot give a copied system an identity of its own (step 5),
+  and it cannot read an applications root whose source list a newer apkg
+  wrote (it accepts no space in a source name, as in "AROS Packages").
+  Use apkg 1.0.0 and its PkgManager for the applications.
+- **`snapshot-20261213-ac8f8469-r2`:** carries apkg 1.0.0 as `C:apkg`, with
+  PkgManager and the two scripts used in step 5, and is managed by apkg
+  from the first start. If you start from it, most of steps 2 and 5 are
+  already done; see [using a snapshot](using-a-snapshot.md).
 
 ## 2. Let apkg manage the system and the applications
 
@@ -42,14 +45,14 @@ the disk: every later update names it. The channel id and policy are in
 root with AROS Packages as its source:
 
     apkg init AROS:Packages x86_64-aros-v1-native policy-apps.json --yes
-    apkg source-add AROS:Packages "AROS Packages" https://raw.githubusercontent.com/tomaszstaniak/arospkg-index/channel/x86_64-aros-v1-native 091dcba5ce29888f9f28970319dac1df --yes
+    apkg source-add AROS:Packages "AROS Packages" https://apkg.cc/packages/x86_64-aros-v1-native 091dcba5ce29888f9f28970319dac1df --yes
 
 `policy-apps.json` is on the `channel` branch of
 [arospkg-index](https://github.com/tomaszstaniak/arospkg-index/tree/channel).
 
-- **Today:** the public address of the Snapshots channel is not announced
-  yet; this page will name it. Use apkg 0.9 (not the 20261212 `C:apkg`,
-  which refuses HTTPS channels).
+- The address of the system channel of snapshots is
+  `https://apkg.cc/nightly/pc-x86_64`. Use apkg 1.0.0 for this step, not
+  the `C:apkg` of the 20261212 snapshot, which refuses HTTPS channels.
 
 ## 3. Make it your distribution, on AROS
 
@@ -78,7 +81,7 @@ safe).
 
 You can add a repository of your own beside AROS Packages; PkgManager
 shows the applications of all sources in one list. Building a signed
-repository needs apkg-fusion's `apkg-build` and `apkg-channel` on a
+repository needs apkg's `apkg-build` and `apkg-channel` on a
 computer with Python; see [A distribution by hand](distribution-by-hand.md).
 
 ## 5. Prepare the system for copying, then make the image
@@ -104,9 +107,9 @@ volume is recognised as a copy by `root-renew --if-copied`, but a
 byte-for-byte image of a system that has already renewed its identities is
 not; such copies keep the same identities.
 
-- **Today:** the published snapshots do not have `S:apkg-prepare-copy`,
-  and their `C:apkg` has no `root-renew`.
-- **Next snapshot:** both are part of the system.
+- The snapshots up to `snapshot-20261213-ac8f8469` do not have
+  `S:apkg-prepare-copy`, and their `C:apkg` has no `root-renew`.
+- `snapshot-20261213-ac8f8469-r2` has both.
 
 ## 6. Updating your users' systems
 

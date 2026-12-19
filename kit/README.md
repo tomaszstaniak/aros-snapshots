@@ -16,6 +16,19 @@ kit takes a system snapshot from aros-snapshots and builds three things:
 release and the arospkg commit of its engine, the AROS builds of `C:apkg` and `Utilities/PkgManager` with their SHA-256, and
 the aros-snapshots commit of the scripts. `SHA256SUMS` covers every file.
 
+## Getting the kit
+
+Distribution Kit 1.0.0 is being prepared for release. It will be at
+
+- https://github.com/tomaszstaniak/aros-snapshots/releases/download/kit-1.0.0/aros-distribution-kit-1.0.0.tar.gz
+- https://github.com/tomaszstaniak/aros-snapshots/releases/download/kit-1.0.0/aros-distribution-kit-1.0.0.tar.gz.sha256
+
+Check the archive against the `.sha256` file, then unpack it. Kit 1.0.0
+carries apkg 1.0.0 with PkgManager. Systems made with kits 0.9.0-rc1 and
+0.9.0-rc2 update from an ISO built with kit 1.0.0 the same way as any
+other system. The kit refuses an ISO whose apkg setup it does not know and
+tells you to use a newer kit.
+
 ## What is in the kit
 
 | Path | What it is |
@@ -38,7 +51,9 @@ builder refuses the extended attributes macOS adds to files.
 
 1. Copy `example/` to a drawer of your own and edit `distribution.toml`:
    your distribution's name and version, the snapshot (a nightly's tag
-   such as `"snapshot-20261213-ac8f8469"`, or the name of a published
+   such as `"snapshot-20261213-ac8f8469"`; for a system that apkg
+   manages from the first start, base on the managed snapshot
+   `snapshot-20261213-ac8f8469-r2` once it is published; or the name of a published
    reference snapshot, `"YYYY.MM"`, listed in `references/README.md` of
    aros-snapshots), and the two
    addresses where you will publish `channel/` (`system_source`) and
@@ -99,8 +114,8 @@ updated applications appear in PkgManager. The command's return code is
 apkg's status: 0 when the system was updated. After any other status
 nothing was changed that a second run cannot finish, so run it again once
 the cause is fixed (a network, a full disk). `Execute S:apkg-repair-system DH0:`
-puts back system files that were changed or deleted. Systems built with
-kit 0.9.0-rc1 update the same way from an ISO made with a later kit. Users of an older ISO install
+puts back system files that were changed or deleted. Systems made with
+kits 0.9.0-rc1 and 0.9.0-rc2 update the same way from an ISO built with kit 1.0.0. Users of an older ISO install
 from it and then update. Keep the same keys, repository and AROS Packages
 trust: an installed system accepts only the trust policy it was built
 with.

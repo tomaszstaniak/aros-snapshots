@@ -35,7 +35,7 @@ Each distribution is independent. Its maintainer decides which snapshot to use a
 There are two ways to build a distribution:
 
 - [by hand](docs/distribution-by-hand.md), with apkg's public tools, curl and xorriso;
-- with the [distribution kit](kit/README.md), which does the same steps and checks from one configuration file. It is optional.
+- with the [distribution kit](kit/README.md) (Distribution Kit 1.0.0, being prepared for release; it will be at `https://github.com/tomaszstaniak/aros-snapshots/releases/download/kit-1.0.0/aros-distribution-kit-1.0.0.tar.gz`, with a `.sha256` file beside it), which does the same steps and checks from one configuration file. It is optional.
 
 Both are tested on Linux. See [making a distribution](docs/making-a-distribution.md) for the ten decisions of a first release.
 
@@ -44,13 +44,13 @@ Both are tested on Linux. See [making a distribution](docs/making-a-distribution
 | Part | State |
 | --- | --- |
 | PC x86_64 nightly snapshots | Published after their tests: ISO, SDK, sources, file list, manifest, checksums |
-| PC snapshot ISO with apkg set up | Ready, not yet published: after InstallAROS the system is the registered `aros-base` of the snapshot, with apkg, PkgManager, AROS Packages and the snapshot's channel for system updates; nothing to type ([using a snapshot](docs/using-a-snapshot.md)) |
-| Revisions of a snapshot (`-r2`, `-r3`, ...) | Ready, none published: a newer build of the snapshot's own part on the same AROS commit, which apkg takes as a newer system |
+| Managed snapshot `snapshot-20261213-ac8f8469-r2` (PC, AROS x86_64 ABIv1) | Being prepared for release: after InstallAROS the system is the registered `aros-base` of the snapshot, managed by apkg, with apkg 1.0.0 as `C:apkg`, PkgManager, AROS Packages and the snapshot's channel for system updates; nothing to type ([using a snapshot](docs/using-a-snapshot.md)) |
+| Revisions of a snapshot (`-r2`, `-r3`, ...) | A newer build of the snapshot's own part on the same AROS commit, which apkg takes as a newer system; the first one, r2 above, is being prepared for release |
 | Raspberry Pi AArch64 nightly snapshots (plain and SMP) | Published after their tests in QEMU; nobody has tried them on a real Pi |
 | Updating an installed PC distribution to a release on a newer snapshot | Tested in QEMU, including an update that skips a release: every changed, removed and new mainline file checked by SHA-256, the user's files, settings and applications kept |
-| Distribution kit 0.9.0-rc2 | Public pre-release: the ISO's update and repair commands, `SYS:S/Release`, reference snapshots by name; systems made with 0.9.0-rc1 update from its ISOs |
+| Distribution Kit 1.0.0 | Being prepared for release: builds the ISO, system channel and repository from one configuration file; the ISO has the update and repair commands and `SYS:S/Release`, and reference snapshots can be named. Systems made with kits 0.9.0-rc1 and 0.9.0-rc2 update from an ISO built with kit 1.0.0 the same way. The kit refuses an ISO whose apkg setup it does not know, with a message to use a newer kit |
 | Reference snapshots | Tooling ready; none published yet ([list](references/README.md)) |
-| apkg 0.9 | Release candidate of the common engine, developed with its co-author, not tagged yet; the kit carries it; the next nightly will carry it as `C:apkg` (none published since 20261213, as mainline has not changed); nightlies 20261210 to 20261213 carry an earlier commit (20406a6) |
+| apkg 1.0.0 (with PkgManager) | Being prepared for release, from [arospkg](https://github.com/tomaszstaniak/arospkg) (its `engine/` drawer); the kit and the managed snapshot carry it. Nightlies 20261210 to 20261213 carry an earlier engine commit (20406a6). Users of arospkg 0.8.x keep using it: apkg 1.0 does not take over an arospkg 0.8 installation (`SYS:Packages/db`) |
 | Automatic system update through an update partition | Experimental prototype, tested in QEMU only |
 | Updating an installed Raspberry Pi through a channel | Not tested yet |
 
@@ -64,7 +64,7 @@ A reference snapshot is the nightly's own files, copied into a release of their 
 
 A fresh image works for a new installation. An existing machine already has the distribution's software, the user's settings and their files. apkg tracks which files belong to the base system, packaged as `aros-base`, so it can update those files while preserving the rest. apkg records each change before it makes it; an update cut off by a reset is finished or undone the next time apkg runs on that system.
 
-We test this on **PC** in QEMU by booting the newer ISO and updating an older installation on disk. The PC ISO includes `C:apkg`. The update tests use temporary signing keys. We sign [nightly system channels](channels/README.md) separately. Applications are available from [AROS Packages](https://github.com/tomaszstaniak/arospkg-index/tree/channel). The Raspberry Pi SD image includes `C:apkg` too, and the same system tests run on it in QEMU, but updating an installed Pi system is not tested yet.
+We test this on **PC** in QEMU by booting the newer ISO and updating an older installation on disk. The PC ISO includes `C:apkg`. The update tests use temporary signing keys. We sign [nightly system channels](channels/README.md) separately. Applications are available from AROS Packages, at `https://apkg.cc/packages/<target>`, for example `https://apkg.cc/packages/x86_64-aros-v1-native`. The system channel of snapshots is `https://apkg.cc/nightly/pc-x86_64`. The Raspberry Pi SD image includes `C:apkg` too, and the same system tests run on it in QEMU, but updating an installed Pi system is not tested yet.
 
 ### Automatic updates (experimental)
 
