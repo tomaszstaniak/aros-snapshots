@@ -592,11 +592,13 @@ jobs:
           mkdir -p "$ROOT/previous"
           gh release download "$tag" --pattern '*.iso' --pattern '*-files.sha256' --dir "$ROOT/previous"
           old=$(echo "$tag" | cut -d- -f2)
+          oldrev=$(echo "$tag" | sed -n 's/.*-r\([0-9]*\)$/\1/p'); oldrev=${oldrev:-1}
+          echo "$oldrev" > "$ROOT/previous/revision"
           echo "Previous snapshot: $tag" >> "$GITHUB_STEP_SUMMARY"
           accel=tcg
           if [ -e /dev/kvm ]; then accel=kvm; fi
           rc=0
-          scripts/apkg-update-test.sh "$ROOT"/previous/*.iso "$ROOT"/previous/*-files.sha256 "$old" \
+          OLD_REVISION=$oldrev NEW_REVISION=$REV scripts/apkg-update-test.sh "$ROOT"/previous/*.iso "$ROOT"/previous/*-files.sha256 "$old" \
             "$ROOT/build/bin/$TARGET/AROS" "$version" \
             "$ROOT/toolchain/x86_64-aros-gcc" "$ROOT/apkg" "$ROOT/apkg-update" "$accel" || rc=$?
           for f in "$ROOT"/apkg-update/results/*.ppm; do pnmtopng "$f" > "${f%.ppm}.png" && rm "$f"; done
@@ -618,7 +620,8 @@ jobs:
           accel=tcg
           if [ -e /dev/kvm ]; then accel=kvm; fi
           rc=0
-          scripts/full-update-test.sh \
+          OLD_REVISION=$(cat "$ROOT/previous/revision" 2>/dev/null || echo 1) NEW_REVISION=$REV \
+            scripts/full-update-test.sh \
             "$ROOT"/previous/*.iso "$ROOT"/previous/*-files.sha256 "$old" \
             "$ISO" "$ROOT/build/bin/$TARGET/AROS" "$ROOT/manifest.sha256" "$version" \
             "$ROOT/toolchain/x86_64-aros-gcc" "$ROOT/apkg" "$ROOT/full-update" "$accel" || rc=$?

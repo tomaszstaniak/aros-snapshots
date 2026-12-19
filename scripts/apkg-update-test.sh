@@ -17,6 +17,8 @@
 # The guest's apkg is built with the Developer drawer of the older system.
 # <work> receives old/, keys/, input/ and results/. The keys are made for
 # this run only. With PREPARE_ONLY=1 the script stops once input/ is ready.
+# OLD_REVISION and NEW_REVISION (default 1) give the package revisions: a
+# revision of a snapshot has the same version as the one it follows.
 set -eu
 old_iso=$1; old_files=$2; old_version=$3; new_tree=$4; new_version=$5; gcc=$6; apkg=$7; work=$8; accel=${9:-tcg}
 here=$(cd "$(dirname "$0")/.." && pwd)
@@ -29,18 +31,19 @@ sed -E 's/^[0-9a-f]+ +(\.\/)?//' "$old_files" > "$work/old-files.lst"
 [ -x "$apkg/build/apkg" ] || make -s -C "$apkg" build/apkg
 "$here/scripts/build-apkg.sh" "$apkg" "$gcc" "$work/old/Developer" "$work/input/apkg"
 
-channel() {  # <tree> <version> <channel directory> [file list]
-  python3 "$here/scripts/make-system-channel.py" --tree "$1" --version "$2" \
-    --apkg-source "$apkg" --keys "$work/keys" --channel "$3" ${4:+--files "$4"}
+channel() {  # <tree> <version> <revision> <channel directory> [file list]
+  python3 "$here/scripts/make-system-channel.py" --tree "$1" --version "$2" --revision "$3" \
+    --apkg-source "$apkg" --keys "$work/keys" --channel "$4" ${5:+--files "$5"}
 }
-channel "$work/old" "$old_version" "$work/channel-a" "$work/old-files.lst" > "$work/package-old.json"
-channel "$work/old" "$old_version" "$work/channel-ab" "$work/old-files.lst" > /dev/null
+old_rev=${OLD_REVISION:-1}; new_rev=${NEW_REVISION:-1}
+channel "$work/old" "$old_version" "$old_rev" "$work/channel-a" "$work/old-files.lst" > "$work/package-old.json"
+channel "$work/old" "$old_version" "$old_rev" "$work/channel-ab" "$work/old-files.lst" > /dev/null
 new_list=
 if [ -n "${NEW_FILES:-}" ]; then
   new_list="$work/new-files.lst"
   sed -E 's/^[0-9a-f]+ +(\.\/)?//' "$NEW_FILES" > "$new_list"
 fi
-channel "$new_tree" "$new_version" "$work/channel-ab" $new_list > "$work/package-new.json"
+channel "$new_tree" "$new_version" "$new_rev" "$work/channel-ab" $new_list > "$work/package-new.json"
 rm -rf "$work/old"
 
 # A second system package beside aros-base, the way a library or an SDK
