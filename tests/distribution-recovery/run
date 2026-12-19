@@ -42,7 +42,7 @@ Execute TESTINPUT:states r0
 ; (Execute's output cannot be redirected on AROS: the log says it.)
 Execute SYS:System/apkg/Finish SYS:
 Copy SYS:System/apkg/finish.log RESULTS:rerun.txt
-Echo "CONTAINS rerun-says-finished-already rerun.txt is finished already" >>RESULTS:results.txt
+Echo "CONTAINS rerun-says-finished-already rerun.txt is already finished" >>RESULTS:results.txt
 Execute TESTINPUT:states rerun
 Echo "SAME rerun-leaves-the-system-state r0-system.txt rerun-system.txt" >>RESULTS:results.txt
 Echo "SAME rerun-leaves-the-applications-state r0-apps.txt rerun-apps.txt" >>RESULTS:results.txt
@@ -77,7 +77,7 @@ Rename SYS:System/apkg/seed/apps-objects SYS:System/apkg/objects-aside
 Protect SYS:System/apkg/seed/Packages/eza e SUB ALL QUIET
 Execute SYS:System/apkg/Finish SYS: >NIL:
 Execute TESTINPUT:notfinished no-object-store
-Echo "CONTAINS no-object-store-log-names-the-application no-object-store-finish.log eza does not verify after the repair" >>RESULTS:results.txt
+Echo "CONTAINS no-object-store-log-names-the-application no-object-store-finish.log The files of eza still do not match its package after the repair" >>RESULTS:results.txt
 Rename SYS:System/apkg/objects-aside SYS:System/apkg/seed/apps-objects
 
 ; A file Finish cannot delete (the variable that starts it): the
@@ -103,7 +103,7 @@ Skip done
 Lab after1
 Execute TESTINPUT:waitfinish
 Execute TESTINPUT:checkapps reset-1
-Echo "CONTAINS reset-1-taken-up reset-1-finish.log Taking up the run that was cut off" >>RESULTS:results.txt
+Echo "CONTAINS reset-1-taken-up reset-1-finish.log Continuing the interrupted run" >>RESULTS:results.txt
 Echo "ROOTID same reset-1-keeps-the-system-identity r0-system.txt reset-1-system.txt" >>RESULTS:results.txt
 Echo "ROOTID same reset-1-keeps-the-applications-identity r0-apps.txt reset-1-apps.txt" >>RESULTS:results.txt
 ; Reset 2: in the middle of repairing an application.

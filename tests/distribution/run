@@ -22,7 +22,7 @@ EndIf
 Copy SYS:System/apkg/finish.log RESULTS:finish.log
 Echo "CONTAINS first-start-did-it finish.log Finishing the installation of apkg on SYS:" >>RESULTS:results.txt
 Echo "CONTAINS finish-log-says-finished finish.log Finished: apkg manages SYS:" >>RESULTS:results.txt
-Echo "CONTAINS first-start-took-up-the-cut-off-run finish.log Taking up the run that was cut off, on SYS:" >>RESULTS:results.txt
+Echo "CONTAINS first-start-took-up-the-cut-off-run finish.log Continuing the interrupted run on SYS:" >>RESULTS:results.txt
 If EXISTS SYS:System/apkg/progress
   Echo "FAIL progress-records-removed" >>RESULTS:results.txt
 Else

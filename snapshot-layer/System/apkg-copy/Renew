@@ -12,14 +12,14 @@ Echo "Renewing the identities of this copy." >>SYS:System/apkg-copy/renew.log
 C:apkg >>SYS:System/apkg-copy/renew.log root-renew SYS: --if-copied --yes
 Set st $RC
 If $st GT 0 VAL
-  Echo "The system root SYS: could not be renewed (status $st); tried again at the next start." >>SYS:System/apkg-copy/renew.log
+  Echo "Could not renew the identity of SYS: (apkg status $st). It is tried again at the next start." >>SYS:System/apkg-copy/renew.log
   Skip end
 EndIf
 If EXISTS SYS:Packages/.apkg/state
   C:apkg >>SYS:System/apkg-copy/renew.log root-renew SYS:Packages --if-copied --yes
   Set st $RC
   If $st GT 0 VAL
-    Echo "The applications root SYS:Packages could not be renewed (status $st); tried again at the next start." >>SYS:System/apkg-copy/renew.log
+    Echo "Could not renew the identity of SYS:Packages (apkg status $st). It is tried again at the next start." >>SYS:System/apkg-copy/renew.log
     Skip end
   EndIf
 EndIf

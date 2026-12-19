@@ -160,7 +160,7 @@ Stack 40960
 Execute SYS:{drawer}/Finish SYS:
 If NOT EXISTS SYS:{drawer}/finished
   If NOT EXISTS ENV:{stop}
-    C:RequestChoice "Package manager" "The installation of the package manager apkg could not be finished.*NWhat happened is in SYS:{drawer}/finish.log.*N*NTo try again, open a Shell and type*N  Execute SYS:{drawer}/Finish SYS:*N*NIt is tried again at every start until it succeeds." "OK"
+    C:RequestChoice "Package manager" "The installation of the package manager apkg is not finished.*NThe reason is in SYS:{drawer}/finish.log.*N*NTo try again now, open a Shell and type:*N  Execute SYS:{drawer}/Finish SYS:*N*NOtherwise it is tried again at every start until it succeeds." "OK"
   EndIf
 EndIf
 """
@@ -207,47 +207,47 @@ FINISH = """; {name} {version}: finishes the installation of the package manager
 FailAt 21
 Stack 8388608
 If EXISTS @D@/finished
-  Echo "{{target}}: the installation of apkg is finished already."
-  Echo >>@LOG@ "{{target}}: the installation of apkg is finished already."
+  Echo "{{target}}: the installation of apkg is already finished."
+  Echo >>@LOG@ "{{target}}: the installation of apkg is already finished."
   Skip tidy
 EndIf
 If EXISTS @P@/started
-  Echo >>@LOG@ "Taking up the run that was cut off, on {{target}} ({name} {version})"
+  Echo >>@LOG@ "Continuing the interrupted run on {{target}} ({name} {version})"
 Else
   If EXISTS @T@.apkg
     If EXISTS @S@/system
-      Echo "{{target}} has apkg's records and a seed of them: a boot medium, or not installed from it."
+      Echo "{{target}} already has apkg's records: a boot medium, or a system not installed from it. Nothing was changed."
     Else
-      Echo "{{target}} has apkg's records and no seed of them: nothing to finish."
+      Echo "{{target}} already has apkg's records. Nothing to finish."
     EndIf
     Skip end
   EndIf
   If NOT EXISTS @S@/system
-    Echo "{{target}}{drawer} holds no seed: not a system installed from the boot ISO."
+    Echo "{{target}}{drawer}/seed has no records, so {{target}} was not installed from this boot ISO. Nothing to finish."
     Skip end
   EndIf
   Echo >>@LOG@ "Finishing the installation of apkg on {{target}} ({name} {version})"
   If EXISTS @S@/system-sources
     If EXISTS @T@.apkg-sources
-      Echo >>@LOG@ "{{target}}.apkg-sources exists already; it is not replaced."
+      Echo >>@LOG@ "{{target}}.apkg-sources already exists and was not replaced."
       Skip failed
     EndIf
   EndIf
   If EXISTS @S@/Packages
     If EXISTS @T@Packages
-      Echo >>@LOG@ "{{target}}Packages exists already; it is not replaced."
+      Echo >>@LOG@ "{{target}}Packages already exists and was not replaced."
       Skip failed
     EndIf
   EndIf
   If EXISTS @S@/apps-sources
     If EXISTS @T@Packages.apkg-sources
-      Echo >>@LOG@ "{{target}}Packages.apkg-sources exists already; it is not replaced."
+      Echo >>@LOG@ "{{target}}Packages.apkg-sources already exists and was not replaced."
       Skip failed
     EndIf
   EndIf
   If EXISTS @S@/apps-objects
     If EXISTS @T@Packages.apkg-objects
-      Echo >>@LOG@ "{{target}}Packages.apkg-objects exists already; it is not replaced."
+      Echo >>@LOG@ "{{target}}Packages.apkg-objects already exists and was not replaced."
       Skip failed
     EndIf
   EndIf
@@ -328,7 +328,7 @@ If EXISTS @P@/had-packages
       If NOT "{{target}}" EQ "SYS:"
         If EXISTS SYS:{drawer}/seed/Packages
           If EXISTS @T@Packages.apkg-new
-            Echo >>@LOG@ "{{target}}Packages.apkg-new is in the way and was not made by this installation; nothing in it was touched. Move it away and try again."
+            Echo >>@LOG@ "{{target}}Packages.apkg-new exists but was not made by this installation. Nothing in it was changed. Move it elsewhere and try again."
             Skip undo
           EndIf
           @MARK:made-new@
@@ -342,7 +342,7 @@ If EXISTS @P@/had-packages
           @RESET:copy@
           Copy SYS:{drawer}/seed/Packages @T@Packages.apkg-new ALL CLONE QUIET
           If WARN
-            Echo >>@LOG@ "Copying the applications from the boot medium to {{target}}Packages failed (is the disk full?)."
+            Echo >>@LOG@ "Copying the applications from the boot medium to {{target}}Packages failed. Check that the disk has free space."
             Skip undo
           EndIf
           @MARK:copy-named@
@@ -373,7 +373,7 @@ If EXISTS @P@/had-packages
         Echo >>@LOG@ "Moving the applications to {{target}}Packages failed."
         Skip undo
       EndIf
-      Echo >>@LOG@ "The applications were copied by InstallAROS, which leaves out protection bits; they are repaired where they do not verify."
+      Echo >>@LOG@ "InstallAROS copied the applications without their protection bits. Any application whose files do not match its package is repaired."
     EndIf
   EndIf
   If NOT EXISTS @T@Packages
@@ -412,7 +412,7 @@ EndIf
 
 C:apkg >>@LOG@ verify {{target}} aros-base{strict}
 If $RC GT 0 VAL
-  Echo >>@LOG@ "The system does not verify against aros-base (above)."
+  Echo >>@LOG@ "The system files do not match the package aros-base (see the lines above)."
   Skip undo
 EndIf
 {verify_apkg}
@@ -424,7 +424,7 @@ EndIf
 @RESET:finished@
 Echo >@D@/finished "finished"
 If NOT EXISTS @D@/finished
-  Echo >>@LOG@ "Everything is in place and verifies, but {{target}}{drawer}/finished cannot be written; the run is taken up again at the next start."
+  Echo >>@LOG@ "Everything is in place and checked, but {{target}}{drawer}/finished could not be written. The installation is finished again at the next start."
   Skip failed
 EndIf
 @FLUSH@
@@ -537,7 +537,7 @@ If EXISTS @P@/had-packages
         EndIf
       EndIf
       If EXISTS @T@Packages.apkg-old
-        Echo >>@LOG@ "{{target}}Packages.apkg-old is in the way and was not made by this installation; nothing in it was touched."
+        Echo >>@LOG@ "{{target}}Packages.apkg-old exists but was not made by this installation. Nothing in it was changed."
         Skip stuck
       EndIf
       @MARK-UNDO:made-old@
@@ -595,7 +595,7 @@ Lab abandon
 Delete >NIL: @P@ ALL QUIET
 Lab failed
 Echo >>@LOG@ "Not finished; the seed is kept. To try again: Execute SYS:{drawer}/Finish {{target}}"
-Echo "The installation of apkg on {{target}} could not be finished; see {{target}}{drawer}/finish.log."
+Echo "The installation of apkg on {{target}} could not be finished. The reason is in {{target}}{drawer}/finish.log."
 Skip end
 
 Lab stuck
@@ -605,7 +605,7 @@ Echo >>@LOG@ "Stopped putting the records back (the reason is above). Nothing mo
 List >>@LOG@ @T@ PAT=(.apkg#?|Packages#?) LFORMAT="  {{target}}%n"
 List >>@LOG@ @S@ LFORMAT="  {{target}}{drawer}/seed/%n"
 Echo >>@LOG@ "To try again: Execute SYS:{drawer}/Finish {{target}}"
-Echo "The installation of apkg on {{target}} could not be finished or undone; see {{target}}{drawer}/finish.log."
+Echo "The installation of apkg on {{target}} could not be finished or undone. The reason is in {{target}}{drawer}/finish.log."
 Lab end
 """
 # apkg's status is its return code, and some refusals (1 to 4) are below
@@ -618,7 +618,7 @@ IDENTITY_STEP = """@RESET:renew@
 If NOT EXISTS @P@/renewed-system
   C:apkg >>@LOG@ root-renew {{target}}{if_copied} --yes
   If $RC GT 0 VAL
-    Echo >>@LOG@ "Giving the system root an identity of its own failed."
+    Echo >>@LOG@ "Could not give the system root {{target}} an identity of its own."
     Skip undo
   EndIf
   Echo >@P@/renewed-system "yes"
@@ -627,7 +627,7 @@ If EXISTS @T@Packages/.apkg
   If NOT EXISTS @P@/renewed-apps
     C:apkg >>@LOG@ root-renew {{target}}Packages{if_copied} --yes
     If $RC GT 0 VAL
-      Echo >>@LOG@ "Giving the applications root an identity of its own failed."
+      Echo >>@LOG@ "Could not give the applications root {{target}}Packages an identity of its own."
       Skip undo
     EndIf
     Echo >@P@/renewed-apps "yes"
@@ -636,10 +636,10 @@ EndIf"""
 NO_IDENTITY_STEP = """; ROOT IDENTITY: the apkg this ISO was made with has no command that
 ; gives a copied root an identity of its own (root-renew), so a system
 ; installed from it keeps the root_id of the ISO's roots.
-Echo >>@LOG@ "Root identity: the ISO's, kept (this apkg has no root-renew)." """
+Echo >>@LOG@ "Root identity: the boot ISO's is kept (this apkg has no root-renew command)." """
 VERIFY_APKG = """C:apkg >>@LOG@ verify {{target}} apkg{strict}
 If $RC GT 0 VAL
-  Echo >>@LOG@ "The package manager does not verify against its package (above)."
+  Echo >>@LOG@ "The files of apkg do not match the package apkg (see the lines above)."
   Skip undo
 EndIf"""
 # Every preinstalled application is verified; one that does not verify
@@ -649,15 +649,15 @@ EndIf"""
 # their own stay.
 VERIFY_APP = """C:apkg >>@LOG@ verify {{target}}Packages {app}{strict}
 If $RC GT 0 VAL
-  Echo >>@LOG@ "{app} does not verify (above); repairing it."
+  Echo >>@LOG@ "The files of {app} do not match its package (see above). Repairing it."
   @RESET:repair@
   C:apkg >>@LOG@ repair {{target}}Packages {app} --yes
   If $RC GT 0 VAL
-    Echo >>@LOG@ "Repairing {app} failed (above)."
+    Echo >>@LOG@ "Could not repair {app} (see above)."
   EndIf
   C:apkg >>@LOG@ verify {{target}}Packages {app}{strict}
   If $RC GT 0 VAL
-    Echo >>@LOG@ "{app} does not verify after the repair (above)."
+    Echo >>@LOG@ "The files of {app} still do not match its package after the repair (see above)."
     Skip undo
   EndIf
 EndIf"""
@@ -665,14 +665,14 @@ EndIf"""
 # that can ask the filesystem for it (apkg flush).
 FLUSH_STEP = """C:apkg >NIL: flush {{target}}
 If $RC GT 0 VAL
-  Echo >>@LOG@ "{{target}} could not be asked to write its buffers back; going on."
+  Echo >>@LOG@ "Could not flush the buffers of {{target}} to disk; continuing."
 EndIf"""
 NO_FLUSH_STEP = "; (this apkg has no flush command)"
 # A record in progress, written and checked. Before a run has started a
 # failed one leaves nothing behind; in a run it is a failed step.
 MARK = """Echo >@P@/{mark} "yes"
 If NOT EXISTS @P@/{mark}
-  Echo >>@LOG@ "{{target}}{drawer}/progress/{mark} cannot be written (is the disk full?)."
+  Echo >>@LOG@ "{{target}}{drawer}/progress/{mark} could not be written. Check that the disk has free space."
   Skip {on_fail}
 EndIf"""
 # Testing only: with the variable set to a step's name, Finish stops after
@@ -759,7 +759,7 @@ SYSTEM_COMMAND = """; {name}: {what} the installed system on TARGET from the dis
 .KET }}
 FailAt 21
 Stack 8388608
-Echo "If apkg stops with a status other than 0, nothing was changed that running this command again cannot finish."
+Echo "If apkg stops with a status other than 0, run this command again: it finishes or undoes what was started."
 C:apkg channel-update {{target}} {{channel${source}}} {channel} aros-base --policy SYS:S/SystemPolicy{extra} --yes
 """
 # Files of the ISO medium, not of a system.

@@ -29,7 +29,7 @@ MakeDir TGT:Packages.apkg-new
 Echo "mine" >TGT:Packages.apkg-new/user-file
 Execute SYS:System/apkg/Finish TGT: >NIL:
 Copy TGT:System/apkg/finish.log RESULTS:in-the-way-finish.log
-Echo "CONTAINS in-the-way-log-says-so in-the-way-finish.log Packages.apkg-new is in the way and was not made by this installation" >>RESULTS:results.txt
+Echo "CONTAINS in-the-way-log-says-so in-the-way-finish.log Packages.apkg-new exists but was not made by this installation" >>RESULTS:results.txt
 Set ok PASS
 If NOT EXISTS TGT:Packages.apkg-new/user-file
   Set ok FAIL

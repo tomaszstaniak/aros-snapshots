@@ -47,7 +47,7 @@ If $st GT 0 VAL
 Else
   Echo "FAIL sfx-second-run-refused" >>RESULTS:results.txt
 EndIf
-Echo "CONTAINS sfx-second-run-says-why sfx-again.txt exists already" >>RESULTS:results.txt
+Echo "CONTAINS sfx-second-run-says-why sfx-again.txt already exists" >>RESULTS:results.txt
 Copy SYS:Downloads/apkg-0.9.0-rc1/marker RESULTS:marker.txt QUIET
 Echo "CONTAINS sfx-second-run-wrote-nothing marker.txt kept" >>RESULTS:results.txt
 Delete SYS:Downloads/apkg-0.9.0-rc1/marker QUIET

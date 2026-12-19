@@ -96,6 +96,6 @@ Echo "$cut cut-off-after-the-applications" >>RESULTS:results.txt
 UnSetEnv apkgfinishstop
 Copy SYS:System/apkg/finish.log RESULTS:finish-cut-off.log
 Echo "CONTAINS stopped-after-the-system finish-cut-off.log Stopped after the step system " >>RESULTS:results.txt
-Echo "CONTAINS second-run-took-it-up finish-cut-off.log Taking up the run that was cut off, on SYS:" >>RESULTS:results.txt
+Echo "CONTAINS second-run-took-it-up finish-cut-off.log Continuing the interrupted run on SYS:" >>RESULTS:results.txt
 Echo "CONTAINS stopped-after-the-applications finish-cut-off.log Stopped after the step packages " >>RESULTS:results.txt
 Echo "done" >RESULTS:done

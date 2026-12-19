@@ -22,16 +22,16 @@
 ; is written to SYS:System/apkg-copy/renew.log.
 FailAt 21
 If NOT EXISTS SYS:.apkg/state
-  Echo "SYS: is not managed by apkg: there is no identity to prepare."
+  Echo "SYS: is not managed by apkg, so there is nothing to prepare."
   Skip end
 EndIf
 If NOT EXISTS SYS:System/apkg-copy/Renew
-  Echo "SYS:System/apkg-copy/Renew is missing: this system cannot renew its identities at its next start."
+  Echo "SYS:System/apkg-copy/Renew is missing, so copies of this system cannot get identities of their own. Nothing was changed."
   Skip end
 EndIf
 Search >NIL: C:apkg "root-renew" QUIET
 If WARN
-  Echo "This C:apkg cannot give a copied system an identity of its own (it has no root-renew). Update the system first."
+  Echo "This C:apkg has no root-renew command, so copies cannot get identities of their own. Update the system first. Nothing was changed."
   Skip end
 EndIf
 If EXISTS SYS:.apkg-identity
@@ -46,6 +46,6 @@ EndIf
 Echo "SYS:System/apkg-copy" >ENVARC:SYS/Packages/apkg-copy
 Echo "Prepared for copying." >>SYS:System/apkg-copy/renew.log
 C:apkg >NIL: flush SYS:
-Echo "Prepared: shut the system down now and make the image."
+Echo "Done. Shut the system down now and make the image."
 Echo "Each copy gives itself new apkg identities when it starts for the first time."
 Lab end
