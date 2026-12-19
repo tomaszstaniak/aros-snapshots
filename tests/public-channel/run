@@ -1,7 +1,8 @@
-; Reads the public system channel of snapshots from the started ISO:
-; apkg fetches https://apkg.cc/nightly/pc-x86_64 over the network and
-; checks it against the channel key the system trusts. Nothing is changed.
-; Needs a network card (test-iso.yml, input nic).
+; Reads the public system channel of snapshots from the started ISO of a
+; published snapshot: apkg fetches https://apkg.cc/nightly/pc-x86_64 over
+; the network and checks its signature against the channel id. Nothing is
+; changed. Needs a network card (test-iso.yml, input nic). A trial ISO
+; trusts a test channel instead and is not meant for this test.
 FailAt 21
 Echo "started" >RESULTS:started
 Set url https://apkg.cc/nightly/pc-x86_64
@@ -9,11 +10,11 @@ Set id 138af4c98a9c8726a5cd064f99238c52
 
 apkg --version --details >RESULTS:version.txt
 apkg system-source SYS: >RESULTS:system-source.txt
-Search >NIL: RESULTS:system-source.txt "$url" QUIET
+Search >NIL: RESULTS:system-source.txt "$id" QUIET
 If NOT WARN
-  Echo "PASS system-source-is-apkg-cc" >>RESULTS:results.txt
+  Echo "PASS system-trusts-the-public-channel" >>RESULTS:results.txt
 Else
-  Echo "FAIL system-source-is-apkg-cc" >>RESULTS:results.txt
+  Echo "FAIL system-trusts-the-public-channel" >>RESULTS:results.txt
 EndIf
 
 ; The network may take a while to come up after the start.
@@ -22,7 +23,7 @@ Lab again
 apkg channel-updates SYS: $url $id >RESULTS:channel-updates.txt *>RESULTS:channel-updates-errors.txt
 If WARN
   Set n `Eval $n + 1`
-  If $n LT 12
+  If NOT VAL $n GE 12
     Wait 10
     Skip again BACK
   EndIf
