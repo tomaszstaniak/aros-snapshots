@@ -260,7 +260,7 @@ jobs:
           changed = [n for n in fs if not n.startswith(setup) and n in fd and fd[n] != fs[n] and n not in ours | replaced]
           added = [n for n in fd if n not in fs and n not in ours and not n.startswith(setup)]
           # The files that say whose installation it is must be the distribution's.
-          identity = ['.apkg/state', 'Packages/.apkg/state', '.apkg-sources/settings', 'Packages.apkg-sources/settings',
+          identity = ['.apkg/state', 'Packages/.apkg/state', '.apkg-sources/settings',
                       'S/Release', 'S/SystemPolicy', 'S/apkg-update-system', 'S/apkg-repair-system', 'System/apkg/Finish']
           kept_setup = [n for n in identity if n in fs and fd.get(n) == fs[n]]
           prefs = [n for n in fs if n.startswith('Prefs/Env-Archive/') and not n.startswith(setup) and n not in ours]
