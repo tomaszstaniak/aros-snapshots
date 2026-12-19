@@ -182,6 +182,9 @@ jobs:
           cp "$ROOT/ca-all.pem" "$i/ca.pem"
           chan=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['channels']['pc-x86_64'])" "$ROOT/offline-keys/identities.json")
           printf 'SetEnv ver %s\nSetEnv snap %s\nSetEnv commit %s\nSetEnv distchannel %s\n' "$ver" "$(cat $ROOT/lists/$key.tag)" "$(cat $ROOT/lists/$key.commit)" "$chan" > "$i/settings"
+          # AROS Packages at the address release 1.0 wrote (older kits: the GitHub one).
+          aps=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['result'].get('aros_packages',{}).get('endpoint') or 'raw.githubusercontent.com/tomaszstaniak/arospkg-index')" "$ROOT/maintainer/out-1.0/BUILD.json")
+          printf 'SetEnv apsurl %s\n' "$aps" >> "$i/settings"
           if [ -n "${5:-}" ]; then
             python3 tests/kit-lifecycle/basefiles.py "$ROOT/lists/$5.sha256" "$ROOT/lists/$6.sha256" --label "base-$name" --expect "$7" \
               --script "$i/base" --expected "$i/expected" | tee -a "$GITHUB_STEP_SUMMARY"
