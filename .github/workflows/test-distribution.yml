@@ -160,6 +160,7 @@ jobs:
           for name in ('limpet', 'eza', 'fastfetch'):
               print(f"SetEnv {name} {r['packages'][name].rsplit('-r', 1)[0]}")
           print(f"SetEnv theme {open(f'{d}/overlay/Prefs/Env-Archive/SYS/theme.var').read().strip()}")
+          print(f"SetEnv apsurl {r['aros_packages']['endpoint']}")
           PY
           cat "$ROOT/input/settings"
           rc=0

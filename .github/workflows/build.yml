@@ -38,6 +38,9 @@ env:
   AROS_REPO: https://github.com/aros-development-team/AROS
   TARGET: pc-x86_64
   ROOT: /home/runner/aros
+  # Where installed snapshots read AROS Packages from (empty: the default of
+  # scripts/make-distribution.py); one configuration value.
+  AROS_PACKAGES_ADDRESS: ${{ vars.AROS_PACKAGES_ADDRESS }}
   # apkg and PkgManager: the repository in .github/apkg-repo (the engine in
   # its engine/ drawer) at the commit pinned in .github/apkg-ref-nightly.
   APT_PACKAGES: >-
@@ -500,6 +503,7 @@ jobs:
             echo "SetEnv syschannel $(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['channels'][sys.argv[2]])" "$ids" "$TARGET")"
             echo "SetEnv sysurl $SYSTEM_SOURCE"
             echo "SetEnv aroscommit $SHA"
+            echo "SetEnv apsurl $(python3 -c "import json,sys;print(json.loads(open(sys.argv[1]).read().splitlines()[-1])['aros_packages']['endpoint'])" "$ROOT/managed.log")"
           } > "$ROOT/snapshot-installed-input/settings"
           rc=0
           python3 scripts/install-test.py --iso "$ISO" --out "$ROOT/snapshot-installed/install" \

@@ -44,6 +44,8 @@ to the configuration file):
     enabled = true                 # listed on every installed system
     system_packages = false        # also trust its reviewed system packages
     pin = "<commit>"               # build from this state of the catalogue
+    address = "https://..."        # the address installed systems read it from
+                                   # (default: AROS_PACKAGES_ADDRESS below)
 
     [[sources]]                    # more software repositories, in order
     name = "Other"
@@ -118,6 +120,13 @@ AROS_PACKAGES = {
     'apps_authority': 'fe83988c3db200517210a82e2ff40055',
     'system_authority': '7321350c9d455e36f08f2ee464247a04',
 }
+# The address of AROS Packages that installed systems keep (+ /TARGET):
+# the one value to change when the catalogue moves (for example to
+# https://apkg.cc/packages, which redirects to the channel branch). The
+# environment variable AROS_PACKAGES_ADDRESS or [aros_packages] address
+# overrides it; the build itself reads the catalogue from 'base' above.
+AROS_PACKAGES_ADDRESS = (os.environ.get('AROS_PACKAGES_ADDRESS')
+                         or 'https://raw.githubusercontent.com/tomaszstaniak/arospkg-index/channel')
 # Packages a distribution does not install. arospkg is the apkg 0.8
 # client: its apkg and PkgManager keep their own registry in SYS:Packages/db,
 # which makes apkg 0.9 refuse every change to that root, and its self-update
@@ -1030,8 +1039,12 @@ def aros_packages_plan(c):
     current = fetch(f'{build_endpoint}/current').decode().strip()
     if cfg.get('snapshot') and current != cfg['snapshot']:
         sys.exit(f"AROS Packages at {ref}: snapshot {current}, not {cfg['snapshot']}")
+    address = cfg.get('address') or AROS_PACKAGES_ADDRESS
+    if not address.startswith('https://'):
+        sys.exit(f'AROS Packages: {address} is not an https:// address')
+    check_address('AROS Packages', address, bool(c.get('test_build', False)))
     return {'name': AROS_PACKAGES['name'], 'channel': AROS_PACKAGES['channel'],
-            'endpoint': f"{base}/{AROS_PACKAGES['branch']}/{TARGET}", 'build_endpoint': build_endpoint,
+            'endpoint': f"{address.rstrip('/')}/{TARGET}", 'build_endpoint': build_endpoint,
             'policy': policy, 'pin': pin, 'snapshot': current, 'system': system}
 
 
@@ -1506,6 +1519,7 @@ def main():
         result['packages'] = {n: f'{v}-r{r}' for n, (v, r) in sorted(installed(apps).items())}
     if catalogue:
         result['aros_packages'] = {'pin': catalogue['pin'], 'snapshot': catalogue['snapshot'],
+                                   'endpoint': catalogue['endpoint'],
                                    'system_packages': catalogue['system']}
     if repo:
         result['repository'] = {'directory': str(repo['directory']), 'channel_id': repo['channel']}

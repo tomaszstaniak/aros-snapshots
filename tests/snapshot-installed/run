@@ -40,7 +40,7 @@ Echo "CONTAINS release-names-the-commit release.txt $aroscommit" >>RESULTS:resul
 ; Applications: SYS:Packages with AROS Packages, searchable before the
 ; first refresh (the kept index), trusted for applications only.
 C:apkg >RESULTS:sources.txt *>RESULTS:sources-errors.txt source-list SYS:Packages
-Echo "CONTAINS aros-packages-listed sources.txt raw.githubusercontent.com/tomaszstaniak/arospkg-index/channel/x86_64-aros-v1-native" >>RESULTS:results.txt
+Echo "CONTAINS aros-packages-listed sources.txt $apsurl" >>RESULTS:results.txt
 Echo "LACKS no-temporary-address sources.txt on-forge" >>RESULTS:results.txt
 C:apkg >RESULTS:search.txt *>RESULTS:search-errors.txt source-search SYS:Packages fastfetch
 Echo "CONTAINS catalogue-searchable search.txt fastfetch" >>RESULTS:results.txt

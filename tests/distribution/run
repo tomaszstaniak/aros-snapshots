@@ -69,7 +69,7 @@ C:apkg >RESULTS:verify-fastfetch.txt *>RESULTS:verify-fastfetch-errors.txt verif
 Echo "VERIFY fastfetch-verifies verify-fastfetch.txt" >>RESULTS:results.txt
 C:apkg >RESULTS:sources.txt *>RESULTS:sources-errors.txt source-list SYS:Packages
 Echo "CONTAINS own-repository-listed sources.txt $repochannel" >>RESULTS:results.txt
-Echo "CONTAINS aros-packages-listed sources.txt raw.githubusercontent.com/tomaszstaniak/arospkg-index/channel/x86_64-aros-v1-native" >>RESULTS:results.txt
+Echo "CONTAINS aros-packages-listed sources.txt $apsurl" >>RESULTS:results.txt
 Echo "LACKS no-temporary-address sources.txt on-forge" >>RESULTS:results.txt
 C:apkg >RESULTS:search.txt *>RESULTS:search-errors.txt source-search SYS:Packages fastfetch
 Echo "CONTAINS catalogue-searchable-offline search.txt fastfetch" >>RESULTS:results.txt

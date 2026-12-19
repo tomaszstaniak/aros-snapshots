@@ -249,7 +249,10 @@ Packages. When two of them offer the same version, the earlier one wins.
 AROS Packages is listed on every system at its permanent address,
 `https://raw.githubusercontent.com/tomaszstaniak/arospkg-index/channel/x86_64-aros-v1-native`,
 and trusted through its own policy (`policy-apps.json` or `policy.json` on
-the same branch). Turn it off with `enabled = false`.
+the same branch). Turn it off with `enabled = false`. `[aros_packages]
+address` (or the environment variable `AROS_PACKAGES_ADDRESS`) lists it at
+another address that serves the same channel; the build still reads it
+from GitHub.
 
 `system_packages` decides whether your systems also trust the AROS Packages
 system authority, which signs reviewed system packages (for example Eleven)
