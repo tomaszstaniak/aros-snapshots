@@ -55,7 +55,7 @@ testinput:pmcmd --until done >RESULTS:s2.txt
 testinput:apkg >RESULTS:list-2.txt list RAM:apps
 Echo "CONTAINS s2-alpha-not-installed-unshown list-2.txt alpha 2.0" >>RESULTS:results.txt
 Echo "LACKS s2-no-alpha-3.1 list-2.txt alpha 3.1" >>RESULTS:results.txt
-Echo "CONTAINS s2-report-asks-to-confirm-again s2.txt changed since it was shown" >>RESULTS:results.txt
+Echo "CONTAINS s2-report-asks-to-confirm-again s2.txt changed after it was shown" >>RESULTS:results.txt
 
 ; 3. The same version of beta appears in the earlier repository after the
 ;    plan was shown: another source, so it is not installed unshown.
@@ -70,7 +70,7 @@ Echo "ret" >RESULTS:keys2
 testinput:pmcmd --until done >RESULTS:s3.txt
 testinput:apkg >RESULTS:list-3.txt list RAM:apps
 Echo "LACKS s3-beta-not-from-an-unshown-source list-3.txt beta 4.0" >>RESULTS:results.txt
-Echo "CONTAINS s3-report-asks-to-confirm-again s3.txt changed since it was shown" >>RESULTS:results.txt
+Echo "CONTAINS s3-report-asks-to-confirm-again s3.txt changed after it was shown" >>RESULTS:results.txt
 testinput:pmcmd QUIT >NIL:
 Wait 3
 
