@@ -35,7 +35,7 @@ Echo "CONTAINS hello-kept apps.txt hello 1.1" >>RESULTS:results.txt
 C:apkg >RESULTS:verify-fastfetch.txt verify SYS:Packages fastfetch --strict
 Echo "VERIFY fastfetch-verifies verify-fastfetch.txt" >>RESULTS:results.txt
 C:apkg >RESULTS:sources.txt source-list SYS:Packages
-Echo "CONTAINS aros-packages-kept sources.txt arospkg-index/channel/x86_64-aros-v1-native" >>RESULTS:results.txt
+Echo "CONTAINS aros-packages-kept sources.txt $apsurl" >>RESULTS:results.txt
 Echo "CONTAINS repository-kept sources.txt $repochan" >>RESULTS:results.txt
 Copy ENVARC:acceptance-test.prefs RESULTS:setting.txt
 Echo "CONTAINS user-setting-kept setting.txt acceptance setting" >>RESULTS:results.txt

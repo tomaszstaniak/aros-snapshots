@@ -221,6 +221,9 @@ jobs:
             echo "SetEnv reposnap $reposnap"; echo "SetEnv hello10 $hello10"
             echo "SetEnv fastfetchv $ffv"; echo "SetEnv ezav $ezv"
             echo "SetEnv apkgsha $APKGSHA"; echo "SetEnv pmsha $PMSHA"
+            # AROS Packages at the address the candidate lists it at.
+            xorriso -osirrox on -indev "$CAND_ISO" -extract /Packages/.apkg/state "$ROOT/cand-apps-state" >/dev/null 2>&1
+            echo "SetEnv apsurl $(python3 -c "import json,sys;print([s['endpoint'] for s in json.load(open(sys.argv[1]))['body']['sources'] if s['name']=='AROS Packages'][0])" "$ROOT/cand-apps-state")"
             m="${{ inputs.newer_mark }}"; echo "SetEnv apkgmark ${m:++}${m:-apkg}"
           } > "$ROOT/settings"
           cat "$ROOT/settings" >> "$GITHUB_STEP_SUMMARY"

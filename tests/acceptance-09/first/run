@@ -23,7 +23,7 @@ Echo "CONTAINS system-is-the-candidate list-0.txt aros-base $snapversion revisio
 C:apkg >RESULTS:verify-0.txt verify SYS: aros-base --strict
 Echo "VERIFY system-verifies verify-0.txt aros-base $snapversion" >>RESULTS:results.txt
 C:apkg >RESULTS:sources-0.txt source-list SYS:Packages
-Echo "CONTAINS aros-packages-preset sources-0.txt arospkg-index/channel/x86_64-aros-v1-native" >>RESULTS:results.txt
+Echo "CONTAINS aros-packages-preset sources-0.txt $apsurl" >>RESULTS:results.txt
 Copy SYS:.apkg/state RESULTS:system-state.txt
 Copy SYS:Packages/.apkg/state RESULTS:apps-state.txt
 

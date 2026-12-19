@@ -121,12 +121,11 @@ AROS_PACKAGES = {
     'system_authority': '7321350c9d455e36f08f2ee464247a04',
 }
 # The address of AROS Packages that installed systems keep (+ /TARGET):
-# the one value to change when the catalogue moves (for example to
-# https://apkg.cc/packages, which redirects to the channel branch). The
-# environment variable AROS_PACKAGES_ADDRESS or [aros_packages] address
-# overrides it; the build itself reads the catalogue from 'base' above.
-AROS_PACKAGES_ADDRESS = (os.environ.get('AROS_PACKAGES_ADDRESS')
-                         or 'https://raw.githubusercontent.com/tomaszstaniak/arospkg-index/channel')
+# https://apkg.cc/packages, which redirects (HTTPS) to the channel branch
+# above; the one value to change if the catalogue moves. The environment
+# variable AROS_PACKAGES_ADDRESS or [aros_packages] address overrides it;
+# the build itself reads the catalogue from 'base' above.
+AROS_PACKAGES_ADDRESS = os.environ.get('AROS_PACKAGES_ADDRESS') or 'https://apkg.cc/packages'
 # Packages a distribution does not install. arospkg is the apkg 0.8
 # client: its apkg and PkgManager keep their own registry in SYS:Packages/db,
 # which makes apkg 0.9 refuse every change to that root, and its self-update
