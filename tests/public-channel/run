@@ -1,0 +1,40 @@
+; Reads the public system channel of snapshots from the started ISO:
+; apkg fetches https://apkg.cc/nightly/pc-x86_64 over the network and
+; checks it against the channel key the system trusts. Nothing is changed.
+; Needs a network card (test-iso.yml, input nic).
+FailAt 21
+Echo "started" >RESULTS:started
+Set url https://apkg.cc/nightly/pc-x86_64
+Set id 138af4c98a9c8726a5cd064f99238c52
+
+apkg --version --details >RESULTS:version.txt
+apkg system-source SYS: >RESULTS:system-source.txt
+Search >NIL: RESULTS:system-source.txt "$url" QUIET
+If NOT WARN
+  Echo "PASS system-source-is-apkg-cc" >>RESULTS:results.txt
+Else
+  Echo "FAIL system-source-is-apkg-cc" >>RESULTS:results.txt
+EndIf
+
+; The network may take a while to come up after the start.
+Set n 0
+Lab again
+apkg channel-updates SYS: $url $id >RESULTS:channel-updates.txt *>RESULTS:channel-updates-errors.txt
+If WARN
+  Set n `Eval $n + 1`
+  If $n LT 12
+    Wait 10
+    Skip again BACK
+  EndIf
+  Echo "FAIL channel-fetched-and-verified" >>RESULTS:results.txt
+Else
+  Echo "PASS channel-fetched-and-verified" >>RESULTS:results.txt
+EndIf
+Echo "tries $n" >RESULTS:tries.txt
+Search >NIL: RESULTS:channel-updates.txt "aros-base" QUIET
+If NOT WARN
+  Echo "PASS channel-names-aros-base" >>RESULTS:results.txt
+Else
+  Echo "FAIL channel-names-aros-base" >>RESULTS:results.txt
+EndIf
+Echo "done" >RESULTS:done

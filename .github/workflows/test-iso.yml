@@ -12,6 +12,9 @@ on:
       tests:
         description: Drawer with the script named "run"
         default: tests/guest
+      nic:
+        description: A network card on QEMU's user network (e.g. rtl8139); empty = no network
+        default: ''
 
 permissions:
   actions: read
@@ -38,6 +41,8 @@ jobs:
           path: build
 
       - name: Test the started system
+        env:
+          NIC: ${{ inputs.nic }}
         run: |
           iso=$(find build -name '*.iso' | head -n 1)
           test -n "$iso"
@@ -45,7 +50,7 @@ jobs:
           if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; accel=kvm; fi
           rc=0
           python3 scripts/guest-test.py --iso "$iso" --tests "${{ inputs.tests }}" \
-            --out results --accel "$accel" --summary "$GITHUB_STEP_SUMMARY" || rc=$?
+            --out results --accel "$accel" ${NIC:+--nic "$NIC"} --summary "$GITHUB_STEP_SUMMARY" || rc=$?
           for f in results/*.ppm; do pnmtopng "$f" > "${f%.ppm}.png" && rm "$f"; done
           exit $rc
 

@@ -1,0 +1,4 @@
+# Checks the run script must report; guest-test.py fails any that is missing.
+system-source-is-apkg-cc
+channel-fetched-and-verified
+channel-names-aros-base
