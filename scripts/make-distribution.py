@@ -802,7 +802,9 @@ def fetch(url, tries=4):
     """A small file over HTTPS; a server's passing error (5xx, a timeout)
     is tried again a few times before the build gives up. GitHub's API
     limits anonymous calls per address; GH_TOKEN, when set, lifts that."""
-    req = urllib.request.Request(url)
+    # A named client: apkg.cc (behind Cloudflare) refuses Python's default
+    # User-Agent with 403.
+    req = urllib.request.Request(url, headers={'User-Agent': 'aros-distribution-kit'})
     if url.startswith('https://api.github.com/') and os.environ.get('GH_TOKEN'):
         req.add_header('Authorization', f"Bearer {os.environ['GH_TOKEN']}")
     for attempt in range(tries):
