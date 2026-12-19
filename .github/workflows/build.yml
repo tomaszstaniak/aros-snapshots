@@ -5,7 +5,9 @@ name: Build AROS pc-x86_64
 # how long each part took and how much disk it used.
 
 on:
-  # Every night, the commit of the official pc-x86_64 nightly build.
+  # Every night, the commit of the official pc-x86_64 nightly build. A
+  # night's build is published only while the repository variable
+  # NIGHTLY_PUBLISH is "true"; otherwise it is built and tested only.
   schedule:
     - cron: "17 2 * * *"
   workflow_dispatch:
@@ -262,7 +264,7 @@ jobs:
           SHA: ${{ needs.toolchain.outputs.sha }}
           REVISION: ${{ inputs.revision }}
           REASON: ${{ inputs.reason }}
-          PUBLISH: ${{ github.event_name == 'schedule' || inputs.publish }}
+          PUBLISH: ${{ (github.event_name == 'schedule' && vars.NIGHTLY_PUBLISH == 'true') || inputs.publish }}
         run: |
           day=$(TZ=UTC git -C "$ROOT/src" log -1 --date=format-local:%Y%m%d --format=%cd)
           rev=${REVISION:-1}
@@ -313,7 +315,7 @@ jobs:
         env:
           CHANNEL_KEYS: ${{ secrets.CHANNEL_NIGHTLY_KEYS }}
           CHANNEL_BASE: ${{ vars.SNAPSHOTS_CHANNEL_BASE }}
-          PUBLISH: ${{ github.event_name == 'schedule' || inputs.publish }}
+          PUBLISH: ${{ (github.event_name == 'schedule' && vars.NIGHTLY_PUBLISH == 'true') || inputs.publish }}
           SHA: ${{ needs.toolchain.outputs.sha }}
         run: |
           set -euo pipefail
@@ -622,7 +624,7 @@ jobs:
       # draft left by a run that stopped is reported, not reused.
       - name: Check what is published
         id: check
-        if: success() && (github.event_name == 'schedule' || inputs.publish)
+        if: success() && ((github.event_name == 'schedule' && vars.NIGHTLY_PUBLISH == 'true') || inputs.publish)
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}

@@ -8,6 +8,8 @@ name: Build AROS raspi-aarch64
 # architecture does not hold back the other.
 
 on:
+  # A night's build is published only while the repository variable
+  # NIGHTLY_PUBLISH is "true"; otherwise it is built and tested only.
   schedule:
     - cron: "47 2 * * *"
   workflow_dispatch:
@@ -354,7 +356,7 @@ jobs:
   # checksum file, so adding one changes nothing that was published.
   publish:
     needs: [toolchain, sources, system]
-    if: always() && needs.toolchain.result == 'success' && (github.event_name == 'schedule' || inputs.publish)
+    if: always() && needs.toolchain.result == 'success' && ((github.event_name == 'schedule' && vars.NIGHTLY_PUBLISH == 'true') || inputs.publish)
     runs-on: ubuntu-24.04
     permissions:
       contents: write
