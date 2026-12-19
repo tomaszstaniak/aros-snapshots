@@ -31,8 +31,6 @@ to the configuration file):
     volume = "Example AROS"        # optional: the ISO's volume name (default: name)
     built_from = "<commit>"        # optional: recorded in SYS:S/Release (the commit
                                    # of the scripts that made the image)
-    approved_hosts = ["host"]      # optional: hosts of system_source or [[sources]]
-                                   # that are otherwise refused as temporary
     test_build = true              # optional: an image never published; its addresses
                                    # may resolve nowhere (https://x.invalid)
 
@@ -126,8 +124,7 @@ AROS_PACKAGES = {
 # offers to replace C:apkg with the 0.8 one.
 NOT_INSTALLABLE = {'arospkg': 'it is the apkg 0.8 client, and this system has apkg 0.9 '
                               'as C:apkg and Utilities/PkgManager'}
-# Addresses that do not stay: never written into an image, unless the
-# configuration names the host in approved_hosts (one explicit choice).
+# Addresses that do not stay: never written into an image.
 TEMPORARY_HOSTS = ('on-forge.com',)
 # The form of the apkg setup an ISO comes with, as SYS:System/apkg/format
 # names it (none: 1, the first snapshots with apkg set up). An ISO with a
@@ -1001,14 +998,11 @@ def address_host(address):
     return m.group(1).lower() if m else ''
 
 
-def check_address(what, address, approved=(), test_build=False):
+def check_address(what, address, test_build=False):
     host = address_host(address)
-    if host in {h.lower() for h in approved}:
-        return
     if any(host == t or host.endswith('.' + t) or (not host and t in address) for t in TEMPORARY_HOSTS):
         sys.exit(f'{what}: {address} is a temporary address, and temporary addresses are never '
-                 'written into an image meant for users (name its host in approved_hosts if it is '
-                 'meant to stay)')
+                 'written into an image meant for users')
     if host.endswith('.invalid') and not test_build:
         sys.exit(f'{what}: {address} resolves nowhere (.invalid); give the published address '
                  '(test_build = true allows it in an image that is never published)')
@@ -1300,15 +1294,12 @@ def main():
     channel_id = ids.get('channels', {}).get(PLATFORM)
     if not channel_id:
         sys.exit(f'{keys}/identities.json has no channel for {PLATFORM}')
-    approved = c.get('approved_hosts', [])
-    if not isinstance(approved, list) or not all(isinstance(h, str) for h in approved):
-        sys.exit('approved_hosts is a list of host names')
     # A test build (never published) may name an address that resolves nowhere.
     test_build = bool(c.get('test_build', False)) or a.local_repository
     for s in c.get('sources', []):
-        check_address(f"source {s.get('name')}", s.get('endpoint', ''), approved, test_build)
+        check_address(f"source {s.get('name')}", s.get('endpoint', ''), test_build)
     if 'system_source' in c:
-        check_address('system_source', c['system_source'], approved, test_build)
+        check_address('system_source', c['system_source'], test_build)
     wanted = []
     for spec in c.get('packages', {}).get('install', []):
         name, _, version = spec.partition('=')

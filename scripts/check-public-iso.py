@@ -3,7 +3,7 @@
 public channel and nothing of a test build.
 
     check-public-iso.py --iso ISO --keys DIR --source URL --version V --revision N
-                        [--platform pc-x86_64] [--approved-host HOST] [--forbid TEXT ...]
+                        [--platform pc-x86_64] [--forbid TEXT ...]
 
 --keys    the keys drawer of the channel the snapshot is published into
           (its identities.json; no private key is read)
@@ -13,7 +13,7 @@ public channel and nothing of a test build.
           and root identities)
 
 Refused: an address that resolves nowhere (.invalid), a temporary host
-(make-distribution.py TEMPORARY_HOSTS) unless it is --approved-host, a
+(make-distribution.py TEMPORARY_HOSTS), a
 local address or drawer (file:, localhost, 127.0.0.1, /home/, /tmp/), a
 system channel other than the keys' (the keys of a test build), and an
 S/Release that does not name the version, the revision, the channel and
@@ -48,14 +48,12 @@ def main():
     ap.add_argument('--version', required=True)
     ap.add_argument('--revision', type=int, required=True)
     ap.add_argument('--platform', default='pc-x86_64')
-    ap.add_argument('--approved-host', default='')
     ap.add_argument('--forbid', action='append', default=[])
     a = ap.parse_args()
     problems = []
     if not re.match(r'https://[^/]+/', a.source):
         problems.append(f'the system channel address {a.source} is not https://')
     channel_id = json.loads((a.keys / 'identities.json').read_text())['channels'][a.platform]
-    approved = a.approved_host.lower()
     with tempfile.TemporaryDirectory() as tmp:
         tree = Path(tmp)
         for f in SETUP:
@@ -76,8 +74,6 @@ def main():
             text = p.read_bytes().decode('utf-8', 'replace')
             for rx, what in bad:
                 for m in rx.finditer(text):
-                    if what == 'a temporary address' and m.group(0).lower() == approved:
-                        continue
                     problems.append(f'{p.relative_to(tree)}: {what}: {m.group(0)}')
         release = (tree / 'S/Release').read_text(errors='replace')
         for want in (f'Version: {a.version} revision {a.revision}', f'System channel: {channel_id}',

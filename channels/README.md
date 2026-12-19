@@ -37,13 +37,12 @@ base comes only from the Actions configuration of this repository, never
 from the scripts:
 
 - `SNAPSHOTS_CHANNEL_BASE` (variable): the `https://` address the channel
-  lines are served from. Without it nothing is published.
+  lines are served from, for example `https://snapshots.apkg.cc` (the
+  nightly channel of PCs is then `https://snapshots.apkg.cc/nightly/pc-x86_64`).
+  Without it nothing is published.
 - `CHANNEL_HOST`, `CHANNEL_USER`, `CHANNEL_KNOWN_HOSTS` (variables),
   `CHANNEL_SSH_KEY` and `CHANNEL_NIGHTLY_KEYS` (secrets): the server the
   build uploads to and the keys it signs with.
-- `SNAPSHOTS_CHANNEL_APPROVED_HOST` (variable, optional): the scripts
-  refuse hosts they know as temporary. Naming the host of
-  `SNAPSHOTS_CHANNEL_BASE` here accepts it; nothing else changes.
 
 A snapshot is published only after every test of its build passed, and
 only when `scripts/check-public-iso.py` finds in its ISO the channel of

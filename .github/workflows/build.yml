@@ -299,9 +299,9 @@ jobs:
       # records onto a disk installed with InstallAROS. A published snapshot
       # is signed with the nightly channel's keys and names its public
       # address, which comes only from configuration:
-      # vars.SNAPSHOTS_CHANNEL_BASE (https://...). A host that
-      # make-distribution.py refuses as temporary is accepted only when
-      # vars.SNAPSHOTS_CHANNEL_APPROVED_HOST names exactly that host.
+      # vars.SNAPSHOTS_CHANNEL_BASE (https://..., for example
+      # https://snapshots.apkg.cc). A host make-distribution.py knows as
+      # temporary is refused.
       # Anything else (a trial) uses keys made for the run and, without
       # that variable, an address that resolves nowhere; it is marked as a
       # test build and never published.
@@ -310,7 +310,6 @@ jobs:
         env:
           CHANNEL_KEYS: ${{ secrets.CHANNEL_NIGHTLY_KEYS }}
           CHANNEL_BASE: ${{ vars.SNAPSHOTS_CHANNEL_BASE }}
-          APPROVED_HOST: ${{ vars.SNAPSHOTS_CHANNEL_APPROVED_HOST }}
           PUBLISH: ${{ github.event_name == 'schedule' || inputs.publish }}
           SHA: ${{ needs.toolchain.outputs.sha }}
         run: |
@@ -346,7 +345,6 @@ jobs:
             echo "apkg = \"$ROOT/apkg\""
             echo 'apkg_package = false'
             echo "test_build = $test_build"
-            if [ -n "${APPROVED_HOST:-}" ]; then echo "approved_hosts = [\"$APPROVED_HOST\"]"; fi
             echo
             echo '[aros_packages]'
             echo 'enabled = true'
@@ -626,7 +624,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           CHANNEL_KEYS: ${{ secrets.CHANNEL_NIGHTLY_KEYS }}
           CHANNEL_HOST: ${{ vars.CHANNEL_HOST }}
-          APPROVED_HOST: ${{ vars.SNAPSHOTS_CHANNEL_APPROVED_HOST }}
           SHA: ${{ needs.toolchain.outputs.sha }}
           REASON: ${{ inputs.reason }}
         run: |
@@ -650,7 +647,7 @@ jobs:
           (cd "$out" && sha256sum * > SHA256SUMS)
           cmp "$out/aros-$TARGET-$NAME.iso" "$ISO"
           python3 scripts/check-public-iso.py --iso "$out/aros-$TARGET-$NAME.iso" --keys "$k" --source "$SYSTEM_SOURCE" \
-            --version "$DAY" --revision "$REV" --platform "$TARGET" --approved-host "${APPROVED_HOST:-}" | tee -a "$GITHUB_STEP_SUMMARY"
+            --version "$DAY" --revision "$REV" --platform "$TARGET" | tee -a "$GITHUB_STEP_SUMMARY"
           python3 - "$out" "$TARGET" "$NAME" "$DAY" "$REV" "$SHA" <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
           import json, sys
           from pathlib import Path
