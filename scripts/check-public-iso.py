@@ -29,6 +29,7 @@ SETUP = ['.apkg', '.apkg-sources', '.apkg-identity', 'Packages/.apkg', 'Packages
          'Packages.apkg-identity', 'System/apkg', 'Prefs/Env-Archive/SYS/Packages',
          'S/Release', 'S/SystemPolicy', 'S/apkg-update-system', 'S/apkg-repair-system',
          'S/apkg-finish-install', 'Tools/InstallAROS-Post-Install']
+APP_FILES = ('System/apkg/seed/Packages/', 'System/apkg/seed/apps-objects/', 'Packages.apkg-objects/')
 LOCAL = [r'file:', r'\blocalhost\b', r'127\.0\.0\.1', r'/home/', r'/tmp/', r'/private/', r'/Users/']
 
 
@@ -60,7 +61,10 @@ def main():
         for f in SETUP:
             subprocess.run(['xorriso', '-osirrox', 'on', '-indev', a.iso, '-extract', f'/{f}', tree / f],
                            capture_output=True)
-        files = [p for p in tree.rglob('*') if p.is_file()]
+        # The applications' own files (in the seed, or by digest) are
+        # content, not configuration: left out.
+        files = [p for p in tree.rglob('*') if p.is_file()
+                 and not str(p.relative_to(tree)).startswith(APP_FILES)]
         if not (tree / 'S/Release').is_file():
             sys.exit(f'{a.iso}: no S/Release; this is not a snapshot with apkg set up')
         bad = [(re.compile(r'[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.invalid\b'), 'an address that resolves nowhere')]
