@@ -8,6 +8,19 @@ Echo "started" >RESULTS:started
 Set url https://apkg.cc/nightly/pc-x86_64
 Set id 138af4c98a9c8726a5cd064f99238c52
 
+; AROSTCP on QEMU's user network (rtl8139, DHCP), for this run only.
+If NOT EXISTS ENV:AROSTCP/db
+  MakeDir ENV:AROSTCP ENV:AROSTCP/db ALL >NIL:
+  Copy SYS:System/Network/AROSTCP/db ENV:AROSTCP/db ALL QUIET
+EndIf
+Echo "ENV:AROSTCP/db" >ENV:AROSTCP/Config
+Echo "eth0 DEV=DEVS:Networks/rtl8139.device UNIT=0 IP=DHCP NETMASK=255.255.255.0 UP" >ENV:AROSTCP/db/interfaces
+CD SYS:System/Network/AROSTCP
+Path C S ADD QUIET
+Execute S/startnet
+CD SYS:
+Wait 10
+
 apkg --version --details >RESULTS:version.txt
 apkg system-source SYS: >RESULTS:system-source.txt
 Search >NIL: RESULTS:system-source.txt "$id" QUIET
