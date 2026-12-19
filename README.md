@@ -6,6 +6,21 @@ The same AROS build can fix a network problem and break a graphics driver. Distr
 
 [Download snapshots](https://github.com/tomaszstaniak/aros-snapshots/releases) · [View test runs](https://github.com/tomaszstaniak/aros-snapshots/actions) · [Explore the distribution guide](docs/for-distributions.md) · [Use a snapshot](docs/using-a-snapshot.md) · [Use a distribution](docs/using-a-distribution.md)
 
+## Which guide do I need?
+
+| I want to | Guide |
+|---|---|
+| install programs on my AROS | [Install apkg](https://github.com/tomaszstaniak/arospkg#install) |
+| add apkg to an AROS I build myself | [Add apkg to an existing AROS build](https://github.com/tomaszstaniak/arospkg/blob/main/docs/add-apkg-to-your-aros.md) |
+| make a distribution from a snapshot | [Build a distribution](kit/README.md#quick-start) |
+| ship updates of my distribution | [Publish an update](docs/publish-an-update.md) |
+| get my program into AROS Packages | [Publish an application](https://github.com/tomaszstaniak/arospkg/blob/main/docs/guide/aros-packages.md#quick-start) |
+| run my own package repository | [Create a repository](https://github.com/tomaszstaniak/arospkg-index/blob/main/docs/create-a-repository.md) |
+
+The snapshot and the Distribution Kit are the easiest way to build a
+distribution. apkg itself does not need them: it works on an AROS you build
+yourself, and the kit can start from your own ISO.
+
 ## Why share a snapshot?
 
 When a user reports that an application stopped working, the first question is often which version of AROS they ran. A snapshot gives everyone the same system image, the source revision behind it and a matching SDK. The application developer can reproduce the problem, and the distribution maintainer can compare the last working build with the first one that failed.
@@ -43,10 +58,10 @@ Both are tested on Linux. See [making a distribution](docs/making-a-distribution
 
 | Part | State |
 | --- | --- |
-| PC x86_64 nightly snapshots | Published after their tests: ISO, SDK, sources, file list, manifest, checksums |
+| PC x86_64 nightly snapshots | Built and tested every night; published, after all their tests, while nightly publication is turned on: ISO, SDK, sources, file list, manifest, checksums |
 | Managed snapshot `snapshot-20261213-ac8f8469-r2` (PC, AROS x86_64 ABIv1) | Being prepared for release: after InstallAROS the system is the registered `aros-base` of the snapshot, managed by apkg, with apkg 1.0.0 as `C:apkg`, PkgManager, AROS Packages and the snapshot's channel for system updates; nothing to type ([using a snapshot](docs/using-a-snapshot.md)) |
 | Revisions of a snapshot (`-r2`, `-r3`, ...) | A newer build of the snapshot's own part on the same AROS commit, which apkg takes as a newer system; the first one, r2 above, is being prepared for release |
-| Raspberry Pi AArch64 nightly snapshots (plain and SMP) | Published after their tests in QEMU; nobody has tried them on a real Pi |
+| Raspberry Pi AArch64 nightly snapshots (plain and SMP) | Built and tested in QEMU every night; published after their tests while nightly publication is turned on; nobody has tried them on a real Pi |
 | Updating an installed PC distribution to a release on a newer snapshot | Tested in QEMU, including an update that skips a release: every changed, removed and new mainline file checked by SHA-256, the user's files, settings and applications kept |
 | Distribution Kit 1.0.0 | Being prepared for release: builds the ISO, system channel and repository from one configuration file; the ISO has the update and repair commands and `SYS:S/Release`, and reference snapshots can be named. Systems made with kits 0.9.0-rc1 and 0.9.0-rc2 update from an ISO built with kit 1.0.0 the same way. The kit refuses an ISO whose apkg setup it does not know, with a message to use a newer kit |
 | Reference snapshots | Tooling ready; none published yet ([list](references/README.md)) |
@@ -74,7 +89,7 @@ A prototype applies a system update without a boot medium: the running system pr
 
 Every published image has booted in QEMU. On **PC**, the system starts from the ISO and runs a [short Shell script](tests/guest/run) that checks file operations, system libraries and apkg. On **Raspberry Pi**, the same script runs from a USB stick. The plain and SMP images each have to pass on their own.
 
-Each nightly run also installs the PC snapshot on a disk and updates the previous snapshot to it with apkg. The ISO goes online before those tests finish, so check the [nightly results](https://github.com/tomaszstaniak/aros-snapshots/actions/workflows/build.yml) of a build before you choose it for a distribution. Longer scenarios, such as a distribution's three releases or running out of disk space, run when the kit or apkg changes, not every night. [What each test covers](docs/testing.md).
+Each nightly run also installs the PC snapshot on a disk and updates the previous snapshot to it with apkg. A snapshot is published only after all of these tests pass. The [nightly results](https://github.com/tomaszstaniak/aros-snapshots/actions/workflows/build.yml) show what each build passed. Longer scenarios, such as a distribution's three releases or running out of disk space, run when the kit or apkg changes, not every night. [What each test covers](docs/testing.md).
 
 ## Downloads
 

@@ -12,6 +12,41 @@ kit takes a system snapshot from aros-snapshots and builds three things:
 - your system channel (`channel/`), from which installed systems take
   their updates.
 
+## Quick start
+
+**You need** Linux with Python 3.11 or later, xorriso, curl, a C compiler,
+make and zlib (Debian or Ubuntu:
+`apt install python3 xorriso curl build-essential zlib1g-dev`).
+
+**Do**
+
+```sh
+curl -LO https://github.com/tomaszstaniak/aros-snapshots/releases/download/kit-1.0.0/aros-distribution-kit-1.0.0.tar.gz
+curl -LO https://github.com/tomaszstaniak/aros-snapshots/releases/download/kit-1.0.0/aros-distribution-kit-1.0.0.tar.gz.sha256
+sha256sum -c aros-distribution-kit-1.0.0.tar.gz.sha256
+tar xzf aros-distribution-kit-1.0.0.tar.gz
+cd aros-distribution-kit-1.0.0
+cp -R example my-distribution
+./make-keys.sh my-distribution/keys
+./build-distribution.sh my-distribution out --test-build
+```
+
+**Check** that `out/` holds `example-aros-1.0.iso`. Start it in QEMU or
+on a PC, install with InstallAROS, and after the first start PkgManager
+in `SYS:Utilities` lists your programs and AROS Packages.
+
+Then make it yours: name, version, addresses and files in
+`my-distribution/` ([your first build](#your-first-build)), and build with
+`--publish` instead of `--test-build`.
+
+**Your own AROS build instead of a snapshot.** Replace the line
+`snapshot = ...` in `distribution.toml` with
+`iso = "/path/to/your-aros.iso"`. The kit takes the ISO a mainline
+AROS x86_64 PC build writes, and your system is packed as it is. This is
+how the managed snapshot is made from the plain mainline ISO.
+
+## What the kit makes
+
 `KIT.json` names the exact versions inside: the kit's version, apkg's
 release and the arospkg commit of its engine, the AROS builds of `C:apkg` and `Utilities/PkgManager` with their SHA-256, and
 the aros-snapshots commit of the scripts. `SHA256SUMS` covers every file.

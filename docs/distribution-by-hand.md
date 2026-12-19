@@ -16,6 +16,12 @@ installs, registers and updates the result in AROS.
    and check it (`sha256sum -c`). Its `-manifest.json` names the full AROS
    commit. Use a snapshot from 20261210 on: earlier ones have no `C:apkg`.
 
+   Your own AROS build works the same way: use its ISO wherever this page
+   says the snapshot. If it has no `C:apkg`, copy `apkg` from the
+   [apkg 1.0 archive](https://github.com/tomaszstaniak/arospkg#downloads)
+   into `C:` of the tree in step 4, so the ISO can register and update
+   installed systems (step 8).
+
 2. **Keys, once.** An author key that signs your packages and a channel
    key that signs your channels, and a random 128-bit identity for your
    author and for each channel:

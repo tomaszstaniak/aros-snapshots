@@ -4,6 +4,10 @@ This page is for distribution maintainers. It covers AROS x86_64 ABIv1 on
 PC. It starts with the ten decisions you make before your first release,
 each with a short answer and a link to the details further down.
 
+To build first and read later, follow the kit's
+[quick start](../kit/README.md#quick-start); for the next release,
+[publish an update](publish-an-update.md).
+
 ## Ten decisions
 
 ### 1. Where do I get the base system?
@@ -17,8 +21,12 @@ called `snapshot-YYYYMMDD-commit`, Raspberry Pi releases
 apkg 1.0.0 as `C:apkg` and is managed by apkg; it is being prepared for
 release, like Distribution Kit 1.0.0.
 
-You can also use an AROS you built yourself. apkg does not need our
-builds, only a system it can register (see decision 4).
+You can also use an AROS you built yourself: put `iso = "your-aros.iso"`
+in place of `snapshot` in `distribution.toml`, and the kit packs your
+system as it is. The ISO must be an AROS x86_64 ABIv1 PC ISO as the
+mainline build writes it. [Add apkg to an existing AROS build](https://github.com/tomaszstaniak/arospkg/blob/main/docs/add-apkg-to-your-aros.md)
+also shows how to add apkg to such a system without building a
+distribution.
 
 ### 2. Which snapshot do I choose?
 
@@ -36,7 +44,7 @@ installation before you publish (decision 9).
 | | Nightly | Reference snapshot |
 |---|---|---|
 | Name | `snapshot-20261213-ac8f8469` | `YYYY.MM`, for example `2026.12` once published |
-| Chosen | every night it builds and passes | once a quarter, from the tested nightlies |
+| Chosen | each night it builds, passes and is published | once a quarter, from the tested nightlies |
 | Kept | as long as releases are kept | at least twelve months, in a release of its own |
 | Files | built that night | the same nightly's files, copied and checked, nothing rebuilt |
 | Changes later | no | no |

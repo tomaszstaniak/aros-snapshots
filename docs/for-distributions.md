@@ -4,6 +4,11 @@ Suppose you want to ship Limpet with your distribution and let users install eza
 
 Start with a [PC snapshot](https://github.com/tomaszstaniak/aros-snapshots/releases) you’ve tested with your software, or a [reference snapshot](../references/README.md) kept for at least a year. Keep your settings, artwork and package list in your own repository. When a later snapshot fixes a bug you care about, change the snapshot, rebuild and test the result before offering it to users.
 
+To start right away: the kit's [quick start](../kit/README.md#quick-start).
+If you build AROS yourself, the kit takes your ISO instead of a snapshot,
+and apkg alone can be added to your system without a distribution:
+[add apkg to an existing AROS build](https://github.com/tomaszstaniak/arospkg/blob/main/docs/add-apkg-to-your-aros.md).
+
 [Making a distribution](making-a-distribution.md) starts with the ten decisions of a first release and covers **AROS x86_64 ABIv1 on PC**. We test Raspberry Pi SD images in QEMU too, but the installer and disk update procedure here are specific to PC.
 
 ## Where updates come from

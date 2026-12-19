@@ -8,7 +8,10 @@ Workflow `Build AROS pc-x86_64`. It can also be started by hand for any
 commit, with contrib and the ports, or as a trial with another apkg
 commit, which is never published.
 
-- The system starts from the ISO and passes the checks in `tests/guest`. Only this decides whether the snapshot is published.
+A snapshot is published only when every check below passes, and only
+while nightly publication is turned on for the repository.
+
+- The system starts from the ISO and passes the checks in `tests/guest`.
 - InstallAROS installs it on an empty disk, the system starts from that disk, and a second install over it works too.
 - apkg takes over a copy of the system, verifies it and repairs a deleted and an overwritten file.
 - apkg updates the previous snapshot to this one, with the machine reset in the middle of the update.
