@@ -7,7 +7,7 @@
 #   build-distribution.sh DRAWER OUT [--previous DIR] [--publish COMMAND | --test-build]
 #
 # DRAWER  your distribution drawer, with distribution.toml. Its paths for
-#         apkg (apkg-fusion), apkg_aros and pkgmanager_aros may be left out
+#         apkg (the apkg engine), apkg_aros and pkgmanager_aros may be left out
 #         of the drawer: the kit's are used.
 # OUT     where the results go: the ISO, repository/, channel/, the build's
 #         log and manifest (BUILD.json) and SHA256SUMS. Everything in OUT
@@ -94,7 +94,7 @@ python3 - "$d/distribution.toml" "$kit" "$d" <<'PY'
 import sys, tomllib, os
 cfg, kit, d = sys.argv[1:]
 c = tomllib.load(open(cfg, 'rb'))
-for key, ours in (('apkg', 'apkg-fusion'), ('apkg_aros', 'bin/apkg'), ('pkgmanager_aros', 'bin/PkgManager')):
+for key, ours in (('apkg', 'apkg'), ('apkg_aros', 'bin/apkg'), ('pkgmanager_aros', 'bin/PkgManager')):
     name = c.get(key)
     if name and not os.path.exists(os.path.join(d, name)):
         os.makedirs(os.path.dirname(os.path.join(d, name)) or d, exist_ok=True)

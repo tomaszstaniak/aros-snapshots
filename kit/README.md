@@ -1,4 +1,4 @@
-# AROS distribution kit
+# AROS Distribution Kit
 
 This kit builds an installable AROS distribution for x86_64 PCs (mainline
 AROS, ABIv1) without building AROS, apkg or PkgManager yourself. You bring a
@@ -12,8 +12,8 @@ kit takes a system snapshot from aros-snapshots and builds three things:
 - your system channel (`channel/`), from which installed systems take
   their updates.
 
-`KIT.json` names the exact versions inside: the apkg-fusion commit, the
-AROS builds of `C:apkg` and `Utilities/PkgManager` with their SHA-256, and
+`KIT.json` names the exact versions inside: the kit's version, apkg's
+release and the arospkg commit of its engine, the AROS builds of `C:apkg` and `Utilities/PkgManager` with their SHA-256, and
 the aros-snapshots commit of the scripts. `SHA256SUMS` covers every file.
 
 ## What is in the kit
@@ -21,7 +21,7 @@ the aros-snapshots commit of the scripts. `SHA256SUMS` covers every file.
 | Path | What it is |
 |---|---|
 | `bin/apkg`, `bin/PkgManager` | apkg and PkgManager for AROS x86_64 ABIv1, shipped in your ISO |
-| `apkg-fusion/` | the apkg source; the build makes the host `apkg` from it with `make` |
+| `apkg/` | the apkg engine source (from arospkg); the build makes the host `apkg` from it with `make` |
 | `scripts/` | `make-distribution.py` and the scripts it uses |
 | `example/` | a working distribution drawer: `distribution.toml`, an overlay, one package of your own |
 | `make-keys.sh` | makes your keys, once |

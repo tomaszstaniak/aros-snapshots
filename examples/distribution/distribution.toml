@@ -17,9 +17,10 @@ system_source = "https://example.org/example-aros/system/pc-x86_64"
 # Your files over the snapshot's: a theme and a file of your own.
 overlay = "overlay"
 
-# apkg-fusion (branch integration-0.9.0) for the host apkg, and the AROS
-# builds of apkg and PkgManager it ships (tools/build-pkgmanager-mainline.sh).
-apkg = "apkg-fusion"
+# The apkg engine (engine/ of github.com/tomaszstaniak/arospkg) for the
+# host apkg, and the AROS builds of apkg and PkgManager it ships
+# (engine/tools/build-pkgmanager-mainline.sh). The kit brings all three.
+apkg = "apkg"
 apkg_aros = "bin/apkg"
 pkgmanager_aros = "bin/PkgManager"
 

@@ -4,14 +4,15 @@ to build one without building AROS, apkg or PkgManager.
 
     make-kit.py --version V --apkg-source DIR --aros-bin DIR --out DIR
 
---apkg-source  an apkg-fusion checkout (its committed files go in, at HEAD)
+--apkg-source  the apkg engine: engine/ of a tomaszstaniak/arospkg checkout
+               (its committed files go in, at HEAD)
 --aros-bin     the AROS x86_64 ABIv1 builds of apkg and PkgManager
                (tools/build-pkgmanager-mainline.sh of that checkout)
 
 Writes OUT/aros-distribution-kit-V/ and OUT/aros-distribution-kit-V.tar.gz
 with its .sha256. kit/README.md describes the kit.
 """
-import argparse, hashlib, json, os, shutil, subprocess, sys, tarfile
+import argparse, hashlib, json, os, re, shutil, subprocess, sys, tarfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -36,6 +37,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--version', required=True)
     ap.add_argument('--apkg-source', type=Path, required=True)
+    ap.add_argument('--apkg-repo', default='', help='the repository the engine is from (recorded in KIT.json)')
     ap.add_argument('--aros-bin', type=Path, required=True)
     ap.add_argument('--out', type=Path, required=True)
     a = ap.parse_args()
@@ -45,18 +47,26 @@ def main():
         sys.exit(f'{kit} exists; a kit version is made once')
     kit.mkdir(parents=True)
 
-    # apkg-fusion as committed, without its git history.
+    # The engine as committed (engine/ of arospkg), without git history.
     src = a.apkg_source.resolve()
-    if git('status', '--porcelain', '--untracked-files=no', cwd=src):
+    if git('status', '--porcelain', '--untracked-files=no', '.', cwd=src):
         sys.exit(f'{src} has uncommitted changes; the kit takes a commit')
     commit = git('rev-parse', 'HEAD', cwd=src)
-    archive = subprocess.run(['git', 'archive', '--format=tar', 'HEAD'], cwd=src, check=True, capture_output=True).stdout
-    (kit / 'apkg-fusion').mkdir()
-    subprocess.run(['tar', '-xf', '-', '-C', str(kit / 'apkg-fusion')], input=archive, check=True)
+    prefix = git('rev-parse', '--show-prefix', cwd=src)
+    repo = git('config', '--get', 'remote.origin.url', cwd=src) if subprocess.run(
+        ['git', 'config', '--get', 'remote.origin.url'], cwd=src, capture_output=True).returncode == 0 else ''
+    repo = a.apkg_repo or repo or 'https://github.com/tomaszstaniak/arospkg'
+    archive = subprocess.run(['git', 'archive', '--format=tar', f'HEAD:{prefix}' if prefix else 'HEAD'],
+                             cwd=src, check=True, capture_output=True).stdout
+    (kit / 'apkg').mkdir()
+    subprocess.run(['tar', '-xf', '-', '-C', str(kit / 'apkg')], input=archive, check=True)
     # Only what builds the host apkg and the AROS programs: no test trees
     # and no web portal.
     for drop in ('tests', 'components/arospkg/tests', 'portal'):
-        shutil.rmtree(kit / 'apkg-fusion' / drop, ignore_errors=True)
+        shutil.rmtree(kit / 'apkg' / drop, ignore_errors=True)
+    release = re.search(r'#define APKG_RELEASE "([^"]+)"', (kit / 'apkg/include/apkg_release.h').read_text())
+    if not release:
+        sys.exit(f'{src}: include/apkg_release.h names no APKG_RELEASE; this is not the apkg engine of arospkg')
 
     (kit / 'bin').mkdir()
     for n in ('apkg', 'PkgManager'):
@@ -69,8 +79,11 @@ def main():
         shutil.copy2(HERE / n, kit / 'scripts' / n)
     for n in ('README.md', 'build-distribution.sh', 'make-keys.sh'):
         shutil.copy2(REPO / 'kit' / n, kit / n)
+    # The README names the kit's version in its title.
+    readme = (kit / 'README.md').read_text()
+    (kit / 'README.md').write_text(readme.replace('# AROS Distribution Kit\n', f'# AROS Distribution Kit {a.version}\n', 1))
     shutil.copytree(REPO / 'examples/distribution', kit / 'example',
-                    ignore=shutil.ignore_patterns('keys', 'channel', 'repository', 'bin', 'apkg-fusion', '*.iso', '*-work'))
+                    ignore=shutil.ignore_patterns('keys', 'channel', 'repository', 'bin', 'apkg', 'apkg-fusion', '*.iso', '*-work'))
     url = f'{RELEASES}/kit-{a.version}/{name}.tar.gz'
     (kit / 'build-distribution.yml').write_text(
         (REPO / 'kit/build-distribution.yml').read_text().replace('@KIT_VERSION@', a.version).replace('@KIT_URL@', url))
@@ -81,7 +94,7 @@ def main():
     for p in kit.rglob('*'):
         if p.is_file() and any(m in p.read_bytes() for m in marks):
             sys.exit(f'{p.relative_to(kit)} names a directory of the machine the kit is made on')
-    info = {'kit': a.version, 'apkg_fusion': commit,
+    info = {'kit': a.version, 'apkg_release': release.group(1), 'apkg_commit': commit, 'apkg_repo': repo,
             'aros_snapshots': git('rev-parse', 'HEAD', cwd=REPO),
             'target': 'x86_64-aros-v1-native',
             'aros': {n: sha256(kit / 'bin' / n) for n in ('apkg', 'PkgManager')}}

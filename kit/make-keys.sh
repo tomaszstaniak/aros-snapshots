@@ -10,8 +10,8 @@
 set -euo pipefail
 kit=$(cd "$(dirname "$0")" && pwd)
 drawer=${1:-keys}
-bash "$kit/scripts/make-channel-keys.sh" "$kit/apkg-fusion" "$drawer" pc-x86_64 >/dev/null
-"$kit/apkg-fusion/build/apkg" keygen "$drawer/repository.key" >/dev/null
+bash "$kit/scripts/make-channel-keys.sh" "$kit/apkg" "$drawer" pc-x86_64 >/dev/null
+"$kit/apkg/build/apkg" keygen "$drawer/repository.key" >/dev/null
 chmod 600 "$drawer/repository.key"
 python3 - "$drawer/identities.json" <<'PY'
 import json, secrets, sys

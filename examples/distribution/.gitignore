@@ -3,6 +3,7 @@ keys/
 channel/
 repository/
 repository-packages/
+apkg/
 apkg-fusion/
 bin/
 *.iso
