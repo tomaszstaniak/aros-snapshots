@@ -1,7 +1,7 @@
 ; Case 3, preparation: from the snapshot's boot ISO, the installed system
 ; (AROS:) is registered as aros-base of a Snapshots channel copy signed
 ; with keys made for this run (the way a maintainer registers a system
-; today, with apkg 0.9 from outside the snapshot: the archive's apkg).
+; today, with apkg from outside the snapshot: the archive's apkg).
 FailAt 21
 Echo "started" >RESULTS:started
 Stack 8388608

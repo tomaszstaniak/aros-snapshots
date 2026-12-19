@@ -34,12 +34,12 @@ If $st EQ 0 VAL
 Else
   Echo "FAIL sfx-unpacks-from-the-shell" >>RESULTS:results.txt
 EndIf
-Echo "CONTAINS sfx-says-where sfx-run.txt Downloads/apkg-0.9.0-rc1." >>RESULTS:results.txt
+Echo "CONTAINS sfx-says-where sfx-run.txt Downloads/@APKGDIR@." >>RESULTS:results.txt
 ; Compared with the ZIP byte for byte on the test machine.
-Copy SYS:Downloads/apkg-0.9.0-rc1 RESULTS:sfx-tree ALL CLONE QUIET
-Copy SYS:Downloads/apkg-0.9.0-rc1.info RESULTS:sfx-tree.info QUIET
+Copy SYS:Downloads/@APKGDIR@ RESULTS:sfx-tree ALL CLONE QUIET
+Copy SYS:Downloads/@APKGDIR@.info RESULTS:sfx-tree.info QUIET
 ; Once more: the drawer exists, nothing is written over.
-Echo "kept" >SYS:Downloads/apkg-0.9.0-rc1/marker
+Echo "kept" >SYS:Downloads/@APKGDIR@/marker
 SYS:Downloads/$sfxname >RESULTS:sfx-again.txt
 Set st $RC
 If $st GT 0 VAL
@@ -48,9 +48,9 @@ Else
   Echo "FAIL sfx-second-run-refused" >>RESULTS:results.txt
 EndIf
 Echo "CONTAINS sfx-second-run-says-why sfx-again.txt already exists" >>RESULTS:results.txt
-Copy SYS:Downloads/apkg-0.9.0-rc1/marker RESULTS:marker.txt QUIET
+Copy SYS:Downloads/@APKGDIR@/marker RESULTS:marker.txt QUIET
 Echo "CONTAINS sfx-second-run-wrote-nothing marker.txt kept" >>RESULTS:results.txt
-Delete SYS:Downloads/apkg-0.9.0-rc1/marker QUIET
+Delete SYS:Downloads/@APKGDIR@/marker QUIET
 ; A copy with one byte of its ZIP changed: refused, nothing written.
 MakeDir RAM:bad >NIL:
 Copy TESTINPUT:corrupt.run RAM:corrupt.run NOPRO QUIET
@@ -69,17 +69,17 @@ Echo "LACKS sfx-no-leftover-in-t t-list.txt apkg-sfx" >>RESULTS:results.txt
 
 ; Install from Wanderer.
 Delete >NIL: T:apkg-install.log QUIET
-WBRun SYS:Downloads/apkg-0.9.0-rc1/Install
+WBRun SYS:Downloads/@APKGDIR@/Install
 Execute TESTINPUT:waitlog
 Copy T:apkg-install.log RESULTS:install-wanderer.log QUIET
 Echo "CONTAINS install-from-wanderer install-wanderer.log RESULT ok: fresh" >>RESULTS:results.txt
 C:apkg >RESULTS:version.txt --version
-Echo "CONTAINS c-apkg-is-apkg-0.9 version.txt contract" >>RESULTS:results.txt
+Echo "CONTAINS c-apkg-is-this-release version.txt apkg @VERSION@" >>RESULTS:results.txt
 Copy C:apkg RESULTS:c-apkg QUIET
-Copy TESTINPUT:apkg-0.9.0-rc1/apkg RESULTS:archive-apkg QUIET
+Copy TESTINPUT:@APKGDIR@/apkg RESULTS:archive-apkg QUIET
 Echo "SAME c-apkg-is-the-archive-apkg c-apkg archive-apkg" >>RESULTS:results.txt
 Copy SYS:Tools/PackageManager/PkgManager RESULTS:installed-pkgmanager QUIET
-Copy TESTINPUT:apkg-0.9.0-rc1/PkgManager RESULTS:archive-pkgmanager QUIET
+Copy TESTINPUT:@APKGDIR@/PkgManager RESULTS:archive-pkgmanager QUIET
 Echo "SAME pkgmanager-installed installed-pkgmanager archive-pkgmanager" >>RESULTS:results.txt
 If EXISTS SYS:Tools/PackageManager.info
   Echo "PASS drawer-icon-in-tools" >>RESULTS:results.txt

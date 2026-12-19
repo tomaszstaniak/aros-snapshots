@@ -6,9 +6,9 @@ Echo "started" >RESULTS:started
 Stack 8388608
 Execute TESTINPUT:settings
 C:apkg >RESULTS:version.txt --version
-Echo "CONTAINS c-apkg-is-apkg-0.9 version.txt contract" >>RESULTS:results.txt
+Echo "CONTAINS c-apkg-is-this-release version.txt apkg @VERSION@" >>RESULTS:results.txt
 Copy C:apkg RESULTS:c-apkg QUIET
-Copy TESTINPUT:apkg-0.9.0-rc1/apkg RESULTS:archive-apkg QUIET
+Copy TESTINPUT:@APKGDIR@/apkg RESULTS:archive-apkg QUIET
 Echo "SAME c-apkg-kept c-apkg archive-apkg" >>RESULTS:results.txt
 C:apkg >RESULTS:sources.txt source-list SYS:Packages
 Echo "CONTAINS aros-packages-still-a-source sources.txt $apschan" >>RESULTS:results.txt
@@ -34,7 +34,7 @@ If $st GT 0 VAL
 Else
   Echo "FAIL pkgmanager-quits" >>RESULTS:results.txt
 EndIf
-CD SYS:Downloads/apkg-0.9.0-rc1
+CD SYS:Downloads/@APKGDIR@
 Delete >NIL: T:apkg-install.log QUIET
 Run >NIL: Execute Install
 Execute TESTINPUT:waitlog

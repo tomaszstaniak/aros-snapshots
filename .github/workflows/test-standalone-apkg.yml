@@ -1,16 +1,17 @@
 name: Build and test the standalone apkg archive
 
-# The standalone archive of apkg 0.9 and PkgManager for AROS x86_64 ABIv1
-# (tomaszstaniak/arospkg tools/make-apkg09-archive.py): built here from an
-# engine commit (the AROS builds of apkg and PkgManager) and kept as the
+# The standalone archive of apkg and PkgManager for AROS x86_64 ABIv1
+# (tomaszstaniak/arospkg tools/make-apkg-archive.py), built from one commit
+# of tomaszstaniak/arospkg (its engine/ drawer is the engine) and kept as the
 # artifact `apkg-standalone`, then installed with its own Install script on
 # the public snapshot installed with InstallAROS (tests/standalone-apkg):
 #   a  no apkg (the snapshot's C:apkg removed): Install from Wanderer,
 #      PkgManager from Wanderer and the Shell, applications from AROS
 #      Packages, the test source (below), Update all, a restart;
 #   b  the snapshot as it is (C:apkg of engine 20406a6, not managed);
-#   c  the system managed by apkg 0.9 (registered from the ISO first);
+#   c  the system managed by apkg (registered from the ISO first);
 #   d  arospkg 0.8.8 installed: Install must change nothing.
+# The version is APKG_RELEASE of engine/include/apkg_release.h.
 # WORKAROUND, said in the results: AROS Packages has no LHA package and no
 # application in two versions on x86_64 ABIv1, so an LHA package and an
 # update come from a throwaway source (tests/standalone-apkg/prepare.py),
@@ -20,23 +21,9 @@ name: Build and test the standalone apkg archive
 on:
   workflow_dispatch:
     inputs:
-      engine_repo:
-        description: Repository of the engine
-        default: https://github.com/pomaros/apkg-fusion
-      engine_ref:
-        description: Commit of the engine (apkg and PkgManager are built from it)
-        default: d0e7329f79917f4f9f13e42e1fb65608ceea7be3
-      engine_dir:
-        description: Drawer of the engine inside that repository (engine for tomaszstaniak/arospkg engine-0.9)
-        default: ''
-      build_command:
-        description: Run at the repository's top with OUT set; cross-builds apkg and PkgManager for AROS x86_64 ABIv1 (sh tools/build-0.9.sh aros-v1 on arospkg engine-0.9)
-        default: sh tools/build-pkgmanager-mainline.sh
       arospkg_ref:
-        description: Branch or commit of tomaszstaniak/arospkg with tools/make-apkg09-archive.py
-        default: apkg-0.9-standalone
-      version:
-        default: 0.9.0-rc1
+        description: Branch or commit of tomaszstaniak/arospkg (apkg, PkgManager and the archive tools)
+        default: release-1.0
       revision:
         default: '1'
       snapshot:
@@ -86,26 +73,23 @@ jobs:
           sudo apt-get update -y && sudo apt-get install -y xorriso zlib1g-dev
           xorriso -osirrox on:auto_chmod_on -indev "$(ls "$ROOT"/snapshot/*.iso)" -extract /Developer "$ROOT/sdk" >/dev/null 2>&1
           chmod -R u+w "$ROOT/sdk"
-          git init -q "$ROOT/engine" && cd "$ROOT/engine"
-          git fetch -q --depth 1 "${{ inputs.engine_repo }}" "${{ inputs.engine_ref }}" && git checkout -q FETCH_HEAD
-          echo "- engine: ${{ inputs.engine_repo }} $(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
-          AROS_V1_TC="$ROOT/toolchain" AROS_V1_SDK="$ROOT/sdk" OUT="$ROOT/aros-bin" ${{ inputs.build_command }} >/dev/null
+          git init -q "$ROOT/arospkg" && cd "$ROOT/arospkg"
+          git fetch -q --depth 1 https://github.com/tomaszstaniak/arospkg "${{ inputs.arospkg_ref }}" && git checkout -q FETCH_HEAD
+          echo "- arospkg: $(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+          AROS_V1_TC="$ROOT/toolchain" AROS_V1_SDK="$ROOT/sdk" OUT="$ROOT/aros-bin" sh tools/build-apkg.sh aros-v1 >/dev/null
           ls -l "$ROOT/aros-bin/apkg" "$ROOT/aros-bin/PkgManager"
 
       - name: Make the archive
         run: |
-          git init -q "$ROOT/arospkg" && cd "$ROOT/arospkg"
-          git fetch -q --depth 1 https://github.com/tomaszstaniak/arospkg "${{ inputs.arospkg_ref }}" && git checkout -q FETCH_HEAD
-          echo "- arospkg: $(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+          cd "$ROOT/arospkg"
           # The self-extracting program, with the engine's ZIP reader.
-          sh tools/build-apkg09-sfx.sh "$ROOT/engine/${{ inputs.engine_dir }}" "$ROOT/toolchain/x86_64-aros-gcc" "$ROOT/sdk" "$ROOT/aros-bin/apkg-sfx"
+          sh tools/build-apkg-sfx.sh "$ROOT/arospkg/engine" "$ROOT/toolchain/x86_64-aros-gcc" "$ROOT/sdk" "$ROOT/aros-bin/apkg-sfx"
           curl -fsSL -o "$ROOT/policy-apps.json" "$INDEX/policy-apps.json"
           curl -fsSL -o "$ROOT/channels.json" "$INDEX/channels.json"
           cat=$(gh api repos/tomaszstaniak/arospkg-index/commits/channel -q .sha)
-          python3 tools/make-apkg09-archive.py --apkg "$ROOT/aros-bin/apkg" --pkgmanager "$ROOT/aros-bin/PkgManager" \
-            --engine-source "$ROOT/engine/${{ inputs.engine_dir }}" --engine-repository "${{ inputs.engine_repo }}" \
+          python3 tools/make-apkg-archive.py --apkg "$ROOT/aros-bin/apkg" --pkgmanager "$ROOT/aros-bin/PkgManager" \
             --policy "$ROOT/policy-apps.json" --channels "$ROOT/channels.json" --catalogue-commit "$cat" \
-            --version "${{ inputs.version }}" --revision "${{ inputs.revision }}" \
+            --revision "${{ inputs.revision }}" \
             --build-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
             --sfx "$ROOT/aros-bin/apkg-sfx" --out "$ROOT/out" | tee "$ROOT/make.json"
           { echo '```'; cat "$ROOT/out/SHA256SUMS"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
@@ -155,20 +139,20 @@ jobs:
           (cd "$ROOT/out" && sha256sum -c SHA256SUMS)
           mkdir -p "$ROOT/archive" && unzip -q "$ROOT"/out/*.zip -d "$ROOT/archive"
           ls -l "$ROOT/archive" "$ROOT"/archive/apkg-*/
-          git init -q "$ROOT/engine" && cd "$ROOT/engine"
-          git fetch -q --depth 1 "${{ inputs.engine_repo }}" "${{ inputs.engine_ref }}" && git checkout -q FETCH_HEAD
           git init -q "$ROOT/arospkg" && cd "$ROOT/arospkg"
-          git fetch -q --depth 1 https://github.com/tomaszstaniak/arospkg main && git checkout -q FETCH_HEAD
+          git fetch -q --depth 1 https://github.com/tomaszstaniak/arospkg "${{ inputs.arospkg_ref }}" && git checkout -q FETCH_HEAD
+          ver=$(sed -n 's/^#define APKG_RELEASE "\(.*\)"/\1/p' engine/include/apkg_release.h)
+          [ -n "$ver" ]
           cd "$GITHUB_WORKSPACE"
           curl -fsSL -o "$ROOT/apkg-pack.pyz" \
             https://github.com/tomaszstaniak/arospkg/releases/download/apkg-pack-v0.3.0-rc2/apkg-pack-0.3.0-rc2.pyz
-          python3 tests/standalone-apkg/prepare.py source --engine-source "$ROOT/engine/${{ inputs.engine_dir }}" --arospkg "$ROOT/arospkg" \
+          python3 tests/standalone-apkg/prepare.py source --engine-source "$ROOT/arospkg/engine" --arospkg "$ROOT/arospkg" \
             --pyz "$ROOT/apkg-pack.pyz" --work "$ROOT/testsrc" | tee -a "$GITHUB_STEP_SUMMARY"
           # A Snapshots channel copy of the installed snapshot, for case c.
           xorriso -osirrox on -indev "$(ls "$ROOT"/snapshot/*.iso)" -extract / "$ROOT/tree" >/dev/null 2>&1; chmod -R u+w "$ROOT/tree"
           sed -E 's/^[0-9a-f]+ +(\*?\.\/)?//' "$ROOT"/snapshot/*-files.sha256 > "$ROOT/files.lst"
-          scripts/make-channel-keys.sh "$ROOT/engine/${{ inputs.engine_dir }}" "$ROOT/snapkeys" pc-x86_64 >/dev/null
-          python3 scripts/make-system-channel.py --apkg-source "$ROOT/engine/${{ inputs.engine_dir }}" --keys "$ROOT/snapkeys" --channel "$ROOT/snapchan" \
+          scripts/make-channel-keys.sh "$ROOT/arospkg/engine" "$ROOT/snapkeys" pc-x86_64 >/dev/null
+          python3 scripts/make-system-channel.py --apkg-source "$ROOT/arospkg/engine" --keys "$ROOT/snapkeys" --channel "$ROOT/snapchan" \
             --platform pc-x86_64 --tree "$ROOT/tree" --files "$ROOT/files.lst" \
             --version "$(echo "${{ inputs.snapshot }}" | cut -d- -f2)" > /dev/null
           rm -rf "$ROOT/tree"
@@ -203,6 +187,7 @@ jobs:
           for s in a-install a-update a-restart b-install c-register c-install d-install; do
             i="$ROOT/in-$s"; mkdir -p "$i"
             cp tests/standalone-apkg/$s/* tests/standalone-apkg/startnet tests/standalone-apkg/waitlog "$ROOT/settings" "$ROOT/pmcmd" "$i/"
+            for f in tests/standalone-apkg/$s/*; do sed -i -e "s/@APKGDIR@/apkg-$ver/g" -e "s/@VERSION@/$ver/g" "$i/$(basename "$f")"; done
             cp -R "$ROOT"/archive/. "$i/"
             cp "$ROOT/testsrc/policy-apps.json" "$i/test-policy.json"
             cat /etc/ssl/certs/ca-certificates.crt "$c/ca.pem" > "$i/ca.pem"

@@ -10,8 +10,8 @@ Copy TESTINPUT:arospkg/apkg C:apkg CLONE QUIET
 C:apkg >RESULTS:version-08.txt --version
 Echo "CONTAINS case-4-apkg-0.8 version-08.txt 0.8.8" >>RESULTS:results.txt
 MakeDir SYS:Downloads >NIL:
-Copy TESTINPUT:apkg-0.9.0-rc1 SYS:Downloads/apkg-0.9.0-rc1 ALL CLONE QUIET
-CD SYS:Downloads/apkg-0.9.0-rc1
+Copy TESTINPUT:@APKGDIR@ SYS:Downloads/@APKGDIR@ ALL CLONE QUIET
+CD SYS:Downloads/@APKGDIR@
 Delete >NIL: T:apkg-install.log QUIET
 Run >NIL: Execute Install
 Execute TESTINPUT:waitlog
@@ -24,7 +24,7 @@ If EXISTS SYS:Packages/db
 Else
   Echo "FAIL case-4-arospkg-0.8-records" >>RESULTS:results.txt
 EndIf
-CD SYS:Downloads/apkg-0.9.0-rc1
+CD SYS:Downloads/@APKGDIR@
 Delete >NIL: T:apkg-install.log QUIET
 Run >NIL: Execute Install
 Execute TESTINPUT:waitlog

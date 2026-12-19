@@ -32,7 +32,7 @@ If $st EQ 0 VAL
 Else
   Echo "FAIL sfx-downloaded-unpacks" >>RESULTS:results.txt
 EndIf
-CD SYS:Downloads/apkg-0.9.0-rc1
+CD SYS:Downloads/@APKGDIR@
 Delete >NIL: T:apkg-install.log QUIET
 Run >NIL: Execute Install
 Execute TESTINPUT:waitlog
@@ -42,7 +42,7 @@ Echo "CONTAINS install-from-the-shell install-shell.log RESULT ok: unmanaged" >>
 Copy SYS:Tools/PackageManager/apkg-previous RESULTS:apkg-previous QUIET
 Echo "SAME previous-c-apkg-kept apkg-previous snapshot-apkg" >>RESULTS:results.txt
 Copy C:apkg RESULTS:c-apkg QUIET
-Copy TESTINPUT:apkg-0.9.0-rc1/apkg RESULTS:archive-apkg QUIET
+Copy TESTINPUT:@APKGDIR@/apkg RESULTS:archive-apkg QUIET
 Echo "SAME c-apkg-is-the-archive-apkg c-apkg archive-apkg" >>RESULTS:results.txt
 C:apkg >RESULTS:sources.txt source-list SYS:Packages
 Echo "CONTAINS aros-packages-is-a-source sources.txt $apschan" >>RESULTS:results.txt
