@@ -222,7 +222,7 @@ Base snapshot: snapshot-20261212-7cb8a16d
 Reference snapshot: none (a nightly)
 AROS commit: 7cb8a16d...
 Platform: pc-x86_64 (x86_64, ABIv1)
-apkg: apkg 1.0.0 (arospkg commit ae5232b...)
+apkg: apkg 1.0.0 (arospkg commit 964169f...)
 System channel: 1d0c...
 System updates from: https://example.org/example-aros/system/pc-x86_64
 ```
