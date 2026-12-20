@@ -73,7 +73,7 @@ def main():
             desktop, why = gt.looks_like_desktop(os.path.join(a.out, 'settled.ppm'))
             # Ask which volume is SYS: and what is mounted; answers stay on the screen.
             q.keys('meta_r', 'w'); time.sleep(8)
-            q.type('Assign SYS: ; Info\n'); time.sleep(12)
+            q.type('assign sys: ; info\n'); time.sleep(12)
             q.shot(os.path.join(a.out, 'shell.ppm'))
     finally:
         try:
