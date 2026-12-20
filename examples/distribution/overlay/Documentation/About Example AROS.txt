@@ -1,0 +1,4 @@
+Example AROS
+
+This drawer is part of the distribution: its author put it at the top of
+SYS: in the overlay, and the installation copies it to the installed system.

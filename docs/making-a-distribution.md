@@ -345,6 +345,14 @@ which:
    offline and checked again;
 4. removes the first-start step and writes `SYS:System/apkg/finished`.
 
+Finish also copies the drawers and files your overlay puts at the top of
+`SYS:` that InstallAROS leaves out (in the example, `Documentation`), file
+by file from the overlay's list, so files a user adds there are not taken
+along. InstallAROS copies `boot`, `C`, `Classes`, `Devs`, `Fonts`, `L`,
+`Libs`, `Locale`, `Prefs`, `Rexxc`, `S`, `Storage`, `System`, `Tools`,
+`Utilities`, `WBStartup` and `AROS.boot`, and `Extras` and `Demos` as its
+options say.
+
 InstallAROS runs it right after its last copy, through
 `SYS:Tools/InstallAROS-Post-Install`. If that fails, or the system was
 copied some other way, the first start of the installed system runs it
@@ -353,6 +361,32 @@ happened. A run cut off by a reset goes on at the next start where it
 stopped. Finish deletes nothing it did not make. If a step fails, what
 came from the copy goes back, a requester tells the user, and it is tried
 again at the next start. By hand: `Execute SYS:System/apkg/Finish SYS:`.
+
+### Installing from a USB stick
+
+A computer that cannot start the ISO from a CD is usually installed from a
+USB stick: the ISO is started in a virtual machine, InstallAROS installs the
+distribution onto the stick, and the stick then starts the computer and
+installs onto its hard disk with InstallAROS. The second installation works
+the same way: the stick's `SYS:System/apkg/Prepare-Target`, run by the
+post-install script before Finish, makes the new disk's seed from what apkg
+keeps for the stick's system (`apkg root-export`): the registries, the
+software sources, the trust policies, the system channel and the files of
+the installed applications by digest. Finish then sets the applications up
+again from those files with `apkg repair SYS:Packages --all`, offline, and
+gives both roots identities of their own.
+
+The hard disk gets the applications installed on the stick at that moment,
+including ones added or updated there, and not ones removed there. Files
+of the user in the applications' drawers, changed settings of applications
+(the disk gets each package's own), the stick's history of changes,
+PkgManager's cache and its identities stay on the stick, which is not
+changed and can install any number of disks. If a file of an application
+has neither a copy in apkg's store nor its signed contents on the stick,
+the installation names it in the new disk's `SYS:System/apkg/finish.log`
+and stops without reporting success; repair the application on the stick
+(`apkg repair SYS:Packages NAME`) and install again. A stick whose own
+installation of apkg was not finished cannot be installed from.
 
 ## When an installed system does not start
 
@@ -366,8 +400,11 @@ C:apkg verify DH0: aros-base --strict
 Execute S:apkg-repair-system DH0:
 ```
 
-Without a network, and with any release's ISO, `C:apkg repair DH0: aros-base --yes`
-puts them back from apkg's store on the disk.
+An installed system does not keep copies of the system's own files, so
+repair needs your channel: a network, or a copy of the channel given as
+`CHANNEL=`. `C:apkg repair DH0: aros-base --yes` without it stops with
+"store holds no bytes" and changes nothing. Applications are repaired
+offline from the copies apkg keeps in `SYS:.apkg`.
 
 For a machine without a network, both update and repair accept `CHANNEL=`
 and a drawer with a copy of your channel.
@@ -375,8 +412,16 @@ and a drawer with a copy of your channel.
 ## Limits
 
 - A running system cannot update its own files. System updates are made
-  from the boot ISO of the new release. An automatic update through a
-  separate update partition is a prototype.
+  from the boot ISO of the new release with `S:apkg-update-system`. An
+  automatic update through a separate update partition is a prototype, and
+  applying an update staged on the running system from the boot ISO
+  (`apkg system-boot`) does not pass its test on AROS x86_64 ABIv1 yet
+  (it stops with status 6); do not rely on it.
+- Writing the ISO onto a USB stick with dd (Rufus in DD mode) does not
+  start AROS: the stick's boot menu comes, then AROS waits for a boot
+  medium, as it reads ISO9660 only from CD and DVD drives. Install onto the
+  stick with InstallAROS from a virtual machine instead (see Installing
+  from a USB stick).
 - The trust policy of an installed system does not change through an
   update yet: a release with new keys, another repository or new AROS
   Packages trust is refused by systems of an older one.

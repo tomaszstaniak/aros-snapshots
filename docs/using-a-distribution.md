@@ -25,6 +25,22 @@ Move it away and start again, or type in a Shell:
 Execute SYS:System/apkg/Finish SYS:
 ```
 
+### From a USB stick
+
+To install onto a computer from a USB stick, start the ISO in a virtual
+machine and install with InstallAROS onto the stick. Then start the
+computer from the stick and install with InstallAROS onto its hard disk,
+as from the ISO. The applications installed on the stick come along (also
+ones you added or updated there), set up again from the stick's copies
+without a network; your own files in their drawers and their changed
+settings stay on the stick. The stick is not changed and can install more
+computers.
+
+Writing the ISO itself onto a stick (for example with Rufus in DD mode)
+does not work yet: the computer starts the stick's boot menu, but AROS then
+waits for a boot medium, because it reads an ISO9660 file system only from
+CD and DVD drives.
+
 ## Which system you have
 
 On distributions built with kit 1.0.0 or later, `Type SYS:S/Release` shows the distribution and its version, the AROS
@@ -96,4 +112,4 @@ It needs the network, or a copy of the channel given as `CHANNEL=`: an
 installed system does not keep copies of the system's own files, so
 `C:apkg repair DH0: aros-base --yes` without the channel stops with
 "store holds no bytes" and changes nothing. Applications are repaired
-offline from the copies kept beside `SYS:Packages`.
+offline from the copies apkg keeps in `SYS:.apkg`.

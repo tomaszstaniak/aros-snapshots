@@ -36,7 +36,7 @@ env:
 jobs:
   https:
     runs-on: ubuntu-24.04
-    timeout-minutes: 150
+    timeout-minutes: 330
     steps:
       - uses: actions/checkout@v4
 
@@ -182,9 +182,10 @@ jobs:
           python3 scripts/install-test.py --run-on-disk "$ROOT/disk.img" --tests-input "$(input first)" --name first \
             --title "The repository over HTTPS: index, PkgManager installs, AROS Packages beside it" \
             --out "$r/first" --accel "$accel" --nic rtl8139 --run-timeout 900 $s
-          # The maintainer publishes hello 1.1 at the same address.
-          sed -i 's/^version = "1.0"/version = "1.1"/' "$d/packages/Hello.arospkg.toml"
+          # The maintainer publishes hello 1.1 and welcome 1.1 at the same address.
+          sed -i 's/^version = "1.0"/version = "1.1"/' "$d/packages/Hello.arospkg.toml" "$d/packages/Welcome.arospkg.toml"
           printf 'Echo "Hello from version 1.1" >RAM:hello-ran.txt\n' > "$d/packages/Hello/Hello"
+          printf 'Welcome to Example AROS (welcome 1.1).\n' >> "$d/packages/Welcome/Welcome.txt"
           python3 scripts/make-distribution.py "$d/distribution.toml" "$d/repo-only.iso" --repository-only
           python3 scripts/install-test.py --run-on-disk "$ROOT/disk.img" --tests-input "$(input update)" --name update \
             --title "A newer version at the same address: PkgManager's Update all" \
@@ -201,6 +202,88 @@ jobs:
             --title "The updated system: the repository still works" \
             --out "$r/after" --accel "$accel" --nic rtl8139 --run-timeout 900 $s
           { echo "### Requests the guests made"; echo '```'; cut -c1-160 "$c/requests.log" | tail -n 60; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Install from the used system onto other disks (tests/two-stage)
+        shell: bash
+        run: |
+          # The updated system is a USB stick made with InstallAROS: it
+          # installs the distribution onto hard disks, offline, with
+          # InstallAROS's stages (copy, post-install script, GRUB 2).
+          d="$ROOT/example"; c="$ROOT/https"; r="$ROOT/results"
+          . "$c/server.sh"
+          accel=tcg
+          if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; accel=kvm; fi
+          two() {
+            local i="$ROOT/two-$1-$2"; mkdir -p "$i"
+            cp tests/two-stage/$1/* tests/two-stage/common/* tests/distribution-https/net/* "$ROOT/settings" "$i/"
+            cp "$c/ca.pem" "$i/ca.pem"; cp "$ROOT/pmcmd" "$i/pmcmd"
+            python3 - "$ROOT/make-1.0.log" "$d/overlay/Prefs/Env-Archive/SYS/theme.var" >> "$i/settings" <<'PY'
+          import json, sys
+          r = json.loads(open(sys.argv[1]).read().splitlines()[-1])
+          for name in ('limpet', 'eza', 'fastfetch'):
+              print(f"SetEnv {name} {r['packages'][name].rsplit('-r', 1)[0]}")
+          print(f"SetEnv theme {open(sys.argv[2]).read().strip()}")
+          PY
+            echo "SetEnv name $2" >> "$i/settings"
+            echo "$i"
+          }
+          s="--summary $GITHUB_STEP_SUMMARY"
+          set -x
+          cp "$ROOT/disk.img" "$ROOT/stick.img"
+          python3 scripts/install-test.py --run-on-disk "$ROOT/stick.img" --tests-input "$(two prepare stick)" --name two-prepare \
+            --title "The stick: fastfetch removed, a file of the user's, store pruned" \
+            --out "$r/two-prepare" --accel "$accel" --nic rtl8139 --run-timeout 900 $s
+          states="$r/two-prepare/two-prepare"
+          sudo kill "$(cat "$c/pid")"; sleep 1           # no network from here on
+          python3 scripts/install-test.py --run-on-disk "$ROOT/stick.img" --tests-input "$(two install disk)" --name two-install \
+            --extra-disk "$ROOT/hd.img" --extra-disk-mb 3072 --extra-disk-primary --max-restarts 1 \
+            --title "The stick installs onto a hard disk, offline" \
+            --out "$r/two-install" --accel "$accel" --run-timeout 1800 $s
+          t=$(two target disk); cp "$states"/stick-*-state.txt "$t/"
+          python3 scripts/install-test.py --run-on-disk "$ROOT/hd.img" --tests-input "$t" --name two-target \
+            --title "The hard disk started on its own, offline" \
+            --out "$r/two-target" --accel "$accel" --run-timeout 900 $s
+          start_server
+          sed -i 's/^version = "1.1"/version = "1.2"/' "$d/packages/Hello.arospkg.toml"
+          printf 'Echo "Hello from version 1.2" >RAM:hello-ran.txt\n' > "$d/packages/Hello/Hello"
+          python3 scripts/make-distribution.py "$d/distribution.toml" "$d/repo-only.iso" --repository-only
+          python3 scripts/install-test.py --run-on-disk "$ROOT/hd.img" --tests-input "$(two online disk)" --name two-online \
+            --title "The hard disk with a network: an application updated" \
+            --out "$r/two-online" --accel "$accel" --nic rtl8139 --run-timeout 900 $s
+          sudo kill "$(cat "$c/pid")"; sleep 1
+          python3 scripts/install-test.py --run-on-disk "$ROOT/stick.img" --tests-input "$(two install third)" --name two-install-third \
+            --extra-disk "$ROOT/hd3.img" --extra-disk-mb 3072 --extra-disk-primary --max-restarts 1 \
+            --title "The same stick installs onto a third disk" \
+            --out "$r/two-install-third" --accel "$accel" --run-timeout 1800 $s
+          t=$(two target third); cp "$states"/stick-*-state.txt "$t/"
+          python3 scripts/install-test.py --run-on-disk "$ROOT/hd3.img" --tests-input "$t" --name two-target-third \
+            --title "The third disk started on its own" \
+            --out "$r/two-target-third" --accel "$accel" --run-timeout 900 $s
+          # The two hard disks and the stick: four identities apart.
+          python3 - "$states" "$r/two-target/two-target" "$r/two-target-third/two-target-third" <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import json, sys
+          ids = {}
+          for d in sys.argv[1:]:
+              for f in ('stick-system-state.txt', 'stick-apps-state.txt', 'target-system-state.txt', 'target-apps-state.txt'):
+                  try:
+                      ids[f'{d.rsplit("/", 1)[-1]}/{f}'] = json.load(open(f'{d}/{f}'))['body']['root_id']
+                  except (OSError, ValueError, KeyError):
+                      pass
+          own = {k: v for k, v in ids.items() if 'two-prepare' in k or 'target-' in k}
+          print('### Root identities of the stick and both hard disks')
+          for k, v in sorted(own.items()):
+              print(f'- {k}: {v}')
+          ok = len(own) == 6 and len(set(own.values())) == 6
+          print(f'- six roots, six identities: {ok}')
+          sys.exit(0 if ok else 1)
+          PY
+          rm -f "$ROOT/hd.img" "$ROOT/hd3.img"
+          cp "$ROOT/stick.img" "$ROOT/stick-bad.img"
+          python3 scripts/install-test.py --run-on-disk "$ROOT/stick-bad.img" --tests-input "$(two refusal refused)" --name two-refusal \
+            --extra-disk "$ROOT/hd-r.img" --extra-disk-mb 3072 --extra-disk-primary --max-restarts 1 \
+            --title "A file with no signed bytes left: refused with its name, then installed again" \
+            --out "$r/two-refusal" --accel "$accel" --run-timeout 2400 $s
+          rm -f "$ROOT/stick-bad.img" "$ROOT/hd-r.img" "$ROOT/stick.img"
 
       - name: Keep the results
         if: always()

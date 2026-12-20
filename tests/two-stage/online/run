@@ -1,0 +1,13 @@
+; Two-stage installation, step 4: the hard disk with a network again. The
+; repository has published hello 1.2; the installed system updates it.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute TESTINPUT:startnet example.org
+C:apkg >RESULTS:refresh.txt *>RESULTS:refresh-errors.txt source-refresh SYS:Packages "Example AROS"
+Echo "STATUS repository-refreshed refresh.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:upgrade.txt *>RESULTS:upgrade-errors.txt source-install SYS:Packages hello --yes
+Echo "STATUS hello-updated upgrade.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-hello.txt *>RESULTS:verify-hello-errors.txt verify SYS:Packages hello --strict
+Echo "VERIFY hello-1.2-installed verify-hello.txt hello 1.2" >>RESULTS:results.txt
+Echo "done" >RESULTS:done

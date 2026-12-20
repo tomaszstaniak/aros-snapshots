@@ -1,0 +1,9 @@
+# The checks install/run must report.
+target-finish-log-says-finished
+target-set-up-from-the-installed-system
+target-installation-finished
+target-first-start-step-cleared
+grub-written
+stick-system-registry-unchanged
+stick-apps-registry-unchanged
+stick-applications-still-verify

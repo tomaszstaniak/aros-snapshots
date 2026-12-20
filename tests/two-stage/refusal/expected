@@ -1,0 +1,9 @@
+# The checks refusal/run must report.
+refusal-names-the-file
+refusal-says-why
+finish-says-not-finished
+refused-not-reported-finished
+refused-start-step-kept
+refused-leaves-no-records
+retry-finishes
+retry-applications-verify

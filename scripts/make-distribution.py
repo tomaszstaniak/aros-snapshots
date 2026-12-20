@@ -225,10 +225,21 @@ FINISH = """; {name} {version}: finishes the installation of the package manager
 .KET }}
 FailAt 21
 Stack 8388608
+; finished counts only together with apkg's records on this volume: a copy
+; of another system's record (InstallAROS copies System) is not this one's.
 If EXISTS @D@/finished
-  Echo "{{target}}: the installation of apkg is already finished."
-  Echo >>@LOG@ "{{target}}: the installation of apkg is already finished."
-  Skip tidy
+  If EXISTS @T@.apkg/state
+    Echo "{{target}}: the installation of apkg is already finished."
+    Echo >>@LOG@ "{{target}}: the installation of apkg is already finished."
+    Skip tidy
+  EndIf
+  Echo >>@LOG@ "{{target}}{drawer}/finished is not this volume's: {{target}} has no apkg records. The installation goes on."
+EndIf
+; A seed that Prepare-Target began from an installed system but did not
+; make whole: the reason is above.
+If EXISTS @S@/incomplete
+  Echo >>@LOG@ "The seed on {{target}} was not made whole (the reason is above), so the installation cannot be finished. Install again from a system whose installation is finished, or from the ISO."
+  Skip failed
 EndIf
 If EXISTS @P@/started
   Echo >>@LOG@ "Continuing the interrupted run on {{target}} ({name} {version})"
@@ -297,6 +308,9 @@ Else
   EndIf
   If EXISTS @S@/apps-objects
     @MARK:had-apps-objects@
+  EndIf
+  If EXISTS @S@/from-system
+    @MARK:had-from-system@
   EndIf
   ; Written last, and on the disk before anything moves: a run is taken up
   ; only with everything above in place.
@@ -392,7 +406,11 @@ If EXISTS @P@/had-packages
         Echo >>@LOG@ "Moving the applications to {{target}}Packages failed."
         Skip undo
       EndIf
-      Echo >>@LOG@ "InstallAROS copied the applications without their protection bits. Any application whose files do not match its package is repaired."
+      If EXISTS @P@/had-from-system
+        Echo >>@LOG@ "The applications are set up again from their files by digest, offline."
+      Else
+        Echo >>@LOG@ "InstallAROS copied the applications without their protection bits. Any application whose files do not match its package is repaired."
+      EndIf
     EndIf
   EndIf
   If NOT EXISTS @T@Packages
@@ -429,13 +447,30 @@ EndIf
 {identity}
 @STOP:identity@
 
+{extras}
 C:apkg >>@LOG@ verify {{target}} aros-base{strict}
 If $RC GT 0 VAL
   Echo >>@LOG@ "The system files do not match the package aros-base (see the lines above)."
   Skip undo
 EndIf
 {verify_apkg}
+If EXISTS @P@/had-from-system
+  ; Seed made from an installed system: every application it had installed,
+  ; set up again from the files by digest, offline, and checked.
+  @RESET:repair@
+  C:apkg >>@LOG@ repair {{target}}Packages --all --yes
+  If $RC GT 0 VAL
+    Echo >>@LOG@ "The applications could not be set up again from their files (see above)."
+    Skip undo
+  EndIf
+  C:apkg >>@LOG@ verify {{target}}Packages --all{strict}
+  If $RC GT 0 VAL
+    Echo >>@LOG@ "The files of the applications do not match their packages (see above)."
+    Skip undo
+  EndIf
+Else
 {verify_apps}
+EndIf
 
 ; Everything is in place and verifies. The record of that goes to the disk
 ; before anything is cleaned up: until it is there, the next start takes
@@ -483,6 +518,9 @@ If EXISTS @S@/Packages
   If NOT WARN
     Delete >NIL: @D@/leftover ALL QUIET
   EndIf
+EndIf
+If EXISTS @S@/from-system
+  Delete >NIL: @S@/from-system QUIET
 EndIf
 If EXISTS @P@
   Delete >NIL: @P@ ALL QUIET
@@ -721,7 +759,7 @@ def expand(template):
     for step in RESET_STEPS:
         template = template.replace(f'@RESET:{step}@', RESET_STEP.replace('{reset}', RESET_VARIABLE).replace('{step}', step))
     for mark in ('had-system-sources', 'had-packages', 'had-apps', 'had-apps-sources', 'had-apps-objects',
-                 'started', 'made-new', 'copy-named'):
+                 'had-from-system', 'started', 'made-new', 'copy-named'):
         # Before the run has started nothing has moved: a failed record
         # removes progress again. After that, a failed record is undone.
         on_fail = 'abandon' if mark.startswith('had-') or mark == 'started' else 'undo'
@@ -743,11 +781,151 @@ FINISH, IDENTITY_STEP, NO_IDENTITY_STEP, VERIFY_APKG, VERIFY_APP, FLUSH_STEP = m
 # the first start tries again.
 POST_INSTALL = """
 ; {name} {version}: finishes the installation of the package manager apkg on
-; the new system, before its first start (SYS:{drawer}/Finish).
+; the new system, before its first start (SYS:{drawer}/Finish). Installed
+; from an installed system, Prepare-Target first makes the new system's seed.
+Execute SYS:{drawer}/Prepare-Target $INSTALLEDSYS
 Execute SYS:{drawer}/Finish $INSTALLEDSYS
 Stack 40960
 """
 POST_INSTALL_FILE = 'Tools/InstallAROS-Post-Install'
+# Run by the post-install script before Finish. On the boot ISO the seed is
+# here and nothing happens. On a system installed from it (a USB stick made
+# with InstallAROS), Finish has used the seed; then the new system's seed is
+# made on TARGET from what apkg keeps for this system (apkg root-export):
+# the registries, the sources, the trust policies and the files of the
+# installed applications by digest, not their drawers, so that files of the
+# user's stay here. Finish then sets the applications up again from those
+# files, offline, and gives both roots identities of their own.
+PREPARE_TARGET = """; {name} {version}: makes the seed of a system that InstallAROS copied
+; from this one when this one is itself an installed system (for example a
+; USB stick installed from the distribution's ISO), before Finish runs on
+; it. This system is not changed. Its history, journals, downloaded
+; archives, PkgManager's cache, identities and the files of the user in the
+; applications' drawers are not taken along.
+.KEY target/A
+.BRA {{
+.KET }}
+FailAt 21
+Stack 8388608
+If EXISTS SYS:{drawer}/seed/system
+  Skip end
+EndIf
+If "{{target}}" EQ "SYS:"
+  Skip end
+EndIf
+If EXISTS {{target}}.apkg
+  Skip end
+EndIf
+; What InstallAROS copied of this system's own installation (its record of
+; being finished, its log, a cut-off run) is not the new system's.
+If EXISTS {{target}}{drawer}/finished
+  Delete >NIL: {{target}}{drawer}/finished QUIET
+EndIf
+If EXISTS {{target}}{drawer}/finish.log
+  Delete >NIL: {{target}}{drawer}/finish.log QUIET
+EndIf
+If EXISTS {{target}}{drawer}/progress
+  Delete >NIL: {{target}}{drawer}/progress ALL QUIET
+EndIf
+; A seed this script began earlier and did not make whole is its own.
+If EXISTS {{target}}{drawer}/seed/incomplete
+  Delete >NIL: {{target}}{drawer}/seed ALL QUIET
+EndIf
+If NOT EXISTS {{target}}{drawer}/seed
+  MakeDir >NIL: {{target}}{drawer}/seed
+EndIf
+Echo >{{target}}{drawer}/seed/incomplete "made from SYS:, not whole yet"
+; The new system finishes the installation at its start if this does not.
+If NOT EXISTS {{target}}Prefs/Env-Archive/SYS/Packages
+  MakeDir >NIL: {{target}}Prefs/Env-Archive/SYS/Packages
+EndIf
+Echo >{{target}}Prefs/Env-Archive/SYS/Packages/{variable} "SYS:{drawer}"
+Echo >>{{target}}{drawer}/finish.log "Installing {name} {version} from the installed system on SYS: onto {{target}}."
+If NOT EXISTS SYS:.apkg/state
+  Echo >>{{target}}{drawer}/finish.log "SYS: is not managed by apkg, so its applications cannot be installed from it."
+  Skip end
+EndIf
+If NOT EXISTS SYS:{drawer}/finished
+  Echo >>{{target}}{drawer}/finish.log "The installation of apkg on SYS: is not finished, so it cannot be installed from. Finish it first (Execute SYS:{drawer}/Finish SYS:) or install from the ISO."
+  Skip end
+EndIf
+Search >NIL: C:apkg "root-export" QUIET
+If WARN
+  Echo >>{{target}}{drawer}/finish.log "This system's C:apkg cannot make the records for another disk (it has no root-export). Update the system first, or install from the ISO."
+  Skip end
+EndIf
+MakeDir >NIL: {{target}}{drawer}/seed/system {{target}}{drawer}/seed/apps {{target}}{drawer}/seed/Packages
+C:apkg >>{{target}}{drawer}/finish.log *>{{target}}{drawer}/export-errors root-export SYS: {{target}}{drawer}/seed/system {{target}}{drawer}/seed/system/state
+Set exportrc $RC
+Type {{target}}{drawer}/export-errors >>{{target}}{drawer}/finish.log
+If $exportrc GT 0 VAL
+  Echo >>{{target}}{drawer}/finish.log "The system's records could not be taken from SYS: (see above)."
+  Skip end
+EndIf
+If EXISTS SYS:Packages/.apkg/state
+  C:apkg >>{{target}}{drawer}/finish.log *>{{target}}{drawer}/export-errors root-export SYS:Packages {{target}}{drawer}/seed/system {{target}}{drawer}/seed/apps/state
+  Set exportrc $RC
+  Type {{target}}{drawer}/export-errors >>{{target}}{drawer}/finish.log
+  If $exportrc GT 0 VAL
+    Echo >>{{target}}{drawer}/finish.log "The applications' records and files could not be taken from SYS:Packages (see above)."
+    Skip end
+  EndIf
+EndIf
+Echo >{{target}}{drawer}/seed/from-system "SYS:"
+Delete >NIL: {{target}}{drawer}/seed/incomplete QUIET
+Lab end
+If EXISTS {{target}}{drawer}/export-errors
+  Delete >NIL: {{target}}{drawer}/export-errors QUIET
+EndIf
+UnSet exportrc
+"""
+PREPARE_TARGET_FILE = 'Prepare-Target'
+# What InstallAROS copies of SYS: (workbench/tools/InstallAROS, its core
+# stage); Extras and Demos follow its own options. The distribution's other
+# drawers and files at the top of SYS: are copied by Finish.
+INSTALLAROS_COPIES = {'boot', 'c', 'classes', 'devs', 'fonts', 'l', 'libs', 'locale', 'prefs', 'rexxc', 's',
+                      'storage', 'system', 'tools', 'utilities', 'wbstartup', 'aros.boot', 'extras', 'demos',
+                      'developer', 'extras.info', 'demos.info', 'developer.info'}
+
+
+def overlay_extras(overlay):
+    """The overlay's files and drawers at the top of SYS: that InstallAROS
+    does not copy, as paths below SYS: (drawers end in /)."""
+    found = []
+    for top in sorted(overlay.iterdir(), key=lambda p: p.name.lower()):
+        if top.name.lower() in INSTALLAROS_COPIES:
+            continue
+        items = [top] + (sorted(top.rglob('*')) if top.is_dir() else [])
+        for item in items:
+            rel = item.relative_to(overlay).as_posix()
+            if any(ch in rel for ch in '{}"*'):
+                sys.exit(f'overlay/{rel}: a name with {{, }}, " or * cannot be copied by the installed system\'s scripts')
+            found.append(rel + '/' if item.is_dir() else rel)
+    return found
+
+
+def extras_step(extras):
+    """Finish's step for the overlay's files at the top of SYS: (a value put
+    into the template as it is: {target} is the script's own key)."""
+    if not extras:
+        return '; (the overlay has nothing at the top of SYS: that InstallAROS leaves out)'
+    lines = ['; The distribution\'s own drawers and files at the top of SYS:, which',
+             '; InstallAROS does not copy: each file of the overlay, from SYS: (the',
+             '; boot medium or the system installed from it). Files of the user\'s',
+             '; there are not taken along.',
+             'If NOT "{target}" EQ "SYS:"']
+    for rel in extras:
+        if rel.endswith('/'):
+            d = rel[:-1]
+            lines += [f'  If NOT EXISTS "{{target}}{d}"', f'    MakeDir >NIL: "{{target}}{d}"', '  EndIf']
+        else:
+            lines += [f'  Copy "SYS:{rel}" "{{target}}{rel}" CLONE QUIET',
+                      '  If WARN',
+                      f'    Echo >>"{{target}}System/apkg/finish.log" "The distribution\'s file SYS:{rel} could not be copied to {{target}}{rel}."',
+                      '    Skip undo',
+                      '  EndIf']
+    lines.append('EndIf')
+    return '\n'.join(lines)
 # The same from the boot ISO by hand, for another installer; not needed
 # after InstallAROS.
 FINISH_INSTALL = """; Finishes an installation made with InstallAROS from this boot ISO before
@@ -993,7 +1171,9 @@ INTEGRATION_TOP = ['.apkg', '.apkg-sources', 'Packages', 'Packages.apkg-sources'
                    'S/Release', 'S/SystemPolicy', 'S/apkg-update-system', 'S/apkg-repair-system',
                    'S/apkg-finish-install']
 POST_INSTALL_BLOCK = re.compile(r'\n; [^\n]*: finishes the installation of the package manager apkg on\n'
-                                r'; the new system, before its first start \(SYS:[^\n]*/Finish\)\.\n'
+                                r'; the new system, before its first start \(SYS:[^\n]*/Finish\)\.(?: Installed\n'
+                                r'; from an installed system, Prepare-Target first makes the new system\'s seed\.)?\n'
+                                r'(?:Execute SYS:[^\n]*/Prepare-Target \$INSTALLEDSYS\n)?'
                                 r'Execute SYS:[^\n]*/Finish \$INSTALLEDSYS\nStack 40960\n')
 
 
@@ -1297,7 +1477,9 @@ def make_seed(tree, c, apkg_src, has_apkg_package):
     verify_apps = '\n'.join(VERIFY_APP.format(app=app, **fill) for app in apps)
     (drawer / 'S').mkdir(parents=True)
     (drawer / 'Finish').write_text(FINISH.format(identity=identity, verify_apkg=verify_apkg,
-                                                 verify_apps=verify_apps, **fill))
+                                                 verify_apps=verify_apps,
+                                                 extras=extras_step(c.get('_overlay_extras', [])), **fill))
+    (drawer / PREPARE_TARGET_FILE).write_text(PREPARE_TARGET.format(**fill))
     (drawer / 'S/Package-Startup').write_text(PACKAGE_STARTUP.format(**fill))
     (drawer / 'Finish-At-Start').write_text(FINISH_AT_START.format(**fill))
     (drawer / 'format').write_text(f'{SETUP_FORMAT}\n')
@@ -1424,6 +1606,10 @@ def main():
     if 'overlay' in c:
         say('copying the overlay')
         shutil.copytree(path('overlay'), tree, dirs_exist_ok=True)
+        c['_overlay_extras'] = overlay_extras(path('overlay'))
+        if c['_overlay_extras']:
+            say(f"{len(c['_overlay_extras'])} files and drawers of the overlay at the top of SYS: are copied by Finish"
+                ' (InstallAROS leaves them out)')
 
     (tree / 'S/apkg-finish-install').write_text(FINISH_INSTALL)
     # The system's own record of what it is (part of aros-base).

@@ -1,0 +1,23 @@
+; Two-stage installation, step 1: the installed and updated distribution
+; (the "USB stick": installed from the 1.0 ISO, welcome and hello updated to
+; 1.1 by PkgManager, hello installed from the distribution's repository,
+; the system updated to 1.1). The user removes fastfetch, keeps a file of
+; their own in limpet's drawer, and prunes the store. Network on.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute TESTINPUT:startnet example.org
+C:apkg >RESULTS:verify-welcome.txt *>RESULTS:verify-welcome-errors.txt verify SYS:Packages welcome --strict
+Echo "VERIFY stick-has-welcome-1.1 verify-welcome.txt welcome 1.1" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-hello.txt *>RESULTS:verify-hello-errors.txt verify SYS:Packages hello --strict
+Echo "VERIFY stick-has-hello-1.1 verify-hello.txt hello 1.1" >>RESULTS:results.txt
+C:apkg >RESULTS:remove-fastfetch.txt *>RESULTS:remove-fastfetch-errors.txt remove SYS:Packages fastfetch --yes
+Echo "STATUS stick-removes-fastfetch remove-fastfetch.txt ok" >>RESULTS:results.txt
+Echo "a file of the user's" >"SYS:Packages/limpet/private-note.txt"
+C:apkg >RESULTS:prune.txt *>RESULTS:prune-errors.txt prune SYS:Packages
+Echo "STATUS stick-prunes prune.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:list.txt list SYS:Packages
+Copy SYS:.apkg/state RESULTS:stick-system-state.txt
+Copy SYS:Packages/.apkg/state RESULTS:stick-apps-state.txt
+C:apkg >NIL: flush SYS:
+Echo "done" >RESULTS:done

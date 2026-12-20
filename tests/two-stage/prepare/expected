@@ -1,0 +1,5 @@
+# The checks prepare/run must report.
+stick-has-welcome-1.1
+stick-has-hello-1.1
+stick-removes-fastfetch
+stick-prunes

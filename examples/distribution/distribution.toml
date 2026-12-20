@@ -14,7 +14,9 @@ keys = "keys"
 channel = "channel"
 system_source = "https://example.org/example-aros/system/pc-x86_64"
 
-# Your files over the snapshot's: a theme and a file of your own.
+# Your files over the snapshot's: a theme, a file of your own and a drawer
+# of your own at the top of SYS: (Documentation), which the installation
+# copies too.
 overlay = "overlay"
 
 # The apkg engine (engine/ of github.com/tomaszstaniak/arospkg) for the

@@ -1,0 +1,51 @@
+; Two-stage installation, step 2: the stick installs the distribution onto
+; an empty hard disk (the fourth disk, ATA unit 1) without a network, with
+; InstallAROS's stages (TESTINPUT:install-from-sys). NAME (disk or third)
+; names the run. The stick itself must stay as it was.
+FailAt 21
+Stack 8388608
+Execute testinput:settings
+If EXISTS RESULTS:reboot1
+  Echo "started" >RESULTS:started1
+  Skip after1
+EndIf
+Echo "started" >RESULTS:started
+Partition DEVICE=ata.device UNIT=1 SYSNAME=TGT SYSTYPE=SFS WIPE FORCE QUIET >RESULTS:partition.txt
+Echo "partition $RC" >>RESULTS:rc.txt
+C:apkg >NIL: flush SYS:
+Echo "reboot" >RESULTS:reboot1
+Wait 300
+Quit
+
+Lab after1
+Format DRIVE=TGT: NAME=Target QUICK NOICONS <NIL: >RESULTS:format.txt
+Echo "format $RC" >>RESULTS:rc.txt
+Copy SYS:.apkg/state RESULTS:stick-system-before.txt
+Copy SYS:Packages/.apkg/state RESULTS:stick-apps-before.txt
+Execute TESTINPUT:install-from-sys TGT: ata.device 1 $name
+If EXISTS TGT:System/apkg/finish.log
+  Copy TGT:System/apkg/finish.log RESULTS:target-finish.log
+EndIf
+Echo "CONTAINS target-finish-log-says-finished target-finish.log Finished: apkg manages TGT:" >>RESULTS:results.txt
+Echo "CONTAINS target-set-up-from-the-installed-system target-finish.log from the installed system on SYS:" >>RESULTS:results.txt
+If EXISTS TGT:System/apkg/finished
+  Echo "PASS target-installation-finished" >>RESULTS:results.txt
+Else
+  Echo "FAIL target-installation-finished" >>RESULTS:results.txt
+EndIf
+If EXISTS TGT:Prefs/Env-Archive/SYS/Packages/apkg-setup
+  Echo "FAIL target-first-start-step-cleared" >>RESULTS:results.txt
+Else
+  Echo "PASS target-first-start-step-cleared" >>RESULTS:results.txt
+EndIf
+Echo "CONTAINS grub-written rc.txt grub $name 0" >>RESULTS:results.txt
+; The stick: its registries unchanged, nothing left of the run on it.
+Copy SYS:.apkg/state RESULTS:stick-system-after.txt
+Copy SYS:Packages/.apkg/state RESULTS:stick-apps-after.txt
+Echo "SAME stick-system-registry-unchanged stick-system-before.txt stick-system-after.txt" >>RESULTS:results.txt
+Echo "SAME stick-apps-registry-unchanged stick-apps-before.txt stick-apps-after.txt" >>RESULTS:results.txt
+C:apkg >RESULTS:stick-verify.txt *>RESULTS:stick-verify-errors.txt verify SYS:Packages --all --strict
+Echo "STATUS stick-applications-still-verify stick-verify.txt ok" >>RESULTS:results.txt
+List SYS: LFORMAT "%n" >RESULTS:stick-top.txt
+C:apkg >NIL: flush SYS:
+Echo "done" >RESULTS:done

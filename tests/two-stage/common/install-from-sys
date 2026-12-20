@@ -1,0 +1,52 @@
+; InstallAROS's stages, done as it does them (workbench/tools/InstallAROS,
+; ia_stageclass.c and ia_bootloader.c), from this system (SYS:) onto the
+; formatted volume TARGET of the disk DEVICE UNIT: the core drawers and
+; AROS.boot without boot/grub, Prepare/Env-Archive/EXTRASPATH, DEVELPATH
+; and SYS/Packages/Developer; INSTALLEDSYS set to the target and
+; SYS:Tools/InstallAROS-Post-Install run (its output to RESULTS:post-NAME.txt);
+; then GRUB 2 copied and written to the disk (C:Install-grub2).
+.KEY target/A,device/A,unit/A,name/A
+.BRA {
+.KET }
+Echo "begin copy-{name}" >>RESULTS:steps.txt
+Copy SYS:boot {target}boot ALL QUIET
+Copy SYS:C {target}C ALL QUIET
+Copy SYS:Classes {target}Classes ALL QUIET
+Copy SYS:Devs {target}Devs ALL QUIET
+Copy SYS:Fonts {target}Fonts ALL QUIET
+Copy SYS:L {target}L ALL QUIET
+Copy SYS:Libs {target}Libs ALL QUIET
+Copy SYS:Locale {target}Locale ALL QUIET
+Copy SYS:Prefs {target}Prefs ALL QUIET
+Copy SYS:Rexxc {target}Rexxc ALL QUIET
+Copy SYS:S {target}S ALL QUIET
+Copy SYS:Storage {target}Storage ALL QUIET
+Copy SYS:System {target}System ALL QUIET
+Copy SYS:Tools {target}Tools ALL QUIET
+Copy SYS:Utilities {target}Utilities ALL QUIET
+Copy SYS:WBStartup {target}WBStartup ALL QUIET
+Copy SYS:AROS.boot {target}AROS.boot QUIET
+If EXISTS {target}boot/grub
+  Delete >NIL: {target}boot/grub ALL QUIET FORCE
+EndIf
+If EXISTS {target}Prefs/Env-Archive/EXTRASPATH
+  Delete >NIL: {target}Prefs/Env-Archive/EXTRASPATH QUIET FORCE
+EndIf
+If EXISTS {target}Prefs/Env-Archive/DEVELPATH
+  Delete >NIL: {target}Prefs/Env-Archive/DEVELPATH QUIET FORCE
+EndIf
+If EXISTS {target}Prefs/Env-Archive/SYS/Packages/Developer
+  Delete >NIL: {target}Prefs/Env-Archive/SYS/Packages/Developer QUIET FORCE
+EndIf
+Echo "end copy-{name}" >>RESULTS:steps.txt
+SetEnv INSTALLEDSYS {target}
+Echo "begin postinstall-{name}" >>RESULTS:steps.txt
+Execute SYS:Tools/InstallAROS-Post-Install >RESULTS:post-{name}.txt
+Echo "end postinstall-{name}" >>RESULTS:steps.txt
+UnSetEnv INSTALLEDSYS
+Echo "begin grub-{name}" >>RESULTS:steps.txt
+Copy SYS:boot/grub {target}boot/grub ALL QUIET
+C:Install-grub2 DEVICE "{device}" UNIT {unit} GRUB "{target}boot/grub" >RESULTS:grub-{name}.txt
+Echo "grub {name} $RC" >>RESULTS:rc.txt
+Echo "end grub-{name}" >>RESULTS:steps.txt
+C:apkg >NIL: flush {target}

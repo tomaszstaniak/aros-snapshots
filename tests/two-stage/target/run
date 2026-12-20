@@ -1,0 +1,86 @@
+; Two-stage installation, step 3: the hard disk installed from the stick,
+; started on its own (the stick detached), without a network. What the
+; stick had installed is here and runs; what was removed there did not come
+; back; the user's file did not come along; the distribution's settings,
+; its own drawer at the top of SYS:, its repository, AROS Packages and its
+; system channel are here; both roots have identities of their own.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute testinput:settings
+If EXISTS SYS:System/apkg/finished
+  Echo "PASS installation-finished" >>RESULTS:results.txt
+Else
+  Echo "FAIL installation-finished" >>RESULTS:results.txt
+EndIf
+C:apkg >RESULTS:verify-system.txt *>RESULTS:verify-system-errors.txt verify SYS: aros-base
+Echo "STATUS system-verifies verify-system.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-all.txt *>RESULTS:verify-all-errors.txt verify SYS:Packages --all --strict
+Echo "STATUS applications-verify verify-all.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-welcome.txt *>RESULTS:verify-welcome-errors.txt verify SYS:Packages welcome --strict
+Echo "VERIFY welcome-1.1-the-sticks-version verify-welcome.txt welcome 1.1" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-hello.txt *>RESULTS:verify-hello-errors.txt verify SYS:Packages hello --strict
+Echo "VERIFY hello-added-on-the-stick verify-hello.txt hello 1.1" >>RESULTS:results.txt
+C:apkg >RESULTS:list.txt *>RESULTS:list-errors.txt list SYS:Packages
+Echo "CONTAINS limpet-installed list.txt $limpet" >>RESULTS:results.txt
+Echo "CONTAINS eza-installed list.txt $eza" >>RESULTS:results.txt
+Echo "LACKS fastfetch-removed-on-the-stick-stays-removed list.txt fastfetch" >>RESULTS:results.txt
+If EXISTS SYS:Packages/fastfetch
+  Echo "FAIL no-fastfetch-drawer" >>RESULTS:results.txt
+Else
+  Echo "PASS no-fastfetch-drawer" >>RESULTS:results.txt
+EndIf
+If EXISTS SYS:Packages/limpet/private-note.txt
+  Echo "FAIL users-file-not-taken-along" >>RESULTS:results.txt
+Else
+  Echo "PASS users-file-not-taken-along" >>RESULTS:results.txt
+EndIf
+; The applications run.
+Execute SYS:Packages/hello/Hello/Hello
+Type RAM:hello-ran.txt >RESULTS:hello-ran.txt
+Echo "CONTAINS hello-runs hello-ran.txt Hello from version 1.1" >>RESULTS:results.txt
+Set apps `C:apkg root-data SYS:Packages`
+List >RESULTS:apps-data.txt "$apps" ALL
+If EXISTS "$apps/pkgmanager"
+  Echo "FAIL no-pkgmanager-cache-from-the-stick" >>RESULTS:results.txt
+Else
+  Echo "PASS no-pkgmanager-cache-from-the-stick" >>RESULTS:results.txt
+EndIf
+; PkgManager reads the installed applications (ARexx LIST).
+Run >NIL: SYS:Utilities/PkgManager --yes
+Wait 5
+TESTINPUT:pmcmd LIST INSTALLED >RESULTS:pm-list.txt
+TESTINPUT:pmcmd QUIT >NIL:
+Echo "CONTAINS pkgmanager-lists-hello pm-list.txt hello" >>RESULTS:results.txt
+Echo "CONTAINS pkgmanager-lists-limpet pm-list.txt limpet" >>RESULTS:results.txt
+; The distribution's own files and settings.
+Type "SYS:Documentation/About Example AROS.txt" >RESULTS:documentation.txt
+Echo "CONTAINS distribution-drawer-at-the-top documentation.txt This drawer is part of the distribution" >>RESULTS:results.txt
+Type SYS:Prefs/Env-Archive/SYS/theme.var >RESULTS:theme.txt
+Echo "CONTAINS distribution-setting theme.txt $theme" >>RESULTS:results.txt
+C:apkg >RESULTS:sources.txt *>RESULTS:sources-errors.txt source-list SYS:Packages
+Echo "CONTAINS repository-kept sources.txt https://example.org/example-aros/packages/x86_64-aros-v1-native" >>RESULTS:results.txt
+Echo "CONTAINS aros-packages-kept sources.txt https://apkg.cc/packages/x86_64-aros-v1-native" >>RESULTS:results.txt
+C:apkg >RESULTS:system-source.txt *>RESULTS:system-source-errors.txt system-source SYS:
+Echo "CONTAINS system-channel-kept system-source.txt $distchannel" >>RESULTS:results.txt
+; Identities of its own (the stick's states come with the test).
+Copy SYS:.apkg/state RESULTS:target-system-state.txt
+Copy SYS:Packages/.apkg/state RESULTS:target-apps-state.txt
+Copy TESTINPUT:stick-system-state.txt RESULTS:stick-system-state.txt
+Copy TESTINPUT:stick-apps-state.txt RESULTS:stick-apps-state.txt
+Echo "ROOTID differ system-identity-own stick-system-state.txt target-system-state.txt" >>RESULTS:results.txt
+Echo "ROOTID differ apps-identity-own stick-apps-state.txt target-apps-state.txt" >>RESULTS:results.txt
+; One technical drawer at the top; nothing of the stick's use.
+List SYS: LFORMAT "%n" >RESULTS:top.txt
+Search >NIL: RESULTS:top.txt ".apkg-" QUIET
+If WARN
+  Echo "PASS top-has-one-apkg-drawer" >>RESULTS:results.txt
+Else
+  Echo "FAIL top-has-one-apkg-drawer" >>RESULTS:results.txt
+EndIf
+If EXISTS SYS:System/apkg/seed/from-system
+  Echo "FAIL seed-marker-cleared" >>RESULTS:results.txt
+Else
+  Echo "PASS seed-marker-cleared" >>RESULTS:results.txt
+EndIf
+Echo "done" >RESULTS:done

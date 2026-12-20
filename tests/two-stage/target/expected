@@ -1,0 +1,24 @@
+# The checks target/run must report.
+installation-finished
+system-verifies
+applications-verify
+welcome-1.1-the-sticks-version
+hello-added-on-the-stick
+limpet-installed
+eza-installed
+fastfetch-removed-on-the-stick-stays-removed
+no-fastfetch-drawer
+users-file-not-taken-along
+hello-runs
+no-pkgmanager-cache-from-the-stick
+pkgmanager-lists-hello
+pkgmanager-lists-limpet
+distribution-drawer-at-the-top
+distribution-setting
+repository-kept
+aros-packages-kept
+system-channel-kept
+system-identity-own
+apps-identity-own
+top-has-one-apkg-drawer
+seed-marker-cleared
