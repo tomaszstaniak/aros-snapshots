@@ -70,7 +70,7 @@ jobs:
         run: |
           d="$ROOT/example"
           cp -R examples/distribution "$d"
-          "$GITHUB_WORKSPACE/scripts/fetch-apkg.sh" "$d/apkg-fusion" "${{ inputs.apkg_ref }}" >/dev/null && cd "$d/apkg-fusion"
+          "$GITHUB_WORKSPACE/scripts/fetch-apkg.sh" "$d/apkg" "${{ inputs.apkg_ref }}" >/dev/null && cd "$d/apkg"
           echo "apkg $(git rev-parse --short HEAD)" >> "$GITHUB_STEP_SUMMARY"
           make -s build/apkg
           xorriso -osirrox on:auto_chmod_on -indev "$ROOT"/snapshot/*.iso -extract /Developer "$ROOT/sdk" >/dev/null 2>&1
@@ -79,7 +79,7 @@ jobs:
           cd "$GITHUB_WORKSPACE"
           "$ROOT/toolchain/x86_64-aros-gcc" --sysroot="$ROOT/sdk" -O2 -Wall -Werror=implicit-function-declaration \
             tests/tools/pmcmd.c -o "$ROOT/pmcmd" -lrexxsyslib
-          scripts/make-channel-keys.sh "$d/apkg-fusion" "$d/keys" pc-x86_64 >/dev/null
+          scripts/make-channel-keys.sh "$d/apkg" "$d/keys" pc-x86_64 >/dev/null
           mkdir -p "$d/packages/Hello"
           printf 'Echo "Hello from version 1.0" >RAM:hello-ran.txt\n' > "$d/packages/Hello/Hello"
           sed -e 's/"welcome"/"hello"/' -e 's/^summary = .*/summary = "A test program"/' -e 's/"Welcome"/"Hello"/' \

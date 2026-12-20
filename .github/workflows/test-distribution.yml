@@ -76,14 +76,14 @@ jobs:
         run: |
           d="$ROOT/example"
           cp -R examples/distribution "$d"
-          "$GITHUB_WORKSPACE/scripts/fetch-apkg.sh" "$d/apkg-fusion" "${{ inputs.apkg_ref }}" >/dev/null && cd "$d/apkg-fusion"
+          "$GITHUB_WORKSPACE/scripts/fetch-apkg.sh" "$d/apkg" "${{ inputs.apkg_ref }}" >/dev/null && cd "$d/apkg"
           echo "apkg $(git rev-parse --short HEAD)" >> "$GITHUB_STEP_SUMMARY"
           make -s build/apkg
           xorriso -osirrox on:auto_chmod_on -indev "$ROOT"/snapshot/*.iso -extract /Developer "$ROOT/sdk" >/dev/null 2>&1
           chmod -R u+w "$ROOT/sdk"
           AROS_V1_TC="$ROOT/toolchain" AROS_V1_SDK="$ROOT/sdk" OUT="$d/bin" sh tools/build-pkgmanager-mainline.sh >/dev/null
           cd "$GITHUB_WORKSPACE"
-          scripts/make-channel-keys.sh "$d/apkg-fusion" "$d/keys" pc-x86_64 >/dev/null
+          scripts/make-channel-keys.sh "$d/apkg" "$d/keys" pc-x86_64 >/dev/null
           # The repository is published before the ISO is made; here it is
           # read from its drawer (--local-repository).
           python3 scripts/make-distribution.py "$d/distribution.toml" "$d/example-1.0.iso" --repository-only

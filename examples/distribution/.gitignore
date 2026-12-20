@@ -9,3 +9,5 @@ bin/
 *.iso
 *.iso.contents.json
 *-work/
+apkg/
+apkg.src/
