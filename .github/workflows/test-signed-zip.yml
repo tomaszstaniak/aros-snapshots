@@ -13,8 +13,11 @@ on:
   workflow_dispatch:
     inputs:
       apkg_ref:
-        description: Commit of the apkg repository in .github/apkg-repo (empty for .github/apkg-ref)
+        description: Commit of apkg_repo with the experimental signed ZIP profile (not part of apkg 1.0)
         default: 2d2c0c995bebc82e7db679afeba303a9bd7d1dd2
+      apkg_repo:
+        description: Repository of that engine (the native-signed-zip branch of pomaros/apkg-fusion)
+        default: https://github.com/pomaros/apkg-fusion
       snapshot:
         description: Tag of the snapshot
         default: snapshot-20261213-ac8f8469
@@ -59,7 +62,7 @@ jobs:
       - name: Build apkg and the ZIPs
         shell: bash
         run: |
-          "$GITHUB_WORKSPACE/scripts/fetch-apkg.sh" "$ROOT/apkg" "${{ inputs.apkg_ref }}" >/dev/null && cd "$ROOT/apkg"
+          "$GITHUB_WORKSPACE/scripts/fetch-apkg.sh" "$ROOT/apkg" "${{ inputs.apkg_ref }}" "${{ inputs.apkg_repo }}" >/dev/null && cd "$ROOT/apkg"
           echo "apkg $(git rev-parse --short HEAD)" >> "$GITHUB_STEP_SUMMARY"
           make -s build/apkg
           make -s test-signed-zip > "$ROOT/host-signed-zip.log" 2>&1 && echo "- host: make test-signed-zip passed" >> "$GITHUB_STEP_SUMMARY"
