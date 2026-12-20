@@ -1,7 +1,7 @@
 ; Two-stage installation, step 2: the stick installs the distribution onto
 ; an empty hard disk (the fourth disk, ATA unit 1) without a network, with
-; InstallAROS's stages (TESTINPUT:install-from-sys). NAME (disk or third)
-; names the run. The stick itself must stay as it was.
+; InstallAROS's stages (TESTINPUT:install-from-sys). The stick itself must
+; stay as it was.
 FailAt 21
 Stack 8388608
 Execute testinput:settings
@@ -22,7 +22,7 @@ Format DRIVE=TGT: NAME=Target QUICK NOICONS <NIL: >RESULTS:format.txt
 Echo "format $RC" >>RESULTS:rc.txt
 Copy SYS:.apkg/state RESULTS:stick-system-before.txt
 Copy SYS:Packages/.apkg/state RESULTS:stick-apps-before.txt
-Execute TESTINPUT:install-from-sys TGT: ata.device 1 $name
+Execute TESTINPUT:install-from-sys
 If EXISTS TGT:System/apkg/finish.log
   Copy TGT:System/apkg/finish.log RESULTS:target-finish.log
 EndIf
@@ -38,7 +38,7 @@ If EXISTS TGT:Prefs/Env-Archive/SYS/Packages/apkg-setup
 Else
   Echo "PASS target-first-start-step-cleared" >>RESULTS:results.txt
 EndIf
-Echo "CONTAINS grub-written rc.txt grub $name 0" >>RESULTS:results.txt
+Echo "CONTAINS grub-written rc.txt grub 0" >>RESULTS:results.txt
 ; The stick: its registries unchanged, nothing left of the run on it.
 Copy SYS:.apkg/state RESULTS:stick-system-after.txt
 Copy SYS:Packages/.apkg/state RESULTS:stick-apps-after.txt

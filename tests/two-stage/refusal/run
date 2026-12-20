@@ -26,7 +26,7 @@ Set apps `C:apkg root-data SYS:Packages`
 Copy SYS:Packages/welcome/Welcome/Welcome.txt RESULTS:welcome-aside QUIET
 Delete >NIL: "$apps/objects" ALL QUIET FORCE
 Echo "damaged" >SYS:Packages/welcome/Welcome/Welcome.txt
-Execute TESTINPUT:install-from-sys TGT: ata.device 1 refused
+Execute TESTINPUT:install-from-sys
 Copy TGT:System/apkg/finish.log RESULTS:refused-finish.log
 Echo "CONTAINS refusal-names-the-file refused-finish.log welcome/Welcome/Welcome.txt (package welcome)" >>RESULTS:results.txt
 Echo "CONTAINS refusal-says-why refused-finish.log neither the store nor the installed file" >>RESULTS:results.txt
@@ -48,7 +48,7 @@ Else
 EndIf
 ; The file put back: the same installation again, onto the same disk.
 Copy RESULTS:welcome-aside SYS:Packages/welcome/Welcome/Welcome.txt CLONE QUIET
-Execute TESTINPUT:install-from-sys TGT: ata.device 1 retried
+Execute TESTINPUT:install-from-sys
 Copy TGT:System/apkg/finish.log RESULTS:retried-finish.log
 Echo "CONTAINS retry-finishes retried-finish.log Finished: apkg manages TGT:" >>RESULTS:results.txt
 C:apkg >RESULTS:retried-verify.txt *>RESULTS:retried-verify-errors.txt verify TGT:Packages --all --strict
