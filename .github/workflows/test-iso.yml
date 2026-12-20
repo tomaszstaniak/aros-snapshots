@@ -10,7 +10,7 @@ on:
         description: Run of "Build AROS pc-x86_64" whose ISO is tested
         required: true
       tests:
-        description: Drawer with the script named "run"
+        description: Drawer with the script named "run", or usb-probe (the ISO started as a USB stick and as a CD, scripts/usb-boot-probe.py)
         default: tests/guest
       nic:
         description: A network card on QEMU's user network (e.g. rtl8139); empty = no network
@@ -23,14 +23,14 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v4
 
       - name: Install QEMU and the disk tools
         run: |
           sudo apt-get update -y
-          sudo apt-get install -y qemu-system-x86 mtools xorriso netpbm
+          sudo apt-get install -y qemu-system-x86 mtools xorriso netpbm ovmf
 
       - name: Fetch the ISO
         uses: actions/download-artifact@v4
@@ -49,6 +49,22 @@ jobs:
           accel=tcg
           if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; accel=kvm; fi
           rc=0
+          if [ "${{ inputs.tests }}" = usb-probe ]; then
+            # The unchanged ISO as the only medium: a USB stick written with
+            # dd, on xHCI and EHCI, through the BIOS and UEFI; a CD to compare.
+            ovmf=$(ls /usr/share/ovmf/OVMF.fd /usr/share/OVMF/OVMF.fd 2>/dev/null | head -n 1)
+            { echo "### $(basename "$iso") as a USB stick and as a CD"; echo "- UEFI firmware: ${ovmf:-none}"; echo
+              echo '| Medium | Firmware | Settled after (s) | Desktop |'; echo '|---|---|---|---|'; } >> "$GITHUB_STEP_SUMMARY"
+            for kind in cd usb-xhci usb-ehci; do
+              for fw in bios uefi; do
+                extra=""; [ $fw = uefi ] && extra="--uefi $ovmf"
+                python3 scripts/usb-boot-probe.py --image "$iso" --as $kind --out "results/$kind-$fw" --accel $accel $extra || true
+                python3 -c "import json,sys;r=json.load(open(sys.argv[1]));print(f\"| {r['as']} | {sys.argv[2]} | {r['settled_after']} | {r['desktop']} ({r['why']}) |\")" \
+                  "results/$kind-$fw/report.json" $fw >> "$GITHUB_STEP_SUMMARY" || echo "| $kind | $fw | probe failed | |" >> "$GITHUB_STEP_SUMMARY"
+              done
+            done
+            exit 0
+          fi
           python3 scripts/guest-test.py --iso "$iso" --tests "${{ inputs.tests }}" \
             --out results --accel "$accel" ${NIC:+--nic "$NIC"} --summary "$GITHUB_STEP_SUMMARY" || rc=$?
           for f in results/*.ppm; do pnmtopng "$f" > "${f%.ppm}.png" && rm "$f"; done
