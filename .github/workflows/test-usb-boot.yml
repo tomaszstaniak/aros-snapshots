@@ -1,0 +1,56 @@
+name: Test starting a boot ISO written to a USB stick
+
+# The ISO of a build, unchanged, started as the only medium the way a
+# stick written with dd (Rufus in DD mode) is: a USB mass storage device
+# on xHCI or EHCI, through the BIOS and through UEFI, and as a CD for
+# comparison. Each run keeps pictures of the screen, the serial log and,
+# once the screen settles, a Shell's answer to "Assign SYS: ; Info".
+# Nothing is written to the image (QEMU snapshot).
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: The build.yml run whose trial-release artifact holds the ISO
+        required: true
+
+env:
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch the ISO and set up QEMU
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y qemu-system-x86 ovmf netpbm
+          gh run download "${{ inputs.run_id }}" -p 'trial-release-*' -D dl
+          iso=$(find dl -name '*.iso' | head -n 1); echo "ISO=$iso" >> "$GITHUB_ENV"
+          echo "- ISO: $(basename "$iso")" >> "$GITHUB_STEP_SUMMARY"
+      - name: Start it as each kind of medium
+        run: |
+          accel=tcg
+          if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; accel=kvm; fi
+          ovmf=$(ls /usr/share/ovmf/OVMF.fd /usr/share/OVMF/OVMF.fd 2>/dev/null | head -n 1)
+          echo "- UEFI firmware: ${ovmf:-none}" >> "$GITHUB_STEP_SUMMARY"
+          echo '| Medium | Firmware | Settled after (s) | Desktop |' >> "$GITHUB_STEP_SUMMARY"
+          echo '|---|---|---|---|' >> "$GITHUB_STEP_SUMMARY"
+          for kind in cd usb-xhci usb-ehci; do
+            for fw in bios uefi; do
+              extra=""; [ $fw = uefi ] && extra="--uefi $ovmf"
+              python3 scripts/usb-boot-probe.py --image "$ISO" --as $kind --out "results/$kind-$fw" --accel $accel $extra \
+                | tee "results-$kind-$fw.json" || true
+              python3 -c "import json,sys;r=json.load(open(sys.argv[1]));print(f\"| {r['as']} | {sys.argv[2]} | {r['settled_after']} | {r['desktop']} ({r['why']}) |\")" \
+                "results/$kind-$fw/report.json" $fw >> "$GITHUB_STEP_SUMMARY" || echo "| $kind | $fw | probe failed | |" >> "$GITHUB_STEP_SUMMARY"
+            done
+          done
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: usb-boot-probe
+          retention-days: 7
+          path: results
