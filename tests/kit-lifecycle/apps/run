@@ -11,4 +11,19 @@ testinput:pmcmd --job UPGRADEALL >RESULTS:update-all.txt
 testinput:pmcmd QUIT >NIL:
 C:apkg >RESULTS:verify-hello.txt verify SYS:Packages hello --strict
 Echo "VERIFY hello-updated verify-hello.txt hello $ver" >>RESULTS:results.txt
+; apkg 1.0 adds one technical drawer to the top of SYS: (.apkg) and the
+; applications drawer (Packages), however many operations ran: no sibling
+; drawers such as .apkg-history.<id> or Packages.apkg-sources.
+List SYS: LFORMAT "%n" >RESULTS:sys-top-apps.txt
+Search >NIL: RESULTS:sys-top-apps.txt ".apkg-" QUIET
+If WARN
+  Search >NIL: RESULTS:sys-top-apps.txt "pkgmanager" QUIET
+  If WARN
+    Echo "PASS sys-top-has-one-apkg-drawer-apps" >>RESULTS:results.txt
+  Else
+    Echo "FAIL sys-top-has-one-apkg-drawer-apps" >>RESULTS:results.txt
+  EndIf
+Else
+  Echo "FAIL sys-top-has-one-apkg-drawer-apps" >>RESULTS:results.txt
+EndIf
 Echo "done" >RESULTS:done

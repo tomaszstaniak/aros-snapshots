@@ -37,4 +37,19 @@ Else
 EndIf
 Copy SYS:.apkg/state RESULTS:system-state.txt
 Copy SYS:Packages/.apkg/state RESULTS:apps-state.txt
+; apkg 1.0 adds one technical drawer to the top of SYS: (.apkg) and the
+; applications drawer (Packages), however many operations ran: no sibling
+; drawers such as .apkg-history.<id> or Packages.apkg-sources.
+List SYS: LFORMAT "%n" >RESULTS:sys-top-use.txt
+Search >NIL: RESULTS:sys-top-use.txt ".apkg-" QUIET
+If WARN
+  Search >NIL: RESULTS:sys-top-use.txt "pkgmanager" QUIET
+  If WARN
+    Echo "PASS sys-top-has-one-apkg-drawer-use" >>RESULTS:results.txt
+  Else
+    Echo "FAIL sys-top-has-one-apkg-drawer-use" >>RESULTS:results.txt
+  EndIf
+Else
+  Echo "FAIL sys-top-has-one-apkg-drawer-use" >>RESULTS:results.txt
+EndIf
 Echo "done" >RESULTS:done
