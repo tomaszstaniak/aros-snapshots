@@ -86,8 +86,14 @@ jobs:
             echo "$tag" > "$ROOT/$s/tag"
           done
           mkdir -p "$ROOT/trial-dl" "$ROOT/trial"
-          # The trial of the newer snapshot, also a later revision of it (-r2).
-          gh run download "${{ inputs.trial_run }}" -p "trial-release-$(cut -d- -f2- "$ROOT/newer/tag")*" -D "$ROOT/trial-dl"
+          # The trial of the newer snapshot, also a later revision of it
+          # (-r2): exactly one such artifact, named in the summary.
+          want="trial-release-$(cut -d- -f2- "$ROOT/newer/tag")"
+          names=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/${{ inputs.trial_run }}/artifacts" -q '.artifacts[].name' \
+            | grep -E "^$want(-r[0-9]+)?\$" || true)
+          [ "$(printf '%s\n' "$names" | grep -c .)" = 1 ] || { echo "trial run ${{ inputs.trial_run }}: not exactly one of $want, $want-rN: $names" >&2; exit 1; }
+          echo "- trial artifact: $names" >> "$GITHUB_STEP_SUMMARY"
+          gh run download "${{ inputs.trial_run }}" -n "$names" -D "$ROOT/trial-dl"
           find "$ROOT/trial-dl" \( -name '*.iso' -o -name '*-files.sha256' -o -name '*manifest.json' \) -exec cp {} "$ROOT/trial/" \;
           ls -l "$ROOT/trial"
           grep -o '"apkg[^"]*": *"[^"]*"' "$ROOT"/trial/*manifest.json | head -3 >> "$GITHUB_STEP_SUMMARY" || true

@@ -11,5 +11,5 @@ Echo "STATUS repository-works-after-the-system-update refresh.txt ok" >>RESULTS:
 C:apkg >RESULTS:verify-hello.txt *>RESULTS:verify-hello-errors.txt verify SYS:Packages hello --strict
 Echo "VERIFY hello-kept verify-hello.txt hello 1.1" >>RESULTS:results.txt
 C:apkg >RESULTS:list.txt source-list SYS:Packages
-Echo "CONTAINS aros-packages-kept list.txt raw.githubusercontent.com/tomaszstaniak/arospkg-index/channel" >>RESULTS:results.txt
+Echo "CONTAINS aros-packages-kept list.txt https://apkg.cc/packages/x86_64-aros-v1-native" >>RESULTS:results.txt
 Echo "done" >RESULTS:done

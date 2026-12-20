@@ -9,7 +9,7 @@ Stack 8388608
 Execute TESTINPUT:startnet example.org
 C:apkg >RESULTS:sources.txt *>RESULTS:sources-errors.txt source-list SYS:Packages
 Echo "CONTAINS repository-is-the-published-address sources.txt https://example.org/example-aros/packages/x86_64-aros-v1-native" >>RESULTS:results.txt
-Echo "CONTAINS aros-packages-beside-it sources.txt raw.githubusercontent.com/tomaszstaniak/arospkg-index/channel" >>RESULTS:results.txt
+Echo "CONTAINS aros-packages-beside-it sources.txt https://apkg.cc/packages/x86_64-aros-v1-native" >>RESULTS:results.txt
 C:apkg >RESULTS:refresh.txt *>RESULTS:refresh-errors.txt source-refresh SYS:Packages "Example AROS"
 Echo "STATUS repository-index-fetched-over-https refresh.txt ok" >>RESULTS:results.txt
 C:apkg >RESULTS:refresh-ap.txt *>RESULTS:refresh-ap-errors.txt source-refresh SYS:Packages "AROS Packages"
