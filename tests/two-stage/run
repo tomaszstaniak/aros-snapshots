@@ -104,7 +104,7 @@ C:apkg >RESULTS:target-list.txt *>RESULTS:target-list-errors.txt list TGT:Packag
 Echo "CONTAINS target-lists-limpet target-list.txt $limpet" >>RESULTS:results.txt
 Echo "CONTAINS target-lists-eza target-list.txt $eza" >>RESULTS:results.txt
 Echo "CONTAINS target-lists-fastfetch target-list.txt $fastfetch" >>RESULTS:results.txt
-C:apkg >RESULTS:target-verify-apps.txt *>RESULTS:target-verify-apps-errors.txt verify TGT:Packages --strict
+C:apkg >RESULTS:target-verify-apps.txt *>RESULTS:target-verify-apps-errors.txt verify TGT:Packages --all --strict
 Echo "STATUS target-applications-verify target-verify-apps.txt ok" >>RESULTS:results.txt
 C:apkg >RESULTS:target-verify-sys.txt *>RESULTS:target-verify-sys-errors.txt verify TGT: aros-base
 Echo "STATUS target-system-verifies target-verify-sys.txt ok" >>RESULTS:results.txt
