@@ -18,7 +18,8 @@ Quit
 Lab after3
 Execute testinput:step end restart-3
 Echo "CONTAINS lost-store-refused env3.txt not applied" >>RESULTS:results.txt
-If EXISTS DH0:.apkg-transaction/decision
+Set data `testinput:apkg root-data SYS:`
+If EXISTS $data/transaction/decision
   Echo "FAIL no-transaction-before-workaround" >>RESULTS:results.txt
   Echo "done" >RESULTS:done
   Quit

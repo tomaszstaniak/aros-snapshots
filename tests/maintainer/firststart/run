@@ -61,7 +61,15 @@ If NOT "$variant" EQ "C"
   Else
     Echo "PASS first-start-step-removed" >>RESULTS:results.txt
   EndIf
+  Set sysdata `testinput:apkg root-data SYS:`
+  Set idrec no
   If EXISTS SYS:.apkg-identity
+    Set idrec yes
+  EndIf
+  If EXISTS $sysdata/identity
+    Set idrec yes
+  EndIf
+  If $idrec EQ yes
     Echo "PASS system-identity-record-written" >>RESULTS:results.txt
   Else
     Echo "FAIL system-identity-record-written" >>RESULTS:results.txt

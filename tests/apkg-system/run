@@ -40,7 +40,9 @@ Date >RESULTS:time-1-copy-start.txt
 Copy SYS:~(Developer#?) Target: ALL CLONE QUIET
 Echo "rc=$RC" >RESULTS:copy-rc.txt
 ; (A pattern of several alternatives starting with a dot copied nothing on
-; AROS; the records are deleted from the copy by their exact names.)
+; AROS; the records are deleted from the copy by their exact names. An ISO
+; made in layout 2 keeps every root's data in Target:.apkg; the sibling
+; drawers below are those of an ISO made in the earlier layout.)
 If EXISTS Target:.apkg
   Delete >NIL: Target:.apkg ALL QUIET
 EndIf

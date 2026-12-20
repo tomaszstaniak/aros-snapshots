@@ -19,6 +19,7 @@ Echo "started" >RESULTS:started
 Copy Staging:Update/Pending RESULTS:pending-before.txt
 C:apkg >RESULTS:verify-before.txt verify AROS: aros-base
 Echo "VERIFY installed-is-1.0-before-boot verify-before.txt aros-base 1.0" >>RESULTS:results.txt
+Set data `C:apkg root-data AROS:`
 Run >NIL: <NIL: Execute Staging:tests/boot/apply-in-background
 Lab waiting
 If EXISTS RAM:apply-finished
@@ -26,7 +27,7 @@ If EXISTS RAM:apply-finished
   Echo "FAIL reset-during-placement (it finished first)" >>RESULTS:results.txt
   Skip pass3
 EndIf
-If NOT EXISTS AROS:.apkg-transaction/decision
+If NOT EXISTS $data/transaction/decision
   Skip waiting BACK
 EndIf
 Echo "reboot" >RESULTS:reboot1
@@ -35,7 +36,8 @@ Quit
 
 Lab pass2
 Echo "started" >RESULTS:started1
-If EXISTS AROS:.apkg-transaction/decision
+Set data `C:apkg root-data AROS:`
+If EXISTS $data/transaction/decision
   Echo "PASS reset-during-placement" >>RESULTS:results.txt
 Else
   Echo "FAIL reset-during-placement" >>RESULTS:results.txt

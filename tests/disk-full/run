@@ -78,13 +78,11 @@ Echo "STATUS system-update-succeeds-with-space sys-ok.txt ok" >>RESULTS:results.
 ; 4. Recovery with the volume full: an installation interrupted by a reset.
 testinput:apkg >NIL: init Small:rec x86_64-aros-v1-native testinput:policy.json --yes
 testinput:apkg >NIL: source-add Small:rec Test testinput:channel $chan --yes
+Set data `testinput:apkg root-data Small:rec`
 Run >NIL: <NIL: testinput:apkg >NIL: source-install Small:rec big --yes
 Set w 0
 Lab waiting
-If EXISTS Small:rec.apkg-transaction/decision
-  Skip reset
-EndIf
-If EXISTS Small:rec/.apkg-transaction/decision
+If EXISTS $data/transaction/decision
   Skip reset
 EndIf
 Set w `Eval $w + 1`
@@ -106,6 +104,8 @@ Execute testinput:settings
 Execute testinput:fill 0
 testinput:apkg >RESULTS:recover-full.txt *>RESULTS:recover-full-errors.txt recover Small:rec
 List >RESULTS:rec-after-full.txt Small: PAT=rec#? ALL
+Set data `testinput:apkg root-data Small:rec`
+List >>RESULTS:rec-after-full.txt $data ALL
 Execute testinput:unfill
 testinput:apkg >RESULTS:recover-ok.txt *>RESULTS:recover-ok-errors.txt recover Small:rec
 Echo "STATUS recovery-finishes-with-space recover-ok.txt ok" >>RESULTS:results.txt

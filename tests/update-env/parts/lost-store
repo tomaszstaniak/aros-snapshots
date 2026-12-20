@@ -29,8 +29,9 @@ Copy DH0:boot/grub/apkg-env RESULTS:env-after-3.txt
 Echo "CONTAINS normal-start-after-refusal env-after-3.txt apkg_mode=normal" >>RESULTS:results.txt
 testinput:apkg >RESULTS:verify-after-refusal.txt verify SYS: aros-base --strict
 Echo "VERIFY system-unchanged-after-refusal verify-after-refusal.txt aros-base $older" >>RESULTS:results.txt
-If EXISTS DH0:.apkg-transaction
-  List DH0:.apkg-transaction ALL >RESULTS:transaction-after-refusal.txt
+Set data `testinput:apkg root-data SYS:`
+If EXISTS $data/transaction
+  List $data/transaction ALL >RESULTS:transaction-after-refusal.txt
   Echo "FAIL no-transaction-after-refusal" >>RESULTS:results.txt
 Else
   Echo "PASS no-transaction-after-refusal" >>RESULTS:results.txt

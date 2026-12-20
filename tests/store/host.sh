@@ -6,16 +6,24 @@
 set -u
 A=$1 W=$2 N=$3; cd "$W"; chan=$(cat chan.id); R=$W/roots; rm -rf "$R"; mkdir -p "$R"
 st() { grep -o 'status=[0-9]* outcome=[0-9]*' "$1" | tail -n 1; }
-size() { python3 - "$R" "$1" <<'PY' >> store.txt
-import os, sys
-root, label = sys.argv[1:]
+# A root's data: its drawer in the home (apkg root-data, layout 2; on a host
+# the home is the root's parent's .apkg) or its sibling drawers ROOT.apkg-*
+# (the earlier layout).
+size() { python3 - "$R" "$1" "$A" <<'PY' >> store.txt
+import os, subprocess, sys
+root, label, apkg = sys.argv[1:]
 def walk(p):
     if os.path.isfile(p): return os.path.getsize(p)
     return sum(os.path.getsize(os.path.join(d, f)) for d, _, fs in os.walk(p) for f in fs if not os.path.islink(os.path.join(d, f)))
-roots = sorted({e.split('.')[0] for e in os.listdir(root)})
+roots = sorted({e.split('.')[0] for e in os.listdir(root)} - {''})
 out = []
 for r in roots:
     cat = {'files': 0, 'registry': 0, 'archives': 0, 'objects': 0, 'history': 0, 'other': 0}
+    d = subprocess.run([apkg, 'root-data', os.path.join(root, r)], capture_output=True, text=True)
+    data = d.stdout.strip() if d.returncode == 0 else ''
+    if data and os.path.isdir(data):
+        for e in os.listdir(data):
+            cat[e if e in ('archives', 'objects', 'history') else 'other'] += walk(os.path.join(data, e))
     for e in os.listdir(root):
         p = os.path.join(root, e)
         if e == r:
@@ -67,9 +75,10 @@ size end
 # Interrupted installation: kill -9 as soon as the decision is written.
 "$A" init "$R/rec" x86_64-aros-v1-native policy.json --yes >/dev/null
 "$A" source-add "$R/rec" T "$W/chanrec" "$chan" --yes >/dev/null
+data=$("$A" root-data "$R/rec" 2>/dev/null) && tx=$data/transaction || tx=$R/rec.apkg-transaction
 "$A" source-install "$R/rec" many --yes > rec-install.txt 2>&1 &
 pid=$!
-python3 - "$R/rec.apkg-transaction/decision" "$pid" <<'PY'
+python3 - "$tx/decision" "$pid" <<'PY'
 import os, signal, sys, time
 path, pid = sys.argv[1], int(sys.argv[2]); start = time.time()
 while time.time() - start < 600:
@@ -83,7 +92,7 @@ while time.time() - start < 600:
 PY
 wait $pid 2>/dev/null
 placed=$(find "$R/rec" -type f 2>/dev/null | wc -l)
-echo "killed: decision $( [ -e "$R/rec.apkg-transaction/decision" ] && echo present || echo absent ), files placed $placed of 300"
+echo "killed: decision $( [ -e "$tx/decision" ] && echo present || echo absent ), files placed $placed of 300"
 "$A" inspect "$R/rec" > inspect-pending.txt 2>&1; echo "inspect while pending: $(st inspect-pending.txt)"
 "$A" source-install "$R/rec" many --yes > install-pending.txt 2>&1; echo "another change while pending: $(st install-pending.txt)"
 "$A" recover "$R/rec" > recover.txt 2>&1; echo "recover: $(st recover.txt)"

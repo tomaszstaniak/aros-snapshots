@@ -115,12 +115,10 @@ Wait 3
 
 ; Reset in the middle of installing a large signed ZIP.
 testinput:apkg >NIL: init ZipTest:big x86_64-aros-v1-native testinput:policy.json --yes
+Set data `testinput:apkg root-data ZipTest:big`
 Run >NIL: <NIL: testinput:confirm RAM:big.txt testinput:apkg install ZipTest:big testinput:big-1.zip
 Lab waiting
-If EXISTS ZipTest:big.apkg-transaction/decision
-  Skip reset
-EndIf
-If EXISTS ZipTest:big/.apkg-transaction/decision
+If EXISTS $data/transaction/decision
   Skip reset
 EndIf
 Skip waiting BACK

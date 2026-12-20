@@ -334,10 +334,11 @@ among them. The ISO therefore carries a copy of apkg's records in
 `SYS:System/apkg`, which InstallAROS copies, and `SYS:System/apkg/Finish`,
 which:
 
-1. moves the records and the applications into place (`.apkg`,
-   `.apkg-sources`, `Packages` with its registry, `Packages.apkg-sources`,
-   `Packages.apkg-objects`); from the boot medium the applications are
-   copied with their protection bits instead;
+1. moves the records and the applications into place: `.apkg`, which
+   holds the system's registry and apkg's data of both roots (their
+   sources, and the applications' files by digest), and `Packages` with
+   its registry; from the boot medium the applications are copied with
+   their protection bits instead;
 2. gives both roots identities of their own (`apkg root-renew`);
 3. checks the system with `apkg verify` for `aros-base` and `apkg`, and
    every preinstalled application; one that does not verify is repaired

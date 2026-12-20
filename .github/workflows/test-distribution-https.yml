@@ -142,7 +142,9 @@ jobs:
           for f in found: print(f'  - {f}')
           sys.exit(1 if found else 0)
           PY
-          if grep -rlq "$HOST/example-aros/packages/x86_64-aros-v1-native" "$ROOT/iso-1.0/Packages.apkg-sources" "$ROOT/iso-1.0/System/apkg/seed"; then
+          # apkg 1.0 keeps the sources in the volume's home (.apkg/roots/<id>/sources);
+          # an earlier apkg beside the root (Packages.apkg-sources).
+          if grep -rlqs "$HOST/example-aros/packages/x86_64-aros-v1-native" "$ROOT/iso-1.0/.apkg" "$ROOT/iso-1.0/Packages.apkg-sources" "$ROOT/iso-1.0/System/apkg/seed"; then
             echo "- The software sources name the repository at its published address." >> "$GITHUB_STEP_SUMMARY"
           else
             echo "- The published address was not found in the software sources (check the format)." >> "$GITHUB_STEP_SUMMARY"

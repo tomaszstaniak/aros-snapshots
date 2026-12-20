@@ -17,7 +17,18 @@ Copy TESTINPUT:apkg SYS:C/apkg QUIET
 Echo "INFO c-apkg-replaced WORKAROUND: apkg d0e7329 as C:apkg (the next snapshot's engine)" >>RESULTS:facts.txt
 C:apkg --version >RESULTS:apkg-version.txt
 Copy SYS:.apkg/state RESULTS:state-master-before-mark.txt
+; Identity records: in each root's data drawer (apkg root-data) for roots
+; in layout 2, beside the root for the earlier layout.
+Set sysdata `C:apkg root-data SYS:`
+Set appsdata `C:apkg root-data SYS:Packages`
+Set idrec no
 If EXISTS SYS:.apkg-identity
+  Set idrec yes
+EndIf
+If EXISTS $sysdata/identity
+  Set idrec yes
+EndIf
+If $idrec EQ yes
   Echo "PASS master-has-an-identity-record-before" >>RESULTS:results.txt
 Else
   Echo "FAIL master-has-an-identity-record-before" >>RESULTS:results.txt
@@ -25,12 +36,26 @@ EndIf
 Execute SYS:S/apkg-prepare-copy
 Set st $RC
 Echo "prepare $st" >>RESULTS:rc.txt
+Set idrec no
 If EXISTS SYS:.apkg-identity
+  Set idrec yes
+EndIf
+If EXISTS $sysdata/identity
+  Set idrec yes
+EndIf
+If $idrec EQ yes
   Echo "FAIL system-identity-record-removed" >>RESULTS:results.txt
 Else
   Echo "PASS system-identity-record-removed" >>RESULTS:results.txt
 EndIf
+Set idrec no
 If EXISTS SYS:Packages.apkg-identity
+  Set idrec yes
+EndIf
+If EXISTS $appsdata/identity
+  Set idrec yes
+EndIf
+If $idrec EQ yes
   Echo "FAIL apps-identity-record-removed" >>RESULTS:results.txt
 Else
   Echo "PASS apps-identity-record-removed" >>RESULTS:results.txt

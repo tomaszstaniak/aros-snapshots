@@ -18,7 +18,17 @@ If EXISTS RESULTS:reboot1
   Skip after1
 EndIf
 Echo "started" >RESULTS:started
+; Identity records: in the root's data drawer (apkg root-data) for roots in
+; layout 2, beside the root (SYS:.apkg-identity) for the earlier layout.
+Set sysdata `testinput:apkg root-data SYS:`
+Set idrec no
 If EXISTS SYS:.apkg-identity
+  Set idrec yes
+EndIf
+If EXISTS $sysdata/identity
+  Set idrec yes
+EndIf
+If $idrec EQ yes
   Echo "INFO master-identity-record-before present" >>RESULTS:facts.txt
 Else
   Echo "INFO master-identity-record-before absent" >>RESULTS:facts.txt
@@ -38,12 +48,22 @@ Echo "CONTAINS master-without-record-is-renewed renew-1.txt renewed=yes" >>RESUL
 Echo "ROOTID differ master-system-id-changed state-master-before.txt state-master-renewed.txt" >>RESULTS:results.txt
 Echo "CONTAINS master-apps-without-record-is-renewed renew-apps-1.txt renewed=yes" >>RESULTS:results.txt
 Echo "ROOTID differ master-apps-id-changed apps-state-master-before.txt apps-state-master-renewed.txt" >>RESULTS:results.txt
+; Renewal moves the data drawer to the new identity: ask again.
+Set sysdata `testinput:apkg root-data SYS:`
+Set idrec no
 If EXISTS SYS:.apkg-identity
+  Set idrec yes
+  Copy SYS:.apkg-identity RESULTS:identity-master.txt
+EndIf
+If EXISTS $sysdata/identity
+  Set idrec yes
+  Copy $sysdata/identity RESULTS:identity-master.txt
+EndIf
+If $idrec EQ yes
   Echo "PASS master-identity-record-written" >>RESULTS:results.txt
 Else
   Echo "FAIL master-identity-record-written" >>RESULTS:results.txt
 EndIf
-Copy SYS:.apkg-identity RESULTS:identity-master.txt
 testinput:apkg >RESULTS:renew-2.txt *>RESULTS:renew-2-errors.txt root-renew SYS: --if-copied --yes
 Set st $RC
 Echo "renew-system-2 $st" >>RESULTS:rc.txt
@@ -68,12 +88,18 @@ Format DRIVE=FRS: NAME=Fresh QUICK NOICONS <NIL: >RESULTS:format.txt
 Echo "format $RC" >>RESULTS:rc.txt
 Info >RESULTS:info.txt
 ; The roots' records (state, journal, history) and their identity records,
-; copied as a file copy onto the new volume.
+; copied as a file copy onto the new volume. In layout 2 SYS:.apkg holds
+; both roots' data drawers (roots/), identity records included; the
+; earlier layout keeps the identity records beside the roots.
 Copy SYS:.apkg Fresh:.apkg ALL CLONE QUIET
-Copy SYS:.apkg-identity Fresh:.apkg-identity CLONE QUIET
 MakeDir Fresh:Packages >NIL:
 Copy SYS:Packages/.apkg Fresh:Packages/.apkg ALL CLONE QUIET
-Copy SYS:Packages.apkg-identity Fresh:Packages.apkg-identity CLONE QUIET
+If EXISTS SYS:.apkg-identity
+  Copy SYS:.apkg-identity Fresh:.apkg-identity CLONE QUIET
+EndIf
+If EXISTS SYS:Packages.apkg-identity
+  Copy SYS:Packages.apkg-identity Fresh:Packages.apkg-identity CLONE QUIET
+EndIf
 Echo "copy $RC" >>RESULTS:rc.txt
 Copy Fresh:.apkg/state RESULTS:state-fresh-copied.txt
 Echo "ROOTID same fresh-copy-starts-with-the-masters-id state-master-renewed.txt state-fresh-copied.txt" >>RESULTS:results.txt

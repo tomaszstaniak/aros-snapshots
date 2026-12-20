@@ -20,15 +20,22 @@ C:apkg >RESULTS:verify-older.txt *>RESULTS:verify-older-errors.txt verify AROS: 
 Echo "VERIFY installed-system-is-the-older verify-older.txt aros-base $from" >>RESULTS:results.txt
 C:apkg >RESULTS:verify-apkg-older.txt *>RESULTS:verify-apkg-older-errors.txt verify AROS: apkg
 Echo "VERIFY installed-package-manager-is-the-older verify-apkg-older.txt apkg $from" >>RESULTS:results.txt
+; The installed $from may keep the earlier layout (made by the released
+; engine): its journal is then AROS:.apkg-transaction and root-data fails.
+Set data `C:apkg root-data AROS:`
 Run >NIL: <NIL: Execute testinput:update-in-background
 Lab waiting
 If EXISTS RAM:update-finished
   Echo "update finished before it could be interrupted" >RESULTS:not-interrupted.txt
   Skip pass2
 EndIf
-If NOT EXISTS AROS:.apkg-transaction/decision
+If EXISTS AROS:.apkg-transaction/decision
+  Skip decided
+EndIf
+If NOT EXISTS $data/transaction/decision
   Skip waiting BACK
 EndIf
+Lab decided
 Echo "reboot" >RESULTS:reboot1
 Wait 600
 Quit
@@ -39,7 +46,15 @@ Echo "started" >RESULTS:started1
 Stack 8388608
 Execute testinput:settings
 If EXISTS RESULTS:reboot1
+  Set data `C:apkg root-data AROS:`
+  Set interrupted no
   If EXISTS AROS:.apkg-transaction/decision
+    Set interrupted yes
+  EndIf
+  If EXISTS $data/transaction/decision
+    Set interrupted yes
+  EndIf
+  If $interrupted EQ yes
     Echo "PASS update-was-interrupted" >>RESULTS:results.txt
   Else
     Echo "FAIL update-was-interrupted" >>RESULTS:results.txt

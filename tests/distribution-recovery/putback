@@ -4,11 +4,10 @@
 .KEY target/A
 .BRA {
 .KET }
-Rename {target}Packages.apkg-sources {target}System/apkg/seed/apps-sources QUIET
-Rename {target}Packages.apkg-objects {target}System/apkg/seed/apps-objects QUIET
+; {target}.apkg is the volume's whole apkg home: both roots' data drawers
+; (roots/) go with it into seed/system.
 Rename {target}Packages/.apkg {target}System/apkg/seed/apps QUIET
 Rename {target}Packages {target}System/apkg/seed/Packages QUIET
-Rename {target}.apkg-sources {target}System/apkg/seed/system-sources QUIET
 Rename {target}.apkg {target}System/apkg/seed/system QUIET
 If EXISTS {target}System/apkg/finished
   Delete {target}System/apkg/finished QUIET

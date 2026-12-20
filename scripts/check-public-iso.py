@@ -61,8 +61,12 @@ def main():
                            capture_output=True)
         # The applications' own files (in the seed, or by digest) are
         # content, not configuration: left out.
+        # In apkg 1.0's home (.apkg/roots/<id>/objects, also in the seed's
+        # copy of it) the same files by digest.
         files = [p for p in tree.rglob('*') if p.is_file()
-                 and not str(p.relative_to(tree)).startswith(APP_FILES)]
+                 and not str(p.relative_to(tree)).startswith(APP_FILES)
+                 and not re.search(r'(^|/)\.apkg/roots/[0-9a-f]{32}/objects/|^System/apkg/seed/system/roots/[0-9a-f]{32}/objects/',
+                                   str(p.relative_to(tree)))]
         if not (tree / 'S/Release').is_file():
             sys.exit(f'{a.iso}: no S/Release; this is not a snapshot with apkg set up')
         bad = [(re.compile(r'[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.invalid\b'), 'an address that resolves nowhere')]

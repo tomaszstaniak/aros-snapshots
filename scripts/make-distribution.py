@@ -191,13 +191,16 @@ FINISH = """; {name} {version}: finishes the installation of the package manager
 ; The seed in this drawer holds apkg's records as the boot ISO has them.
 ; They are moved (renamed, not copied) into place:
 ;
-;   seed/system          to  TARGET.apkg                  the system's registry
-;   seed/system-sources  to  TARGET.apkg-sources          its update source
+;   seed/system          to  TARGET.apkg                  the system's registry and
+;                            apkg's data of both roots (their sources, and the
+;                            applications' files by digest, from which apkg
+;                            repairs them offline)
 ;   seed/Packages        to  TARGETPackages               the applications
 ;   seed/apps            to  TARGETPackages/.apkg         their registry
-;   seed/apps-sources    to  TARGETPackages.apkg-sources  the software sources
-;   seed/apps-objects    to  TARGETPackages.apkg-objects  the applications' files
-;                            by digest, from which apkg repairs them offline
+;
+; Seeds made by an earlier kit also hold system-sources, apps-sources and
+; apps-objects, which go beside the roots (TARGET.apkg-sources,
+; TARGETPackages.apkg-sources, TARGETPackages.apkg-objects).
 ;
 ; Then the system, apkg and every application are verified; an application
 ; whose files lost their protection bits in a copy is repaired first.
@@ -912,6 +915,38 @@ def make_writable(top):
                 os.chmod(p, os.stat(p).st_mode | stat.S_IWUSR | (stat.S_IXUSR if n in dirs else 0))
 
 
+LAYOUT_MARKER = 'apkg-layout-2\n'
+
+
+def layout_home(apkg):
+    """Whether this apkg keeps its data in the volume's home (layout 2)."""
+    return b'apkg-layout-2' in Path(apkg).read_bytes()
+
+
+def home_roots(tree):
+    """{root_id: drawer} of the roots whose data is in TREE/.apkg, and the
+    root_id of the system root (TREE) and of the applications (Packages)."""
+    roots = tree / '.apkg/roots'
+    ids = {}
+    for name, state in (('system', tree / '.apkg/state'), ('apps', tree / 'Packages/.apkg/state')):
+        if state.is_file():
+            ids[name] = json.loads(state.read_text())['body']['root_id']
+    return ({d.name: d for d in roots.iterdir() if d.is_dir()} if roots.is_dir() else {}), ids
+
+
+def strip_home(tree):
+    drawers, ids = home_roots(tree)
+    for root_id, d in drawers.items():
+        keep = {'root', 'sources', 'identity', 'history'}
+        if root_id == ids.get('apps'):
+            keep.add('objects')
+        for item in d.iterdir():
+            if item.name not in keep:
+                remove(item)
+        for item in (d / 'history').iterdir() if (d / 'history').is_dir() else []:
+            remove(item)
+
+
 def remove(path):
     if path.is_dir() and not path.is_symlink():
         make_writable(path)
@@ -1230,6 +1265,11 @@ def make_seed(tree, c, apkg_src, has_apkg_package):
         sys.exit(f'{SETUP_DRAWER} is where apkg finishes an installation from; the overlay must not bring it')
     seed = drawer / 'seed'
     link_tree(tree / '.apkg', seed / 'system')
+    # The applications' files by digest only in the seed (the boot medium
+    # does not repair itself); in the earlier layout they are moved below.
+    drawers, ids = home_roots(tree)
+    if ids.get('apps') in drawers and (drawers[ids['apps']] / 'objects').exists():
+        remove(drawers[ids['apps']] / 'objects')
     if (tree / '.apkg-sources').exists():
         link_tree(tree / '.apkg-sources', seed / 'system-sources')
     if (tree / 'Packages/.apkg').exists():
@@ -1421,6 +1461,13 @@ def main():
 
     policy = work / 'policy.json'
     policy.write_text(root_policy)
+    # apkg 1.0 keeps every root's data in one drawer per volume, TREE/.apkg
+    # (engine docs/fusion/layout.md). The tree becomes the volume: it is
+    # declared the home before any root is made, so the system root's and
+    # the applications root's data are made inside it, not beside it.
+    if layout_home(apkg):
+        (tree / '.apkg').mkdir(exist_ok=True)
+        (tree / '.apkg/layout').write_text(LAYOUT_MARKER)
     say('registering the system in the tree')
     for pkg in [base_pkg] + ([tool_pkg] if tool_pkg else []):
         run(apkg, 'channel-update', tree, channel, channel_id, pkg['name'], '--policy', policy,
@@ -1430,8 +1477,8 @@ def main():
     if 'system_source' in c:
         say(f"naming {c['system_source']} as the system's update source")
         run(apkg, 'system-source', tree, c['system_source'], channel_id, '--package', 'aros-base', quiet=True)
-    # What apkg keeps beside a volume root such as SYS: is in SYS:.apkg-sources;
-    # on this machine it is beside the tree.
+    # An apkg of the earlier layout keeps what belongs beside a volume root
+    # such as SYS: (SYS:.apkg-sources) beside the tree on this machine.
     if (work / 'tree.apkg-sources').exists():
         shutil.move(work / 'tree.apkg-sources', tree / '.apkg-sources')
 
@@ -1489,6 +1536,10 @@ def main():
     for side in tree.glob('Packages.apkg-*'):
         if side.name not in ('Packages.apkg-sources', 'Packages.apkg-objects'):
             remove(side)
+    # The same inside the home: each root keeps its sources (and the
+    # applications their files by digest); the history of this build, the
+    # fetched archives and the system's store stay out of the image.
+    strip_home(tree)
 
     say('checking the registered system')
     run(apkg, 'verify', tree, 'aros-base', quiet=True)

@@ -51,6 +51,7 @@ EndIf
 
 testinput:apkg >RESULTS:takeover.txt *>RESULTS:takeover-errors.txt channel-update Target: testinput:channel-a $apkgchannel aros-base --policy testinput:policy.json --target $apkgtarget --takeover --yes
 Echo "STATUS takeover-of-older-build takeover.txt ok" >>RESULTS:results.txt
+Set data `testinput:apkg root-data Target:`
 testinput:apkg >RESULTS:verify-older.txt verify Target: aros-base
 Echo "VERIFY verify-older-build verify-older.txt" >>RESULTS:results.txt
 
@@ -76,7 +77,7 @@ If EXISTS RAM:update-finished
   Echo "update finished before it could be interrupted" >RESULTS:not-interrupted.txt
   Skip pass3
 EndIf
-If NOT EXISTS Target:.apkg-transaction/decision
+If NOT EXISTS $data/transaction/decision
   Skip waiting BACK
 EndIf
 Echo "reboot" >RESULTS:reboot2
@@ -94,7 +95,8 @@ testinput:apkg >RESULTS:inspect-after-reset.txt inspect Target:
 ; The journal still holds the decision marker: the update was cut after apkg
 ; had decided and before it finished.
 If EXISTS RESULTS:time-decision-seen.txt
-  If EXISTS Target:.apkg-transaction/decision
+  Set data `testinput:apkg root-data Target:`
+  If EXISTS $data/transaction/decision
     Echo "PASS update-was-interrupted" >>RESULTS:results.txt
   Else
     Echo "FAIL update-was-interrupted" >>RESULTS:results.txt

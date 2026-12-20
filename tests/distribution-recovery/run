@@ -38,6 +38,9 @@ Echo "started" >RESULTS:started
 SetEnv SAVE apkgfinishstop none
 
 Execute TESTINPUT:states r0
+; The applications root's data drawer, while the records are in place; in
+; the seed it is the same drawer below seed/system (the volume's home).
+Set appsdata `C:apkg root-data SYS:Packages`
 ; Finish after a finished installation changes nothing.
 ; (Execute's output cannot be redirected on AROS: the log says it.)
 Execute SYS:System/apkg/Finish SYS:
@@ -72,13 +75,19 @@ Copy RAM:recovery-state SYS:System/apkg/seed/system/state
 Delete RAM:recovery-state QUIET
 
 ; No object store, and an application without its protection bits: it
-; cannot be repaired offline, and everything goes back.
-Rename SYS:System/apkg/seed/apps-objects SYS:System/apkg/objects-aside
+; cannot be repaired offline, and everything goes back. The applications'
+; store is in their data drawer inside seed/system: the home is put back
+; as SYS:.apkg for a moment, to reach it by the path root-data gave.
+Rename SYS:System/apkg/seed/system SYS:.apkg QUIET
+Rename $appsdata/objects SYS:System/apkg/objects-aside
+Rename SYS:.apkg SYS:System/apkg/seed/system QUIET
 Protect SYS:System/apkg/seed/Packages/eza e SUB ALL QUIET
 Execute SYS:System/apkg/Finish SYS: >NIL:
 Execute TESTINPUT:notfinished no-object-store
 Echo "CONTAINS no-object-store-log-names-the-application no-object-store-finish.log The files of eza still do not match its package after the repair" >>RESULTS:results.txt
-Rename SYS:System/apkg/objects-aside SYS:System/apkg/seed/apps-objects
+Rename SYS:System/apkg/seed/system SYS:.apkg QUIET
+Rename SYS:System/apkg/objects-aside $appsdata/objects
+Rename SYS:.apkg SYS:System/apkg/seed/system QUIET
 
 ; A file Finish cannot delete (the variable that starts it): the
 ; installation still finishes, the log says so, and the next start finds
@@ -120,9 +129,11 @@ Execute TESTINPUT:waitfinish
 Execute TESTINPUT:checkapps reset-2
 Echo "ROOTID same reset-2-keeps-the-system-identity r0-system.txt reset-2-system.txt" >>RESULTS:results.txt
 ; Reset 3: in the middle of root-renew. Without their identity records the
-; roots count as copied and are renewed.
+; roots count as copied and are renewed. The records are removed before
+; they go back into the seed (they travel with it in the data drawers).
+C:apkg >NIL: root-renew SYS: --forget
+C:apkg >NIL: root-renew SYS:Packages --forget
 Execute TESTINPUT:putback SYS:
-Delete SYS:.apkg-identity SYS:Packages.apkg-identity QUIET
 Execute TESTINPUT:hook 3 renew
 Execute SYS:System/apkg/Finish SYS:
 Wait 120

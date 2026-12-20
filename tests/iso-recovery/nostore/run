@@ -8,8 +8,13 @@ Execute testinput:settings
 C:apkg >RESULTS:verify-damaged.txt verify AROS: aros-base --strict
 Echo "TOTALS damage-seen-from-the-iso verify-damaged.txt 1 0" >>RESULTS:results.txt
 List AROS: #?.apkg#? ALL LFORMAT "%P%N %L" >RESULTS:stores-before.txt
+; A system made by an earlier kit keeps its stores beside the root; one
+; made by this kit keeps them in its data drawer (apkg root-data).
 Delete AROS:.apkg-objects AROS:.apkg-archives ALL QUIET FORCE >NIL:
-Delete AROS:.apkg/objects AROS:.apkg/archives ALL QUIET FORCE >NIL:
+Set data `C:apkg root-data AROS:`
+If EXISTS $data/root
+  Delete $data/objects $data/archives ALL QUIET FORCE >NIL:
+EndIf
 List AROS: #?.apkg#? ALL LFORMAT "%P%N %L" >RESULTS:stores-after.txt
 C:apkg >RESULTS:repair-offline.txt *>RESULTS:repair-offline-errors.txt repair AROS: aros-base --yes
 Set offrc $RC

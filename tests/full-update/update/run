@@ -32,6 +32,7 @@ Echo "PASS installed-system-found" >>RESULTS:results.txt
 
 testinput:apkg >RESULTS:takeover.txt *>RESULTS:takeover-errors.txt channel-update AROS: testinput:channel-a $apkgchannel aros-base --policy testinput:policy.json --target $apkgtarget --takeover --yes
 Echo "STATUS takeover-of-installed-system takeover.txt ok" >>RESULTS:results.txt
+Set data `testinput:apkg root-data AROS:`
 testinput:apkg >RESULTS:verify-older.txt *>RESULTS:verify-older-errors.txt verify AROS: aros-base
 Echo "VERIFY installed-system-verifies-as-older verify-older.txt" >>RESULTS:results.txt
 
@@ -42,7 +43,7 @@ If EXISTS RAM:update-finished
   Echo "update finished before it could be interrupted" >RESULTS:not-interrupted.txt
   Skip pass2
 EndIf
-If NOT EXISTS AROS:.apkg-transaction/decision
+If NOT EXISTS $data/transaction/decision
   Skip waiting BACK
 EndIf
 Echo "reboot" >RESULTS:reboot1
@@ -56,7 +57,8 @@ Echo "started" >RESULTS:started1
 Stack 8388608
 Execute testinput:settings
 If EXISTS RESULTS:time-decision-seen.txt
-  If EXISTS AROS:.apkg-transaction/decision
+  Set data `testinput:apkg root-data AROS:`
+  If EXISTS $data/transaction/decision
     Echo "PASS update-was-interrupted" >>RESULTS:results.txt
   Else
     Echo "FAIL update-was-interrupted" >>RESULTS:results.txt

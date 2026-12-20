@@ -78,9 +78,10 @@ If EXISTS Update:Work/crash
   Echo "interrupting the update with a reboot" >>RESULTS:env$k.txt
   Update:C/apkg >NIL: flush Update:
   Update:C/apkg >NIL: flush RESULTS:
+  Set data `Update:C/apkg root-data AROS:`
   Run >NIL: <NIL: Update:C/apkg >NIL: system-boot AROS: Update:Work/Stage $chan aros-base --policy Update:Work/policy.json --yes
   Lab waiting
-  If NOT EXISTS DH0:.apkg-transaction/decision
+  If NOT EXISTS $data/transaction/decision
     Skip waiting BACK
   EndIf
   C:Reboot
@@ -99,7 +100,8 @@ Else
   ; Refused before anything was decided (the staged update is gone or
   ; damaged): the system is as it was. Say so and start it normally; a
   ; decided transaction stays, and the next start finishes it.
-  If NOT EXISTS DH0:.apkg-transaction/decision
+  Set data `Update:C/apkg root-data AROS:`
+  If NOT EXISTS $data/transaction/decision
     Echo "not applied, status $result; the system is unchanged" >>RESULTS:env$k.txt
     Echo "status $result" >Update:Work/last-failure
     Copy Update:Work/env-normal DH0:boot/grub/apkg-env QUIET

@@ -13,9 +13,10 @@
 ; renews its own identities and ends the preparation. If it was started,
 ; run this again before making the image.
 ;
-; What it does: it removes the identity records apkg keeps beside the
-; roots (SYS:.apkg-identity and SYS:Packages.apkg-identity), so a copy
-; cannot be taken for the system it was made from, and it sets
+; What it does: it removes the identity records apkg keeps for both roots
+; (apkg root-renew --forget; an earlier apkg kept them beside the roots, as
+; SYS:.apkg-identity and SYS:Packages.apkg-identity), so a copy cannot be
+; taken for the system it was made from, and it sets
 ; ENVARC:SYS/Packages/apkg-copy. At the next start S:Startup-Sequence
 ; then runs SYS:System/apkg-copy/S/Package-Startup, which renews both
 ; identities with apkg root-renew and removes the variable. What happened
@@ -33,6 +34,21 @@ Search >NIL: C:apkg "root-renew" QUIET
 If WARN
   Echo "This C:apkg has no root-renew command, so copies cannot get identities of their own. Update the system first. Nothing was changed."
   Skip end
+EndIf
+Search >NIL: C:apkg "--forget" QUIET
+If NOT WARN
+  C:apkg >NIL: root-renew SYS: --forget
+  If WARN
+    Echo "The identity record of SYS: cannot be removed. Nothing more was changed."
+    Skip end
+  EndIf
+  If EXISTS SYS:Packages/.apkg/state
+    C:apkg >NIL: root-renew SYS:Packages --forget
+    If WARN
+      Echo "The identity record of SYS:Packages cannot be removed. Nothing more was changed."
+      Skip end
+    EndIf
+  EndIf
 EndIf
 If EXISTS SYS:.apkg-identity
   Delete >NIL: SYS:.apkg-identity QUIET

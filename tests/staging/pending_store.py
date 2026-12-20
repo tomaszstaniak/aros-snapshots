@@ -42,9 +42,9 @@ def tree(d, version):
     return d
 
 
-def snapshot(root, work):
+def snapshot(tx, work):
     s = {}
-    for base in (Path(str(root) + ".apkg-transaction"), work):
+    for base in (tx, work):
         if base.exists():
             for p in sorted(base.rglob("*")):
                 if p.is_file():
@@ -78,11 +78,19 @@ def main():
         r = run(eng, *args, ok=False)
         return r.returncode, (r.stdout + r.stderr).strip()
 
+    def transaction(root):
+        # The root's journal: in its data drawer (apkg root-data) in layout
+        # 2, beside the root (ROOT.apkg-transaction) in the earlier layout.
+        r = run(eng, "root-data", root, ok=False)
+        if r.returncode == 0 and r.stdout.strip():
+            return Path(r.stdout.strip()) / "transaction"
+        return Path(str(root) + ".apkg-transaction")
+
     def state(root, work, label):
         rc, ls = apkg("list", root)
         rcv, ver = apkg("verify", root, "aros-base", "--strict")
         s = {"list": ls.splitlines()[-1] if ls else "", "verify_rc": rcv,
-             "files": snapshot(root, work)}
+             "files": snapshot(transaction(root), work)}
         tool = (root / "C/Tool").read_text().strip() if (root / "C/Tool").exists() else None
         s["C/Tool"] = tool
         print(f"[{label}] list: {s['list']} | verify rc {rcv} | C/Tool: {tool}")
@@ -90,7 +98,11 @@ def main():
         return s
 
     def fresh(name):
-        root, work = t / f"{name}-root", t / f"{name}-work"
+        # Each root in a drawer of its own: on a host the root's data are in
+        # its parent's .apkg (or beside it, earlier layout), so copying that
+        # drawer copies the root with all its data and nothing of another.
+        root, work = t / name / "root", t / f"{name}-work"
+        root.parent.mkdir(parents=True, exist_ok=True)
         rc, txt = apkg("channel-update", root, t / "chan-1", cid, "aros-base", "--policy", policy,
                        "--target", "x86_64-aros-v1-native", "--yes")
         assert rc == 0, txt
@@ -128,17 +140,10 @@ def main():
             print(f"[work file] {p.relative_to(work)}: {p.read_text(errors='replace')[:300]!r}")
     # 7-8: system-boot again, A's channel reachable / not reachable
     for reach in ("reachable", "unreachable"):
-        r2, w2 = t / f"{reach}-root", t / f"{reach}-work"
-        shutil.copytree(root, r2, symlinks=True)
-        tx = Path(str(root) + ".apkg-transaction")
-        if tx.exists():
-            shutil.copytree(tx, Path(str(r2) + ".apkg-transaction"))
-        for suffix in (".apkg-archives", ".apkg-objects"):
-            s = Path(str(root) + suffix)
-            if s.exists():
-                shutil.copytree(s, Path(str(r2) + suffix))
-        for h in root.parent.glob(root.name + ".apkg-history*"):
-            shutil.copytree(h, r2.parent / (r2.name + h.name[len(root.name):])) if h.is_dir() else shutil.copy2(h, r2.parent / (r2.name + h.name[len(root.name):]))
+        # The root's drawer with its home (.apkg: journal, history, stores),
+        # or with its sibling drawers in the earlier layout.
+        r2, w2 = t / reach / root.name, t / f"{reach}-work"
+        shutil.copytree(root.parent, r2.parent, symlinks=True)
         shutil.copytree(work, w2)
         moved = []
         if reach == "unreachable":
