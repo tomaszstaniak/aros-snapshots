@@ -31,6 +31,9 @@ on:
       apkg_ref:
         description: Commit of the apkg repository in .github/apkg-repo (empty for .github/apkg-ref)
         default: ''
+      two_stage:
+        description: 'Two installations in a row (tests/two-stage): no, also, or only (without the other installations)'
+        default: 'no'
 
 env:
   AROS_REPO: https://github.com/aros-development-team/AROS
@@ -175,6 +178,22 @@ jobs:
             python3 scripts/install-test.py --run-on-disk "$ROOT/disk.img" --tests-input "$ROOT/input" \
               --name distribution --title "The installed distribution after its first start finished the installation" \
               --out "$ROOT/results/disk" --accel "$accel" --run-timeout 600 --summary "$GITHUB_STEP_SUMMARY" || rc=$?
+          fi
+          # Two installations in a row: this disk installs onto another one,
+          # as a USB stick made with InstallAROS installs onto a hard disk.
+          if [ $rc -eq 0 ] && [ "${{ inputs.two_stage }}" != no ]; then
+            mkdir -p "$ROOT/two-stage-input"
+            cp tests/two-stage/run tests/two-stage/expected "$ROOT/input/settings" "$ROOT/two-stage-input/"
+            python3 scripts/install-test.py --run-on-disk "$ROOT/disk.img" --tests-input "$ROOT/two-stage-input" \
+              --extra-disk "$ROOT/target.img" --extra-disk-mb 4096 --extra-disk-primary --name two-stage \
+              --title "Installed from the installed distribution onto another disk (InstallAROS's copy stage)" \
+              --out "$ROOT/results/two-stage" --accel "$accel" --run-timeout 1500 --max-restarts 1 \
+              --summary "$GITHUB_STEP_SUMMARY" || rc=$?
+            rm -f "$ROOT/target.img"
+          fi
+          if [ "${{ inputs.two_stage }}" = only ]; then
+            find "$ROOT/results" -name '*.ppm' | while read -r f; do pnmtopng "$f" > "${f%.ppm}.png" && rm "$f"; done
+            exit $rc
           fi
           # A second installation from the same ISO, on another disk.
           if [ $rc -eq 0 ]; then

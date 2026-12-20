@@ -1,0 +1,133 @@
+; Two installations in a row: the distribution installed from its ISO
+; (this disk, after its first start) is itself used to install AROS on
+; another disk, as a USB stick made with InstallAROS is used to install
+; on a hard disk. The fourth disk (ATA unit 1) is the target.
+;
+; InstallAROS is not driven here: its copy stage is done as it does it
+; (workbench/tools/InstallAROS, ia_stageclass.c): the core drawers boot C
+; Classes Devs Fonts L Libs Locale Prefs Rexxc S Storage System Tools
+; Utilities WBStartup and AROS.boot, without boot/grub,
+; Prefs/Env-Archive/EXTRASPATH, DEVELPATH and SYS/Packages/Developer, then
+; INSTALLEDSYS set to the target's device and PROGDIR:InstallAROS-Post-
+; Install (SYS:Tools) run. The target is checked from this system.
+FailAt 21
+Stack 8388608
+Execute testinput:settings
+If EXISTS RESULTS:reboot1
+  Echo "started" >RESULTS:started1
+  Skip after1
+EndIf
+Echo "started" >RESULTS:started
+Partition DEVICE=ata.device UNIT=1 SYSNAME=TGT SYSTYPE=SFS WIPE FORCE QUIET >RESULTS:partition.txt
+Echo "partition $RC" >>RESULTS:rc.txt
+C:apkg >NIL: flush SYS:
+Echo "reboot" >RESULTS:reboot1
+Wait 300
+Quit
+
+Lab after1
+Format DRIVE=TGT: NAME=Target QUICK NOICONS <NIL: >RESULTS:format.txt
+Echo "format $RC" >>RESULTS:rc.txt
+List SYS: LFORMAT "%n" >RESULTS:source-top.txt
+C:apkg >RESULTS:source-list.txt list SYS:Packages
+; InstallAROS's copy stage.
+Echo "begin copy" >>RESULTS:steps.txt
+Copy SYS:boot TGT:boot ALL QUIET
+Copy SYS:C TGT:C ALL QUIET
+Copy SYS:Classes TGT:Classes ALL QUIET
+Copy SYS:Devs TGT:Devs ALL QUIET
+Copy SYS:Fonts TGT:Fonts ALL QUIET
+Copy SYS:L TGT:L ALL QUIET
+Copy SYS:Libs TGT:Libs ALL QUIET
+Copy SYS:Locale TGT:Locale ALL QUIET
+Copy SYS:Prefs TGT:Prefs ALL QUIET
+Copy SYS:Rexxc TGT:Rexxc ALL QUIET
+Copy SYS:S TGT:S ALL QUIET
+Copy SYS:Storage TGT:Storage ALL QUIET
+Copy SYS:System TGT:System ALL QUIET
+Copy SYS:Tools TGT:Tools ALL QUIET
+Copy SYS:Utilities TGT:Utilities ALL QUIET
+Copy SYS:WBStartup TGT:WBStartup ALL QUIET
+Copy SYS:AROS.boot TGT:AROS.boot QUIET
+If EXISTS TGT:boot/grub
+  Delete >NIL: TGT:boot/grub ALL QUIET FORCE
+EndIf
+If EXISTS TGT:Prefs/Env-Archive/EXTRASPATH
+  Delete >NIL: TGT:Prefs/Env-Archive/EXTRASPATH QUIET FORCE
+EndIf
+If EXISTS TGT:Prefs/Env-Archive/DEVELPATH
+  Delete >NIL: TGT:Prefs/Env-Archive/DEVELPATH QUIET FORCE
+EndIf
+If EXISTS TGT:Prefs/Env-Archive/SYS/Packages/Developer
+  Delete >NIL: TGT:Prefs/Env-Archive/SYS/Packages/Developer QUIET FORCE
+EndIf
+Echo "end copy" >>RESULTS:steps.txt
+SetEnv INSTALLEDSYS TGT:
+If EXISTS SYS:Tools/InstallAROS-Post-Install
+  Echo "begin postinstall" >>RESULTS:steps.txt
+  Execute SYS:Tools/InstallAROS-Post-Install >RESULTS:post-install.txt
+  Echo "end postinstall" >>RESULTS:steps.txt
+  Echo "PASS post-install-script-present" >>RESULTS:results.txt
+Else
+  Echo "FAIL post-install-script-present" >>RESULTS:results.txt
+EndIf
+UnSetEnv INSTALLEDSYS
+C:apkg >NIL: flush TGT:
+
+; The target.
+List TGT: LFORMAT "%n" >RESULTS:target-top.txt
+If EXISTS TGT:System/apkg/finish.log
+  Copy TGT:System/apkg/finish.log RESULTS:target-finish.log
+EndIf
+If EXISTS TGT:System/apkg/finished
+  Echo "PASS target-installation-finished" >>RESULTS:results.txt
+Else
+  Echo "FAIL target-installation-finished" >>RESULTS:results.txt
+EndIf
+If EXISTS TGT:.apkg/state
+  Echo "PASS target-has-the-system-registry" >>RESULTS:results.txt
+  Copy TGT:.apkg/state RESULTS:target-system-state.txt
+Else
+  Echo "FAIL target-has-the-system-registry" >>RESULTS:results.txt
+EndIf
+If EXISTS TGT:Packages/.apkg/state
+  Echo "PASS target-has-the-applications-registry" >>RESULTS:results.txt
+  Copy TGT:Packages/.apkg/state RESULTS:target-apps-state.txt
+Else
+  Echo "FAIL target-has-the-applications-registry" >>RESULTS:results.txt
+EndIf
+Copy SYS:.apkg/state RESULTS:source-system-state.txt
+Copy SYS:Packages/.apkg/state RESULTS:source-apps-state.txt
+Echo "ROOTID differ target-system-identity-own source-system-state.txt target-system-state.txt" >>RESULTS:results.txt
+Echo "ROOTID differ target-apps-identity-own source-apps-state.txt target-apps-state.txt" >>RESULTS:results.txt
+C:apkg >RESULTS:target-list.txt *>RESULTS:target-list-errors.txt list TGT:Packages
+Echo "CONTAINS target-lists-limpet target-list.txt $limpet" >>RESULTS:results.txt
+Echo "CONTAINS target-lists-eza target-list.txt $eza" >>RESULTS:results.txt
+Echo "CONTAINS target-lists-fastfetch target-list.txt $fastfetch" >>RESULTS:results.txt
+C:apkg >RESULTS:target-verify-apps.txt *>RESULTS:target-verify-apps-errors.txt verify TGT:Packages --strict
+Echo "STATUS target-applications-verify target-verify-apps.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:target-verify-sys.txt *>RESULTS:target-verify-sys-errors.txt verify TGT: aros-base
+Echo "STATUS target-system-verifies target-verify-sys.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:target-sources.txt *>RESULTS:target-sources-errors.txt source-list TGT:Packages
+Echo "CONTAINS target-keeps-the-distribution-repository target-sources.txt $repochannel" >>RESULTS:results.txt
+Echo "CONTAINS target-keeps-aros-packages target-sources.txt $apsurl" >>RESULTS:results.txt
+C:apkg >RESULTS:target-system-source.txt *>RESULTS:target-system-source-errors.txt system-source TGT:
+Echo "CONTAINS target-keeps-the-system-channel target-system-source.txt $distchannel" >>RESULTS:results.txt
+Type TGT:Prefs/Env-Archive/SYS/theme.var >RESULTS:target-theme.txt
+Echo "CONTAINS target-keeps-the-distribution-setting target-theme.txt $theme" >>RESULTS:results.txt
+; One technical drawer at the top, as on the source.
+Search >NIL: RESULTS:target-top.txt ".apkg-" QUIET
+If WARN
+  Echo "PASS target-top-has-no-apkg-siblings" >>RESULTS:results.txt
+Else
+  Echo "FAIL target-top-has-no-apkg-siblings" >>RESULTS:results.txt
+EndIf
+; Nothing of the source's own use: its operations' history and journals.
+Set tdata `C:apkg root-data TGT:Packages`
+If EXISTS "$tdata/transaction"
+  Echo "FAIL target-has-no-journal" >>RESULTS:results.txt
+Else
+  Echo "PASS target-has-no-journal" >>RESULTS:results.txt
+EndIf
+List >RESULTS:target-history.txt "$tdata/history" ALL
+Echo "done" >RESULTS:done

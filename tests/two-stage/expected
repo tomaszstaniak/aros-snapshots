@@ -1,0 +1,18 @@
+# The checks tests/two-stage/run must report.
+post-install-script-present
+target-installation-finished
+target-has-the-system-registry
+target-has-the-applications-registry
+target-system-identity-own
+target-apps-identity-own
+target-lists-limpet
+target-lists-eza
+target-lists-fastfetch
+target-applications-verify
+target-system-verifies
+target-keeps-the-distribution-repository
+target-keeps-aros-packages
+target-keeps-the-system-channel
+target-keeps-the-distribution-setting
+target-top-has-no-apkg-siblings
+target-has-no-journal
