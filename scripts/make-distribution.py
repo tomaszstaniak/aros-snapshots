@@ -1313,16 +1313,28 @@ def contents(tree):
     and the fetch times of kept indexes. Both differ between builds by
     design."""
     files, states = {}, {}
+    # apkg 1.0 names a root's data drawer by its root_id (.apkg/roots/<id>);
+    # in the comparison the drawer is named by the root it serves instead,
+    # the path its binding file holds.
+    ids = {}
+    for name in inventory(tree):
+        m = re.search(r'(^|/)roots/([0-9a-f]{32})/root$', name)
+        if m:
+            lines = (tree / name).read_text().splitlines()
+            ids[m.group(2)] = 'root=' + (lines[1] if len(lines) > 1 else '')
+    def named(name):
+        return re.sub(r'(^|/)roots/([0-9a-f]{32})/',
+                      lambda m: f'{m.group(1)}roots/<{ids.get(m.group(2), m.group(2))}>/', name)
     for name, digest in inventory(tree).items():
         p = Path(name)
         if p.name == 'state' and p.parent.name in ('.apkg', 'system', 'apps'):
             s = json.loads((tree / name).read_text())
             s['body'].pop('root_id', None)
-            states[name] = s
-        elif p.suffix == '.at' and p.parent.name.endswith('-sources'):
+            states[named(name)] = s
+        elif p.suffix == '.at' and (p.parent.name.endswith('-sources') or p.parent.name == 'sources'):
             continue
         else:
-            files[name] = digest
+            files[named(name)] = digest
     return {'files': files, 'states': states}
 
 

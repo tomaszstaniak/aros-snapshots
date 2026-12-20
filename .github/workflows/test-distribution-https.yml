@@ -118,7 +118,7 @@ jobs:
           xorriso -osirrox on -indev "$d/example-1.0.iso" -extract / "$ROOT/iso-1.0" >/dev/null 2>&1
           xorriso -osirrox on -indev "$ROOT"/snapshot/*.iso -extract / "$ROOT/iso-snapshot" >/dev/null 2>&1
           python3 - "$ROOT/iso-1.0" "$ROOT/iso-snapshot" "$GITHUB_WORKSPACE" <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
-          import hashlib, os, sys
+          import hashlib, os, re, sys
           new, old, ws = sys.argv[1:]
           # Anywhere: this machine's directories and the test's addresses.
           # In the distribution's own records and settings also loopback; an
@@ -137,7 +137,10 @@ jobs:
                   if os.path.exists(o) and digest(o) == digest(p): continue
                   checked += 1
                   data = open(p, 'rb').read()
-                  found += [f'{rel}: {b.decode()}' for b in bad + (loop if rel.startswith(own) else []) if b in data]
+                  # Files kept by digest in a root's store (.apkg/roots/<id>/objects)
+                  # are the applications' own files.
+                  mine = rel.startswith(own) and not re.search(r'(^|/)roots/[0-9a-f]{32}/objects/', rel)
+                  found += [f'{rel}: {b.decode()}' for b in bad + (loop if mine else []) if b in data]
           print(f'### The ISO\n- {checked} files added or changed over the snapshot, scanned for build machine paths, loopback and test addresses: {len(found)} found')
           for f in found: print(f'  - {f}')
           sys.exit(1 if found else 0)
