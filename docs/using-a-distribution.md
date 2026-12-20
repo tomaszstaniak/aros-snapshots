@@ -72,8 +72,14 @@ same command again; apkg finishes or undoes the change it had started.
 Your settings, your software sources, your own files and libraries, and
 the applications you installed stay.
 
-**Settings > Preferences > System Updates** in PkgManager shows where the
-system's updates come from.
+**Settings > System Updates...** in PkgManager (also **Preferences >
+System Updates**) shows the system's distribution, version, AROS build and
+update source, read from `SYS:S/Release` and `apkg system-source SYS:`.
+**Check for updates** asks the update source whether a newer system is
+published; it installs nothing. **Details...** shows the update source's
+address and channel id, and the command that installs a newer system:
+`Execute S:apkg-update-system DH0:` from the newer boot ISO, as above.
+Application sources are never used for system updates.
 
 ## When the system does not start
 

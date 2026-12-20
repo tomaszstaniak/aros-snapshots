@@ -95,6 +95,15 @@ builder refuses the extended attributes macOS adds to files.
    `repository/` (`[repository] endpoint`). Put your files into `overlay/`
    and your own packages into `packages/`. Every key is explained in
    `docs/making-a-distribution.md` of aros-snapshots.
+
+   `[repository]` may also name who publishes it, as
+   `publisher = "Example team"`. The kit writes `channels.json` into
+   `repository/`, with the repository's name, publisher and channel, so
+   people can add your repository by its `endpoint` address alone:
+   `apkg source-add SYS:Packages ENDPOINT`, or in PkgManager
+   **Settings > Preferences > Add...**. Your own installed systems list it
+   already. On other systems apkg adds it only after the trust policy of
+   `SYS:Packages` accepts your key.
 2. Make your keys once:
 
        ./make-keys.sh my-distribution/keys

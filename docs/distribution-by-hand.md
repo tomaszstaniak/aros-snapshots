@@ -92,6 +92,11 @@ installs, registers and updates the result in AROS.
        C:apkg source-add SYS:Packages Mine ADDRESS-OR-DRAWER APP-CHANNEL-ID
        C:apkg source-install SYS:Packages hello
 
+   If your repository publishes `channels.json` (as `mkchannel.py` and
+   the Distribution Kit write it), apkg 1.0 also adds it by its address
+   alone: `C:apkg source-add SYS:Packages ADDRESS`. It takes the
+   repository's own name and the channel id from that file.
+
    The snapshots' `C:apkg` shows the plan and asks before it changes
    anything; a script passes the plan's digest back with `--confirm DIGEST`
    (newer apkg also accepts `--yes`). An argument it does not know makes it

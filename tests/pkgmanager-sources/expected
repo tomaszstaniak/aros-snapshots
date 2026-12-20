@@ -1,0 +1,6 @@
+# Checks the run script must report; guest-test.py fails any that is missing.
+system-root-is-managed
+applications-root-is-ready
+system-root-names-its-update-source
+applications-root-names-no-system-source
+applications-root-lists-its-sources

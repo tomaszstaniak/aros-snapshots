@@ -28,6 +28,7 @@ pkgmanager_aros = "bin/PkgManager"
 # Publish `directory` at `endpoint` before you build the ISO.
 [repository]
 name = "Example AROS"
+# publisher = "Example team"   # optional: shown to people who add the repository
 endpoint = "https://example.org/example-aros/packages/x86_64-aros-v1-native"
 directory = "repository"
 packages = ["packages/Welcome"]

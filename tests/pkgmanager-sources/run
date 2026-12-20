@@ -1,0 +1,45 @@
+; The two kinds of source on a system made with the Distribution Kit (a
+; managed snapshot or a distribution): the system root SYS: records where
+; system updates come from, the applications drawer SYS:Packages lists the
+; software sources, and neither takes the other's. PkgManager opens on its
+; System Updates page and is left open for the last picture (end.ppm).
+; Reads only; needs no network.
+FailAt 21
+Echo "started" >RESULTS:started
+apkg --version --details >RESULTS:version.txt
+apkg root-status SYS: >RESULTS:root-sys.txt
+Search >NIL: RESULTS:root-sys.txt "ready" QUIET
+If NOT WARN
+  Echo "PASS system-root-is-managed" >>RESULTS:results.txt
+Else
+  Echo "FAIL system-root-is-managed" >>RESULTS:results.txt
+EndIf
+apkg root-status SYS:Packages >RESULTS:root-apps.txt
+Search >NIL: RESULTS:root-apps.txt "ready" QUIET
+If NOT WARN
+  Echo "PASS applications-root-is-ready" >>RESULTS:results.txt
+Else
+  Echo "FAIL applications-root-is-ready" >>RESULTS:results.txt
+EndIf
+apkg system-source SYS: >RESULTS:system-source.txt
+If NOT WARN
+  Echo "PASS system-root-names-its-update-source" >>RESULTS:results.txt
+Else
+  Echo "FAIL system-root-names-its-update-source" >>RESULTS:results.txt
+EndIf
+apkg system-source SYS:Packages >RESULTS:apps-system-source.txt *>RESULTS:apps-system-source-errors.txt
+If WARN
+  Echo "PASS applications-root-names-no-system-source" >>RESULTS:results.txt
+Else
+  Echo "FAIL applications-root-names-no-system-source" >>RESULTS:results.txt
+EndIf
+apkg source-list SYS:Packages >RESULTS:source-list.txt
+If NOT WARN
+  Echo "PASS applications-root-lists-its-sources" >>RESULTS:results.txt
+Else
+  Echo "FAIL applications-root-lists-its-sources" >>RESULTS:results.txt
+EndIf
+Type SYS:S/Release >RESULTS:release.txt
+Run >NIL: SYS:Utilities/PkgManager --system-updates --no-auto
+Wait 25
+Echo "done" >RESULTS:done

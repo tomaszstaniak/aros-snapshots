@@ -35,7 +35,8 @@ to the configuration file):
                                    # may resolve nowhere (https://x.invalid)
 
     [repository]                   # optional: your own software repository
-    name = "Example AROS"
+    name = "Example AROS"          # what users see; also written to channels.json
+    publisher = "Example team"     # optional
     endpoint = "https://..."       # where you publish `directory`
     directory = "repository"       # written here, signed with your keys
     packages = ["packages/Welcome"]   # drawers, each with DRAWER.arospkg.toml beside it
@@ -1081,6 +1082,12 @@ def build_repository(c, base, apkg, apkg_src, keys, ids):
             '--authority', authority, '--runtime', 'native', '--engine', apkg, quiet=True)
         run(sys.executable, apkg_src / 'tools/apkg-channel', pkg, '--directory', directory,
             '--id', channel_id, '--sign', keys / 'channel.key', '--engine', apkg, quiet=True)
+    # What `apkg source-add ROOT ADDRESS` and PkgManager's Add read at the
+    # repository's address: its name and its channel (apkg 1.0).
+    doc = {'name': r['name'], 'channels': {TARGET: {'endpoint': r['endpoint'], 'id': channel_id}}}
+    if r.get('publisher'):
+        doc['publisher'] = r['publisher']
+    (directory / 'channels.json').write_text(json.dumps(doc, indent=1, sort_keys=True) + '\n')
     policy = {'body': {'authorities': [{'id': authority, 'keys': [{'algorithm': 'ed25519',
                                                                    'public_key': public_key(apkg, key)}]}],
                        'channels': [{'id': channel_id, 'keys': [{'algorithm': 'ed25519',
