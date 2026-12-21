@@ -3,13 +3,15 @@
 ; another disk, as a USB stick made with InstallAROS is used to install
 ; on a hard disk. The fourth disk (ATA unit 1) is the target.
 ;
-; InstallAROS is not driven here: its copy stage is done as it does it
-; (workbench/tools/InstallAROS, ia_stageclass.c): the core drawers boot C
-; Classes Devs Fonts L Libs Locale Prefs Rexxc S Storage System Tools
-; Utilities WBStartup and AROS.boot, without boot/grub,
-; Prefs/Env-Archive/EXTRASPATH, DEVELPATH and SYS/Packages/Developer, then
-; INSTALLEDSYS set to the target's device and PROGDIR:InstallAROS-Post-
-; Install (SYS:Tools) run. The target is checked from this system.
+; InstallAROS is not driven here: its stages are done as it does them and
+; in its order (workbench/tools/InstallAROS, ia_stageclass.c and
+; ia_bootloader.c): the core drawers boot C Classes Devs Fonts L Libs Locale
+; Prefs Rexxc S Storage System Tools Utilities WBStartup with their icons
+; and AROS.boot, without boot/grub, Prefs/Env-Archive/EXTRASPATH, DEVELPATH
+; and SYS/Packages/Developer; the extras Demos and Extras; boot/grub and
+; GRUB 2 written to the disk; then INSTALLEDSYS set to the target's device
+; and PROGDIR:InstallAROS-Post-Install (SYS:Tools) run. The target is
+; checked from this system.
 FailAt 21
 Stack 8388608
 Execute testinput:settings
@@ -30,24 +32,72 @@ Format DRIVE=TGT: NAME=Target QUICK NOICONS <NIL: >RESULTS:format.txt
 Echo "format $RC" >>RESULTS:rc.txt
 List SYS: LFORMAT "%n" >RESULTS:source-top.txt
 C:apkg >RESULTS:source-list.txt list SYS:Packages
-; InstallAROS's copy stage.
+; InstallAROS's stages in its order (as tests/two-stage/common/install-from-sys).
 Echo "begin copy" >>RESULTS:steps.txt
 Copy SYS:boot TGT:boot ALL QUIET
+If EXISTS SYS:boot.info
+  Copy SYS:boot.info TGT:boot.info QUIET
+EndIf
 Copy SYS:C TGT:C ALL QUIET
+If EXISTS SYS:C.info
+  Copy SYS:C.info TGT:C.info QUIET
+EndIf
 Copy SYS:Classes TGT:Classes ALL QUIET
+If EXISTS SYS:Classes.info
+  Copy SYS:Classes.info TGT:Classes.info QUIET
+EndIf
 Copy SYS:Devs TGT:Devs ALL QUIET
+If EXISTS SYS:Devs.info
+  Copy SYS:Devs.info TGT:Devs.info QUIET
+EndIf
 Copy SYS:Fonts TGT:Fonts ALL QUIET
+If EXISTS SYS:Fonts.info
+  Copy SYS:Fonts.info TGT:Fonts.info QUIET
+EndIf
 Copy SYS:L TGT:L ALL QUIET
+If EXISTS SYS:L.info
+  Copy SYS:L.info TGT:L.info QUIET
+EndIf
 Copy SYS:Libs TGT:Libs ALL QUIET
+If EXISTS SYS:Libs.info
+  Copy SYS:Libs.info TGT:Libs.info QUIET
+EndIf
 Copy SYS:Locale TGT:Locale ALL QUIET
+If EXISTS SYS:Locale.info
+  Copy SYS:Locale.info TGT:Locale.info QUIET
+EndIf
 Copy SYS:Prefs TGT:Prefs ALL QUIET
+If EXISTS SYS:Prefs.info
+  Copy SYS:Prefs.info TGT:Prefs.info QUIET
+EndIf
 Copy SYS:Rexxc TGT:Rexxc ALL QUIET
+If EXISTS SYS:Rexxc.info
+  Copy SYS:Rexxc.info TGT:Rexxc.info QUIET
+EndIf
 Copy SYS:S TGT:S ALL QUIET
+If EXISTS SYS:S.info
+  Copy SYS:S.info TGT:S.info QUIET
+EndIf
 Copy SYS:Storage TGT:Storage ALL QUIET
+If EXISTS SYS:Storage.info
+  Copy SYS:Storage.info TGT:Storage.info QUIET
+EndIf
 Copy SYS:System TGT:System ALL QUIET
+If EXISTS SYS:System.info
+  Copy SYS:System.info TGT:System.info QUIET
+EndIf
 Copy SYS:Tools TGT:Tools ALL QUIET
+If EXISTS SYS:Tools.info
+  Copy SYS:Tools.info TGT:Tools.info QUIET
+EndIf
 Copy SYS:Utilities TGT:Utilities ALL QUIET
+If EXISTS SYS:Utilities.info
+  Copy SYS:Utilities.info TGT:Utilities.info QUIET
+EndIf
 Copy SYS:WBStartup TGT:WBStartup ALL QUIET
+If EXISTS SYS:WBStartup.info
+  Copy SYS:WBStartup.info TGT:WBStartup.info QUIET
+EndIf
 Copy SYS:AROS.boot TGT:AROS.boot QUIET
 If EXISTS TGT:boot/grub
   Delete >NIL: TGT:boot/grub ALL QUIET FORCE
@@ -62,6 +112,25 @@ If EXISTS TGT:Prefs/Env-Archive/SYS/Packages/Developer
   Delete >NIL: TGT:Prefs/Env-Archive/SYS/Packages/Developer QUIET FORCE
 EndIf
 Echo "end copy" >>RESULTS:steps.txt
+Echo "begin extras" >>RESULTS:steps.txt
+If EXISTS SYS:Demos
+  Copy SYS:Demos TGT:Demos ALL QUIET
+  If EXISTS SYS:Demos.info
+    Copy SYS:Demos.info TGT:Demos.info QUIET
+  EndIf
+EndIf
+If EXISTS SYS:Extras
+  Copy SYS:Extras TGT:Extras ALL QUIET
+  If EXISTS SYS:Extras.info
+    Copy SYS:Extras.info TGT:Extras.info QUIET
+  EndIf
+EndIf
+Echo "end extras" >>RESULTS:steps.txt
+Echo "begin grub" >>RESULTS:steps.txt
+Copy SYS:boot/grub TGT:boot/grub ALL QUIET
+C:Install-grub2 DEVICE "ata.device" UNIT 1 GRUB "TGT:boot/grub" >RESULTS:grub.txt
+Echo "grub $RC" >>RESULTS:rc.txt
+Echo "end grub" >>RESULTS:steps.txt
 SetEnv INSTALLEDSYS TGT:
 If EXISTS SYS:Tools/InstallAROS-Post-Install
   Echo "begin postinstall" >>RESULTS:steps.txt
