@@ -53,7 +53,7 @@ the aros-snapshots commit of the scripts. `SHA256SUMS` covers every file.
 
 ## Getting the kit
 
-Distribution Kit 1.0.0 is being prepared for release. It will be at
+Distribution Kit 1.0.0 is at
 
 - https://github.com/tomaszstaniak/aros-snapshots/releases/download/kit-1.0.0/aros-distribution-kit-1.0.0.tar.gz
 - https://github.com/tomaszstaniak/aros-snapshots/releases/download/kit-1.0.0/aros-distribution-kit-1.0.0.tar.gz.sha256

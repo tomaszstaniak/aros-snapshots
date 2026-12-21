@@ -7,9 +7,15 @@ name: Test recovering an installed system from a boot ISO
 # variant starts a boot ISO with its own throwaway copy attached, repairs
 # (or updates) with what that medium offers, and the copy is started from
 # its own disk with the ISO detached and checked (tests/iso-recovery):
-#   same-net      ISO of the same release, server reachable: repair
-#   same-offline  ISO of the same release, no network: repair from the
-#                 system's own store
+#   same-net      ISO of the same release, server reachable: repair, then
+#                 the disk starts on its own
+#   offline-refused  ISO of the same release, no network and no copy of the
+#                 channel: an installed system keeps no copies of the
+#                 system's own files, so the repair is refused, says why
+#                 and changes no file on the disk
+#   offline-channel  ISO of the same release, no network, a copy of the
+#                 channel on another medium (CHANNEL=): repair, then the
+#                 disk starts on its own
 #   nostore       ISO of the same release, the store gone too: offline
 #                 refused, then repaired from the server
 #   newer-net     ISO of the next release: an UPDATE to it, then repair
@@ -23,7 +29,10 @@ on:
     inputs:
       kit_url:
         description: The published kit (its .sha256 beside it)
-        default: https://github.com/tomaszstaniak/aros-snapshots/releases/download/kit-0.9.0-rc2/aros-distribution-kit-0.9.0-rc2.tar.gz
+        default: https://github.com/tomaszstaniak/aros-snapshots/releases/download/kit-1.0.0/aros-distribution-kit-1.0.0.tar.gz
+      kit_run:
+        description: A kit.yml run whose kit artifact is used instead of kit_url (a candidate)
+        default: ''
       first:
         description: Snapshot of 1.0
         default: snapshot-20261212-7cb8a16d
@@ -115,10 +124,16 @@ jobs:
         shell: bash
         run: |
           m="$ROOT/maintainer"; mkdir -p "$m/kit" && cd "$m/kit"
-          curl -fsSL -o kit.tar.gz "${{ inputs.kit_url }}"; curl -fsSL -o kit.tar.gz.sha256 "${{ inputs.kit_url }}.sha256"
-          echo "$(cut -d' ' -f1 kit.tar.gz.sha256)  kit.tar.gz" | sha256sum -c -
+          if [ -n "${{ inputs.kit_run }}" ]; then
+            gh run download "${{ inputs.kit_run }}" -R "$GITHUB_REPOSITORY" -p "aros-distribution-kit-*" -D dl
+            find dl -name "aros-distribution-kit-*.tar.gz" -exec cp {} kit.tar.gz \;
+            echo "- kit: the artifact of run ${{ inputs.kit_run }} (a candidate), sha256 $(sha256sum kit.tar.gz | cut -c1-64)" >> "$GITHUB_STEP_SUMMARY"
+          else
+            curl -fsSL -o kit.tar.gz "${{ inputs.kit_url }}"; curl -fsSL -o kit.tar.gz.sha256 "${{ inputs.kit_url }}.sha256"
+            echo "$(cut -d' ' -f1 kit.tar.gz.sha256)  kit.tar.gz" | sha256sum -c -
+            echo "- kit: ${{ inputs.kit_url }}" >> "$GITHUB_STEP_SUMMARY"
+          fi
           tar -xzf kit.tar.gz; kit=$(echo "$m"/kit/aros-distribution-kit-*/ | sed 's#/$##'); (cd "$kit" && sha256sum -c --quiet SHA256SUMS)
-          echo "- kit: ${{ inputs.kit_url }}" >> "$GITHUB_STEP_SUMMARY"
           cd "$m"; cp -R "$kit/example" my-distribution; d=my-distribution
           sed -i "s/^snapshot = .*/snapshot = \"${{ inputs.first }}\"/" $d/distribution.toml
           printf 'Notes that release 1.1 drops.\n' > $d/overlay/S/Example-Notes
@@ -192,21 +207,25 @@ jobs:
         run: |
           accel=tcg; if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; accel=kvm; fi
           s="--summary $GITHUB_STEP_SUMMARY"
-          want='${{ inputs.variants }}'; want=${want:-'["same-net","same-offline","nostore","newer-net","snapshot-iso"]'}
+          want='${{ inputs.variants }}'; want=${want:-'["same-net","offline-refused","offline-channel","nostore","newer-net","snapshot-iso"]'}
           fails=0
-          for v in same-net same-offline nostore newer-net snapshot-iso; do
+          for v in same-net offline-refused offline-channel nostore newer-net snapshot-iso; do
             echo "$want" | grep -q "\"$v\"" || continue
             case $v in
               newer-net) iso=$(ls "$ROOT"/maintainer/out-1.1/*.iso); ver=1.1; www=1.1; nic="--nic rtl8139" ;;
               snapshot-iso) iso=$(ls "$ROOT"/snapiso/*.iso); ver=1.0; www=1.0; nic="--nic rtl8139" ;;
-              same-offline) iso=$(ls "$ROOT"/maintainer/out-1.0/*.iso); ver=1.0; www=1.0; nic="" ;;
+              offline-refused|offline-channel) iso=$(ls "$ROOT"/maintainer/out-1.0/*.iso); ver=1.0; www=1.0; nic="" ;;
               *) iso=$(ls "$ROOT"/maintainer/out-1.0/*.iso); ver=1.0; www=1.0; nic="--nic rtl8139" ;;
             esac
             rm -rf "$ROOT/www/system" && cp -R "$ROOT/www-$www/system" "$ROOT/www/system"
             cp "$ROOT/damaged.img" "$ROOT/$v.img"
             "$ROOT/stage.sh" $v $v $ver; "$ROOT/stage.sh" after-$v after $ver
+            # The copy of the channel a machine without a network is given.
+            [ $v = offline-channel ] && cp -R "$ROOT/www-$www/system" "$ROOT/in-$v/channel"
             python3 scripts/guest-test.py --iso "$iso" --tests "$ROOT/in-$v" --attach "$ROOT/$v.img" $nic \
               --out "$ROOT/results/$v" --accel "$accel" --run-timeout 1800 --title "Recovery $v: from the boot ISO" $s || fails=$((fails+1))
+            # A refused repair leaves the disk damaged: it is not started.
+            [ $v = offline-refused ] && continue
             python3 scripts/install-test.py --run-on-disk "$ROOT/$v.img" --tests-input "$ROOT/in-after-$v" --name after \
               --title "Recovery $v: started from its own disk, ISO detached" --out "$ROOT/results/after-$v" --accel "$accel" $s || fails=$((fails+1))
             python3 - "$ROOT/results/damage/damage/state-before.txt" "$ROOT/results/after-$v/after/state-after.txt" \

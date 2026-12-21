@@ -1,0 +1,27 @@
+; From the boot ISO of the same release, without a network and without a
+; copy of the channel: an installed system keeps no copies of the system's
+; own files, so both the plain repair and S:apkg-repair-system must refuse,
+; say why and leave every file on the disk as it was. The disk stays
+; damaged; it is not started afterwards.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute testinput:settings
+C:apkg >RESULTS:verify-damaged.txt verify AROS: aros-base --strict
+Echo "TOTALS damage-seen-from-the-iso verify-damaged.txt 1 0" >>RESULTS:results.txt
+List AROS: ALL FILES LFORMAT "%P%N %L %D %T" >RESULTS:files-before.txt
+C:apkg >RESULTS:repair-out.txt *>RESULTS:repair-err.txt repair AROS: aros-base --yes
+Set offrc $RC
+Echo "status=$offrc." >RESULTS:repair-status.txt
+Echo "LACKS repair-without-channel-refused repair-status.txt status=0." >>RESULTS:results.txt
+Join RESULTS:repair-out.txt RESULTS:repair-err.txt AS RESULTS:repair-said.txt
+Echo "CONTAINS refusal-says-the-store-holds-no-bytes repair-said.txt store holds no bytes" >>RESULTS:results.txt
+Execute SYS:S/apkg-repair-system AROS: >RESULTS:script-said.txt
+Set scrrc $RC
+Echo "status=$scrrc." >RESULTS:script-status.txt
+Echo "LACKS repair-command-without-network-refused script-status.txt status=0." >>RESULTS:results.txt
+List AROS: ALL FILES LFORMAT "%P%N %L %D %T" >RESULTS:files-after.txt
+Echo "SAME no-file-on-the-disk-changed files-before.txt files-after.txt" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-still-damaged.txt verify AROS: aros-base --strict
+Echo "TOTALS still-damaged-nothing-repaired verify-still-damaged.txt 1 0" >>RESULTS:results.txt
+Echo "done" >RESULTS:done

@@ -1,0 +1,19 @@
+; From the boot ISO of the same release, without a network: an installed
+; system keeps no copies of the system's own files, so the repair reads
+; them from a copy of the distribution's channel on another medium, here a
+; drawer of the test medium (CHANNEL=), as a machine without a network
+; would. The disk is then started on its own (tests/iso-recovery/after).
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute testinput:settings
+C:apkg >RESULTS:verify-damaged.txt verify AROS: aros-base --strict
+Echo "TOTALS damage-seen-from-the-iso verify-damaged.txt 1 0" >>RESULTS:results.txt
+Execute SYS:S/apkg-repair-system AROS: CHANNEL=TESTINPUT:channel
+Set reprc $RC
+Echo "status=$reprc." >RESULTS:repair-status.txt
+Echo "CONTAINS repaired-offline-from-a-channel-copy repair-status.txt status=0." >>RESULTS:results.txt
+C:apkg >RESULTS:verify-repaired.txt verify AROS: aros-base --strict
+Echo "VERIFY repaired-same-version verify-repaired.txt aros-base $ver" >>RESULTS:results.txt
+C:apkg >NIL: flush AROS:
+Echo "done" >RESULTS:done

@@ -18,8 +18,7 @@ ISO, SDK, sources, file list, manifest and checksums. PC releases are
 called `snapshot-YYYYMMDD-commit`, Raspberry Pi releases
 `raspi-snapshot-YYYYMMDD-commit`. Since 20261210 the PC ISO contains
 `C:apkg`. The managed snapshot `snapshot-20261213-ac8f8469-r2` carries
-apkg 1.0.0 as `C:apkg` and is managed by apkg; it is being prepared for
-release, like Distribution Kit 1.0.0.
+apkg 1.0.0 as `C:apkg` and is managed by apkg.
 
 You can also use an AROS you built yourself: put `iso = "your-aros.iso"`
 in place of `snapshot` in `distribution.toml`, and the kit packs your
@@ -30,9 +29,8 @@ distribution.
 
 ### 2. Which snapshot do I choose?
 
-The managed snapshot `snapshot-20261213-ac8f8469-r2` once it is
-published: its installed systems are managed by apkg from the first start.
-Or a reference snapshot (named `YYYY.MM`; the first one is not published
+The managed snapshot `snapshot-20261213-ac8f8469-r2`: its installed
+systems are managed by apkg from the first start. Or a reference snapshot (named `YYYY.MM`; the first one is not published
 yet), if you want a base that many others use too and that stays
 downloadable for at least twelve months. A nightly, if
 you need a fix that came later. Either way, read the checks the snapshot
@@ -72,8 +70,7 @@ Download the kit, copy its `example/` drawer, edit `distribution.toml` and
 run `build-distribution.sh`. The kit brings the AROS builds of apkg and
 PkgManager, so you build neither AROS nor apkg. Its `README.md` walks
 through the first build and the next release. The kit is tested on Linux
-(Ubuntu 24.04); it does not run on macOS. Distribution Kit 1.0.0 is being
-prepared for release; it will be published at:
+(Ubuntu 24.04); it does not run on macOS. Distribution Kit 1.0.0 is at:
 [aros-distribution-kit-1.0.0.tar.gz](https://github.com/tomaszstaniak/aros-snapshots/releases/download/kit-1.0.0/aros-distribution-kit-1.0.0.tar.gz)
 ([checksum](https://github.com/tomaszstaniak/aros-snapshots/releases/download/kit-1.0.0/aros-distribution-kit-1.0.0.tar.gz.sha256),
 [release notes](https://github.com/tomaszstaniak/aros-snapshots/releases/tag/kit-1.0.0)).
@@ -388,6 +385,11 @@ and stops without reporting success; repair the application on the stick
 (`apkg repair SYS:Packages NAME`) and install again. A stick whose own
 installation of apkg was not finished cannot be installed from.
 
+Both installations are tested in QEMU, not yet on physical computers. A
+computer starts AROS from a stick only if AROS's USB drivers work with its
+USB controller; on some PCs AROS sets a controller up twice and then finds
+no USB devices ([AROS issue 2858](https://github.com/aros-development-team/AROS/issues/2858)).
+
 ## When an installed system does not start
 
 The boot ISO of the same or a newer release is the rescue system. Start it
@@ -419,7 +421,8 @@ and a drawer with a copy of your channel.
   (it stops with status 6); do not rely on it.
 - Writing the ISO onto a USB stick with dd (Rufus in DD mode) does not
   start AROS: the stick's boot menu comes, then AROS waits for a boot
-  medium, as it reads ISO9660 only from CD and DVD drives. Install onto the
+  medium, as it reads ISO9660 only from CD and DVD drives
+  ([AROS issue 2785](https://github.com/aros-development-team/AROS/issues/2785)). Install onto the
   stick with InstallAROS from a virtual machine instead (see Installing
   from a USB stick).
 - The trust policy of an installed system does not change through an

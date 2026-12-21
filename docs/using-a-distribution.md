@@ -27,19 +27,41 @@ Execute SYS:System/apkg/Finish SYS:
 
 ### From a USB stick
 
-To install onto a computer from a USB stick, start the ISO in a virtual
-machine and install with InstallAROS onto the stick. Then start the
-computer from the stick and install with InstallAROS onto its hard disk,
-as from the ISO. The applications installed on the stick come along (also
-ones you added or updated there), set up again from the stick's copies
-without a network; your own files in their drawers and their changed
-settings stay on the stick. The stick is not changed and can install more
+A computer without a CD or DVD drive is installed in two stages: first
+onto a USB stick, then from the stick onto the computer's hard disk.
+
+**1. Prepare the stick.** Start the distribution's ISO in a virtual
+machine (for example QEMU) with the stick passed through to it, and install
+with InstallAROS onto the stick, as onto a hard disk. If you want, start
+the stick in the virtual machine and add, update or remove applications on
+it before you use it as an installer.
+
+**2. Install from the stick onto the hard disk.** Start the computer from
+the stick and install with InstallAROS onto its hard disk, as from the ISO.
+Nothing else needs to be run. The applications installed on the stick come
+along (also ones you added or updated there, not ones you removed), set up
+again from the stick's copies without a network. Your own files in their
+drawers, their changed settings, PkgManager's cache and the stick's
+history stay on the stick. The stick is not changed and can install more
+computers. If an application on the stick is damaged, the installation
+names it in `SYS:System/apkg/finish.log` on the hard disk and does not
+report success: repair it on the stick
+(`C:apkg repair SYS:Packages NAME`) and install again.
+
+Both stages are tested in QEMU. They are not yet tested on physical
 computers.
 
-Writing the ISO itself onto a stick (for example with Rufus in DD mode)
-does not work yet: the computer starts the stick's boot menu, but AROS then
-waits for a boot medium, because it reads an ISO9660 file system only from
-CD and DVD drives.
+**What the computer must support.** AROS starts from the stick only if
+its USB drivers can work with the computer's USB controller. On some PCs
+AROS sets up a USB controller twice and then finds no USB devices, so it
+cannot start from a stick there
+([AROS issue 2858](https://github.com/aros-development-team/AROS/issues/2858)).
+
+**Writing the ISO onto a stick does not work yet.** With dd or Rufus in
+DD mode the computer starts the stick's boot menu, but AROS then waits for
+a boot medium, because it reads an ISO9660 file system only from CD and
+DVD drives ([AROS issue 2785](https://github.com/aros-development-team/AROS/issues/2785)).
+Prepare the stick with InstallAROS as in step 1 instead.
 
 ## Which system you have
 
