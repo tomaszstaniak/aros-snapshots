@@ -1424,9 +1424,12 @@ def has_apkg_usage(tree, text):
 
 def has_strict_verify(tree):
     """Whether the shipped C:apkg has `verify --strict`, which fails on a
-    changed or missing file; plain verify reports them with status 0."""
+    changed or missing file; plain verify reports them with status 0. The
+    usage line reads `verify ROOT NAME [--strict]`, and from apkg 1.0 on
+    `verify ROOT NAME|--all [--strict]`."""
     binary = tree / 'C/apkg'
-    return binary.is_file() and b'verify ROOT NAME [--strict]' in binary.read_bytes()
+    return binary.is_file() and re.search(rb'verify ROOT NAME(\|--all)? \[--strict\]',
+                                          binary.read_bytes()) is not None
 
 
 def has_root_renew(tree):
@@ -1471,6 +1474,10 @@ def make_seed(tree, c, apkg_src, has_apkg_package):
                 if_copied=' --if-copied' if has_apkg_usage(tree, b'[--if-copied]') else '')
     fill['flush'] = FLUSH_STEP.format(**fill) if has_apkg_usage(tree, b'flush PATH') else NO_FLUSH_STEP
     renew = has_root_renew(tree)
+    if renew and not fill['strict']:
+        # Every apkg with root-renew has verify --strict; without it Finish
+        # would take files that do not match their packages for good ones.
+        sys.exit('C:apkg has root-renew but its verify --strict was not found; Finish could not tell a damaged file')
     identity = (IDENTITY_STEP if renew else NO_IDENTITY_STEP).format(**fill)
     verify_apkg = VERIFY_APKG.format(**fill) if has_apkg_package else ''
     apps = sorted(installed(tree / 'Packages')) if (tree / 'Packages/.apkg').exists() else []
@@ -1607,6 +1614,10 @@ def main():
         say('copying the overlay')
         shutil.copytree(path('overlay'), tree, dirs_exist_ok=True)
         c['_overlay_extras'] = overlay_extras(path('overlay'))
+        tops = sorted({e.split('/')[0] for e in c['_overlay_extras']})
+        if tops and a.without_post_install:
+            sys.exit(f"--without-post-install: the overlay puts {', '.join(tops)} at the top of SYS:, which "
+                     'InstallAROS does not copy; only the post-install step brings it to the new disk')
         if c['_overlay_extras']:
             say(f"{len(c['_overlay_extras'])} files and drawers of the overlay at the top of SYS: are copied by Finish"
                 ' (InstallAROS leaves them out)')

@@ -130,6 +130,16 @@ jobs:
           n="$ROOT/example-nopost"
           cp -R "$ROOT/example-pristine" "$n"
           mkdir -p "$n/example-1.0-work" "$ROOT/nopost" && cp -R "$ROOT/example-first/example-1.0-work/cache" "$n/example-1.0-work/"
+          # Without the post-install step nothing brings the overlay's
+          # Documentation drawer (which InstallAROS does not copy) to the
+          # disk: the build refuses and names it, and goes on without it.
+          if python3 scripts/make-distribution.py "$n/distribution.toml" "$ROOT/nopost/example-1.0.iso" --local-repository \
+            --without-post-install --work "$n/example-1.0-work" > "$ROOT/make-1.0-nopost-refused.log" 2>&1; then
+            echo "the build without the post-install step took an overlay drawer InstallAROS leaves out" >&2; exit 1
+          fi
+          grep -q "the overlay puts Documentation at the top of SYS:" "$ROOT/make-1.0-nopost-refused.log"
+          echo "- Without the post-install step the build refuses the overlay's Documentation drawer and names it." >> "$GITHUB_STEP_SUMMARY"
+          rm -rf "$n/overlay/Documentation"
           python3 scripts/make-distribution.py "$n/distribution.toml" "$ROOT/nopost/example-1.0.iso" --local-repository \
             --without-post-install --work "$n/example-1.0-work" > "$ROOT/make-1.0-nopost.log"
 

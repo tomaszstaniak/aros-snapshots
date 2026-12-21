@@ -269,11 +269,15 @@ jobs:
                       ids[f'{d.rsplit("/", 1)[-1]}/{f}'] = json.load(open(f'{d}/{f}'))['body']['root_id']
                   except (OSError, ValueError, KeyError):
                       pass
-          own = {k: v for k, v in ids.items() if 'two-prepare' in k or 'target-' in k}
+          own = {k: v for k, v in ids.items()
+                 if k.startswith('two-prepare/stick-') or k.split('/')[-1].startswith('target-')}
+          # The stick's copies the third disk's test was given are the same two.
+          ok_stick = all(v == ids.get('two-prepare/' + k.split('/')[-1]) for k, v in ids.items()
+                         if k.startswith('two-target-third/stick-'))
           print('### Root identities of the stick and both hard disks')
           for k, v in sorted(own.items()):
               print(f'- {k}: {v}')
-          ok = len(own) == 6 and len(set(own.values())) == 6
+          ok = len(own) == 6 and len(set(own.values())) == 6 and ok_stick
           print(f'- six roots, six identities: {ok}')
           sys.exit(0 if ok else 1)
           PY
