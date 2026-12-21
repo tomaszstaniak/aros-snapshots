@@ -49,10 +49,10 @@ on:
         default: public
       public_pyz:
         description: The published apkg-pack (SHA256SUMS beside it)
-        default: https://github.com/tomaszstaniak/arospkg/releases/download/apkg-pack-v0.3.0-rc2/apkg-pack-0.3.0-rc2.pyz
+        default: https://github.com/tomaszstaniak/arospkg/releases/download/apkg-pack-v0.3.0/apkg-pack-0.3.0.pyz
       candidate_version:
         description: The version a candidate is built as
-        default: 0.3.0-rc2
+        default: 0.3.0
       apkg_ref:
         description: Commit of the apkg repository in .github/apkg-repo (empty for .github/apkg-ref)
         default: ''

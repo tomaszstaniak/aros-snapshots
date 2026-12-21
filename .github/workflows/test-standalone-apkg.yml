@@ -145,7 +145,7 @@ jobs:
           [ -n "$ver" ]
           cd "$GITHUB_WORKSPACE"
           curl -fsSL -o "$ROOT/apkg-pack.pyz" \
-            https://github.com/tomaszstaniak/arospkg/releases/download/apkg-pack-v0.3.0-rc2/apkg-pack-0.3.0-rc2.pyz
+            https://github.com/tomaszstaniak/arospkg/releases/download/apkg-pack-v0.3.0/apkg-pack-0.3.0.pyz
           python3 tests/standalone-apkg/prepare.py source --engine-source "$ROOT/arospkg/engine" --arospkg "$ROOT/arospkg" \
             --pyz "$ROOT/apkg-pack.pyz" --work "$ROOT/testsrc" | tee -a "$GITHUB_STEP_SUMMARY"
           # A Snapshots channel copy of the installed snapshot, for case c.
