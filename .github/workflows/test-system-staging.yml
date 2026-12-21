@@ -165,7 +165,7 @@ jobs:
             echo "- **Known issue:** system-boot failed (experimental, documented as not working on AROS x86_64 ABIv1 yet); staging on the running system passed" >> "$GITHUB_STEP_SUMMARY"
           fi
           { echo "### system= lines and return codes"; echo '```'
-            for f in $(find "$r" -name '*.txt' | sort); do grep -H -E '^(system=|rc=|status=)' "$f" | sed "s#$r/##"; done
+            for f in $(find "$r" -name '*.txt' | sort); do { grep -H -E '^(system=|rc=|status=)' "$f" || true; } | sed "s#$r/##"; done
             echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Keep the results
