@@ -1,19 +1,88 @@
 #!/bin/bash
 # Four publications of a made-up system into a local stand-in for the
-# channel server, keeping two builds; then the channel is checked.
+# channel server, keeping two builds; then the channel is checked. After
+# that, everything that must stop a publication: the server's drawer and
+# the public drawer are compared before and after each of them.
 set -eu
 apkg=$1; work=$2
 here=$(cd "$(dirname "$0")/../.." && pwd)
-rm -rf "$work" && mkdir -p "$work/server/nightly"
-export CHANNEL_KEYS=$("$here/scripts/make-channel-keys.sh" "$apkg" "$work/keys" pc-x86_64 raspi-aarch64)
-export CHANNEL_LOCAL=$work/server CHANNEL_KEEP=2
-for v in 20261201 20261202 20261203 20261204; do
-  tree=$work/tree-$v
+rm -rf "$work" && mkdir -p "$work/server/nightly" "$work/elsewhere"
+CHANNEL_KEYS=$("$here/scripts/make-channel-keys.sh" "$apkg" "$work/keys" pc-x86_64 raspi-aarch64)
+export CHANNEL_KEYS CHANNEL_LOCAL=$work/server CHANNEL_KEEP=2
+
+serve() {  # <drawer> <file for the port>
+  python3 - "$1" "$2" <<'PY' &
+import functools, http.server, sys
+class H(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *a): pass
+s = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(H, directory=sys.argv[1]))
+open(sys.argv[2], 'w').write(f'{s.server_port}\n')
+s.serve_forever()
+PY
+  pids="$pids $!"
+  for _ in $(seq 50); do [ -s "$2" ] && return; sleep 0.1; done
+  echo "the web server did not start" >&2; exit 1
+}
+pids=; trap 'kill $pids 2>/dev/null || true' EXIT
+serve "$work/server" "$work/port"
+serve "$work/elsewhere" "$work/port2"
+public="http://127.0.0.1:$(cat "$work/port")"
+other="http://127.0.0.1:$(cat "$work/port2")"
+export CHANNEL_PUBLIC=$public
+
+publish() {  # <version> [platform]
+  local tree=$work/tree-$1
   mkdir -p "$tree/C" "$tree/Libs" "$tree/Prefs/Env-Archive"
-  echo "copy $v" > "$tree/C/Copy"
+  echo "copy $1" > "$tree/C/Copy"
   echo "library" > "$tree/Libs/test.library"
-  echo "setting $v" > "$tree/Prefs/Env-Archive/test.prefs"
-  "$here/scripts/channel-publish.sh" nightly pc-x86_64 "$tree" "$v" "$apkg" "$work/publish"
-done
+  echo "setting $1" > "$tree/Prefs/Env-Archive/test.prefs"
+  "$here/scripts/channel-publish.sh" nightly "${2:-pc-x86_64}" "$tree" "$1" "$apkg" "$work/publish"
+}
+state() { (cd "$work" && find server elsewhere -type f -exec shasum -a 256 {} + | sort -k 2; find server elsewhere | sort); }
+failed=0
+refused() {  # <what> <words of the message> <command...>
+  local what=$1 words=$2 rc=0; shift 2
+  state > "$work/state-before"
+  "$@" > "$work/refused.log" 2>&1 || rc=$?
+  state > "$work/state-after"
+  if [ $rc -ne 0 ] && grep -qF "$words" "$work/refused.log" && cmp -s "$work/state-before" "$work/state-after"; then
+    echo "PASS $what: refused, nothing changed"
+  else
+    echo "FAIL $what (status $rc)"; cat "$work/refused.log"; diff "$work/state-before" "$work/state-after" || true; failed=1
+  fi
+}
+
+refused "a first publication that does not say so" "needs CHANNEL_FIRST=yes" publish 20261201
+CHANNEL_FIRST=yes publish 20261201
+for v in 20261202 20261203 20261204; do publish "$v"; done
 python3 "$here/tests/channel/check.py" "$apkg/build/apkg" "$work/server/nightly/pc-x86_64" \
   "$work/keys/identities.json" 20261203 20261204
+
+ch=$work/server/nightly/pc-x86_64
+check() { "$here/scripts/channel-publish.sh" check nightly pc-x86_64 "$work/check"; }
+state > "$work/state-before"; check; state > "$work/state-after"
+if cmp "$work/state-before" "$work/state-after"; then echo "PASS check changes nothing"; else echo "FAIL check changed the channel"; failed=1; fi
+
+CHANNEL_FIRST=yes refused "a first publication into a channel that exists" "already holds this channel" publish 20261205
+mv "$ch/current" "$work/current"
+refused "a channel whose current cannot be read" "cannot be read on the server" publish 20261205
+echo "not a digest" > "$ch/current"
+refused "a current that is not a digest" "is not a digest" publish 20261205
+rm "$ch/current"; mv "$work/current" "$ch/current"
+mv "$ch/snapshots" "$work/snapshots"
+refused "a channel whose snapshot cannot be read" "snapshot current names" publish 20261205
+mv "$work/snapshots" "$ch/snapshots"
+CHANNEL_LOCAL=$work/missing refused "a server without the drawer" "cannot be read on the server" publish 20261205
+CHANNEL_FIRST=yes CHANNEL_LOCAL=$work/missing refused "a first publication, server without the drawer" "drawer cannot be read" publish 20261205
+CHANNEL_PUBLIC=$other refused "a public address served from another place" "not the same place" publish 20261205
+CHANNEL_PUBLIC=$other refused "check, public address served from another place" "not the same place" check
+CHANNEL_PUBLIC=http://127.0.0.1:1 refused "a public address that does not answer" "cannot be checked" publish 20261205
+# An empty server drawer beside a public address that serves the channel.
+mkdir -p "$work/elsewhere/nightly"
+CHANNEL_FIRST=yes CHANNEL_LOCAL=$work/elsewhere refused "a first publication into the wrong drawer" "not the same place" publish 20261205
+
+publish 20261205
+python3 "$here/tests/channel/check.py" "$apkg/build/apkg" "$ch" "$work/keys/identities.json" 20261204 20261205
+CHANNEL_FIRST=yes publish 20261205 raspi-aarch64
+if [ -f "$work/server/nightly/raspi-aarch64/current" ]; then echo "PASS a second platform beside the first"; else echo "FAIL a second platform"; failed=1; fi
+exit $failed

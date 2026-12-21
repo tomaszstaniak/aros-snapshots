@@ -1,8 +1,9 @@
 name: Test the channel publisher
 
 # scripts/channel-publish.sh against a local drawer standing in for the
-# server, with throwaway keys and small made-up systems: four publications
-# with two builds kept, then apkg reads the channel.
+# server, with throwaway keys and small made-up systems: publications with
+# two builds kept, apkg reads the channel, and every case that must stop a
+# publication leaves the server as it was.
 on:
   workflow_dispatch:
   push:
@@ -26,5 +27,5 @@ jobs:
         run: |
           "$GITHUB_WORKSPACE/scripts/fetch-apkg.sh" "$RUNNER_TEMP/apkg" "$APKG_REF" >/dev/null && cd "$RUNNER_TEMP/apkg"
           make -s build/apkg
-      - name: Publish four builds and check the channel
+      - name: Publish builds, check the channel and what stops a publication
         run: tests/channel/run.sh "$RUNNER_TEMP/apkg" "$RUNNER_TEMP/work"

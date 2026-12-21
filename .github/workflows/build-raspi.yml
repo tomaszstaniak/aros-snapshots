@@ -72,6 +72,22 @@ jobs:
           if [ "$REV" -gt 1 ] && [ -z "${{ inputs.reason }}" ]; then echo "::error::a revision needs a reason"; exit 1; fi
           echo "APKG_REF=${ref:-$(cat .github/apkg-ref-nightly)}" >> "$GITHUB_ENV"
 
+      # Before hours of building: the channel on the server can be read and is
+      # the one the public address serves.
+      - name: Check the nightly channel
+        if: vars.CHANNEL_HOST != '' && ((github.event_name == 'schedule' && vars.NIGHTLY_PUBLISH == 'true') || inputs.publish)
+        env:
+          CHANNEL_SSH_KEY: ${{ secrets.CHANNEL_SSH_KEY }}
+          CHANNEL_KNOWN_HOSTS: ${{ vars.CHANNEL_KNOWN_HOSTS }}
+          CHANNEL_HOST: ${{ vars.CHANNEL_HOST }}
+          CHANNEL_USER: ${{ vars.CHANNEL_USER }}
+          CHANNEL_PUBLIC: ${{ vars.SNAPSHOTS_CHANNEL_BASE }}
+        run: |
+          set -o pipefail
+          for p in "$TARGET" "$TARGET-smp"; do
+            scripts/channel-publish.sh check nightly "$p" "$RUNNER_TEMP/channel-check" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+
       - name: Fetch sources
         id: src
         env:
@@ -489,8 +505,10 @@ jobs:
           CHANNEL_KNOWN_HOSTS: ${{ vars.CHANNEL_KNOWN_HOSTS }}
           CHANNEL_HOST: ${{ vars.CHANNEL_HOST }}
           CHANNEL_USER: ${{ vars.CHANNEL_USER }}
+          CHANNEL_PUBLIC: ${{ vars.SNAPSHOTS_CHANNEL_BASE }}
           ADDED: ${{ steps.release.outputs.added }}
         run: |
+          set -o pipefail
           scripts/fetch-apkg.sh "$ROOT/apkg" "$APKG_REF" "$APKG_REPO"
           for v in $ADDED; do
             platform=$TARGET$([ "$v" = smp ] && echo -smp || true)

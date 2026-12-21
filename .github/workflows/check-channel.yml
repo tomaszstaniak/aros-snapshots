@@ -1,0 +1,39 @@
+name: Check the channel server
+
+# Reads only: can the published channels be read on the server, and does
+# the public address serve the same ones? Run it after a change to the
+# server or its address, before a build that publishes.
+on:
+  workflow_dispatch:
+    inputs:
+      line:
+        description: The channel line
+        default: nightly
+      platforms:
+        description: The platforms, separated by spaces
+        default: pc-x86_64 raspi-aarch64 raspi-aarch64-smp
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare the server with the public address
+        env:
+          CHANNEL_SSH_KEY: ${{ secrets.CHANNEL_SSH_KEY }}
+          CHANNEL_KNOWN_HOSTS: ${{ vars.CHANNEL_KNOWN_HOSTS }}
+          CHANNEL_HOST: ${{ vars.CHANNEL_HOST }}
+          CHANNEL_USER: ${{ vars.CHANNEL_USER }}
+          CHANNEL_PUBLIC: ${{ vars.SNAPSHOTS_CHANNEL_BASE }}
+          LINE: ${{ inputs.line }}
+          PLATFORMS: ${{ inputs.platforms }}
+        run: |
+          failed=0
+          for p in $PLATFORMS; do
+            scripts/channel-publish.sh check "$LINE" "$p" "$RUNNER_TEMP/channel-check" > "$RUNNER_TEMP/line" || failed=1
+            tee -a "$GITHUB_STEP_SUMMARY" < "$RUNNER_TEMP/line"
+          done
+          exit $failed

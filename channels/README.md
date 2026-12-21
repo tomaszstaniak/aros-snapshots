@@ -44,6 +44,15 @@ from the scripts:
   `CHANNEL_SSH_KEY` and `CHANNEL_NIGHTLY_KEYS` (secrets): the server the
   build uploads to and the keys it signs with.
 
+Before a publishing build starts, and again before it uploads, the build
+reads the channel from the server and compares its `current` with the one
+the public address serves. A channel that cannot be read, or an address
+that serves another place, stops the publication with nothing changed.
+After a change to the server run the workflow "Check the channel server",
+which only reads. The first publication of a platform or line has no
+channel to read and must say so: `CHANNEL_FIRST=yes` in the environment
+of `scripts/channel-publish.sh`, for that one run.
+
 A snapshot is published only after every test of its build passed, and
 only when `scripts/check-public-iso.py` finds in its ISO the channel of
 `CHANNEL_NIGHTLY_KEYS` at that address and nothing of a test build (an

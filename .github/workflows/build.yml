@@ -74,6 +74,20 @@ jobs:
           echo "APKG_REPO=${repo:-$(cat .github/apkg-repo)}" >> "$GITHUB_ENV"
           echo "APKG_REF=${ref:-$(cat .github/apkg-ref-nightly)}" >> "$GITHUB_ENV"
 
+      # Before hours of building: the channel on the server can be read and is
+      # the one the public address serves.
+      - name: Check the nightly channel
+        if: (github.event_name == 'schedule' && vars.NIGHTLY_PUBLISH == 'true') || inputs.publish
+        env:
+          CHANNEL_SSH_KEY: ${{ secrets.CHANNEL_SSH_KEY }}
+          CHANNEL_KNOWN_HOSTS: ${{ vars.CHANNEL_KNOWN_HOSTS }}
+          CHANNEL_HOST: ${{ vars.CHANNEL_HOST }}
+          CHANNEL_USER: ${{ vars.CHANNEL_USER }}
+          CHANNEL_PUBLIC: ${{ vars.SNAPSHOTS_CHANNEL_BASE }}
+        run: |
+          set -o pipefail
+          scripts/channel-publish.sh check nightly "$TARGET" "$RUNNER_TEMP/channel-check" | tee -a "$GITHUB_STEP_SUMMARY"
+
       - name: Fetch sources
         id: src
         env:
@@ -446,7 +460,7 @@ jobs:
         run: |
           srv="$ROOT/channel-server"; rm -rf "$srv"; mkdir -p "$srv/nightly/$TARGET"
           keys=$(tar -C "$ROOT/snapshot-keys" -czf - . | base64 -w0)
-          CHANNEL_KEYS="$keys" CHANNEL_LOCAL="$srv" PREBUILT_CHANNEL="$ROOT/system-channel" PREBUILT_KEYS="$ROOT/snapshot-keys" \
+          CHANNEL_KEYS="$keys" CHANNEL_LOCAL="$srv" CHANNEL_FIRST=yes PREBUILT_CHANNEL="$ROOT/system-channel" PREBUILT_KEYS="$ROOT/snapshot-keys" \
             scripts/channel-publish.sh nightly "$TARGET" "$ROOT/build/bin/$TARGET/AROS" "$DAY" "$ROOT/apkg" \
             "$ROOT/channel-publish-trial" | tee -a "$GITHUB_STEP_SUMMARY"
           python3 - "$srv/nightly/$TARGET" "$ROOT/system-channel" "$DAY" "$REV" <<'PY'
@@ -700,6 +714,7 @@ jobs:
           CHANNEL_KNOWN_HOSTS: ${{ vars.CHANNEL_KNOWN_HOSTS }}
           CHANNEL_HOST: ${{ vars.CHANNEL_HOST }}
           CHANNEL_USER: ${{ vars.CHANNEL_USER }}
+          CHANNEL_PUBLIC: ${{ vars.SNAPSHOTS_CHANNEL_BASE }}
         run: |
           set -o pipefail
           PREBUILT_CHANNEL="$ROOT/system-channel" PREBUILT_KEYS="$ROOT/snapshot-keys" scripts/channel-publish.sh nightly "$TARGET" \

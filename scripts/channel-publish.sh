@@ -3,6 +3,11 @@
 # on the channel server.
 #
 #   channel-publish.sh <line> <platform> <system-tree> <version> <apkg-source> <work>
+#   channel-publish.sh check <line> <platform> <work>
+#
+# "check" reads only: it stops unless the channel can be read on the server
+# and the public address serves the same current. A publication makes the
+# same check before it writes anything.
 #
 # <line>      nightly or stable; each line has its own keys
 # <platform>  pc-x86_64, raspi-aarch64, ...; one channel per platform
@@ -16,7 +21,14 @@
 #   CHANNEL_KEEP         builds of aros-base kept in the channel (default 7)
 #   CHANNEL_REVISION     the revision of aros-base (default 1): the revision
 #                        of the snapshot of the same AROS commit
+#   CHANNEL_PUBLIC       the https address under which users read the channels
+#                        (the parent of nightly/ and stable/)
+#   CHANNEL_FIRST        "yes" for the first publication of a platform, when
+#                        there is no channel yet. Without it a channel that
+#                        cannot be read stops the publication, whatever the
+#                        cause; with it a channel that exists stops it.
 #   CHANNEL_LOCAL        for a test: a local drawer standing in for the server
+#                        (CHANNEL_PUBLIC is optional then)
 #   PREBUILT_CHANNEL     a channel drawer that already holds the signed
 #                        aros-base to publish (the one a snapshot ISO
 #                        registers, made by make-distribution.py with the
@@ -26,45 +38,89 @@
 #
 # The deploy user may only run rsync inside the channel root, which holds
 # the drawers nightly/ and stable/; the channel of a line and platform lies
-# under <line>/<platform>/ and is made on the first publication. The order
+# under <line>/<platform>/ and is made on the first publication (CHANNEL_FIRST=yes). The order
 # keeps the published channel whole at every moment: the new archive and
 # snapshot go up first, then current is replaced (rsync writes a temporary
-# file and renames it; -c, because size and time alone may match), and only then are archives and snapshots removed
-# that neither the new nor the previous current names.
+# file and renames it; -c, because size and time alone may match), the public
+# address must serve the new current, and only then are archives and
+# snapshots removed that neither the new nor the previous current names.
 set -eu
-line=$1; platform=$2; tree=$3; version=$4; apkg=$5; work=$6
+mode=publish
+if [ "$1" = check ]; then
+  mode=check; line=$2; platform=$3; work=$4
+else
+  line=$1; platform=$2; tree=$3; version=$4; apkg=$5; work=$6
+fi
 here=$(cd "$(dirname "$0")/.." && pwd)
 keep=${CHANNEL_KEEP:-7}
-: "${CHANNEL_KEYS:?}"
-[ -n "${CHANNEL_LOCAL:-}" ] || : "${CHANNEL_SSH_KEY:?}" "${CHANNEL_KNOWN_HOSTS:?}" "${CHANNEL_HOST:?}" "${CHANNEL_USER:?}"
+[ "$mode" = check ] || : "${CHANNEL_KEYS:?}"
+[ -n "${CHANNEL_LOCAL:-}" ] || : "${CHANNEL_SSH_KEY:?}" "${CHANNEL_KNOWN_HOSTS:?}" "${CHANNEL_HOST:?}" "${CHANNEL_USER:?}" "${CHANNEL_PUBLIC:?}"
+stop() { echo "::error::$line/$platform: $*" >&2; exit 1; }
 
 rm -rf "$work" && mkdir -p "$work/keys" "$work/ssh" "$work/channel/archives" "$work/channel/snapshots"
 chmod 700 "$work/keys" "$work/ssh"
 trap 'rm -rf "$work/keys" "$work/ssh"' EXIT
-printf '%s' "$CHANNEL_KEYS" | base64 -d | tar -xzf - -C "$work/keys"
 if [ -n "${CHANNEL_LOCAL:-}" ]; then
-  remote="$CHANNEL_LOCAL/$line/$platform"
+  root="$CHANNEL_LOCAL/$line"
 else
   printf '%s\n' "$CHANNEL_SSH_KEY" > "$work/ssh/id" && chmod 600 "$work/ssh/id"
   printf '%s\n' "$CHANNEL_KNOWN_HOSTS" > "$work/ssh/known_hosts"
   export RSYNC_RSH="ssh -i $work/ssh/id -o UserKnownHostsFile=$work/ssh/known_hosts -o StrictHostKeyChecking=yes -o BatchMode=yes"
-  remote="$CHANNEL_USER@$CHANNEL_HOST:$line/$platform"
+  root="$CHANNEL_USER@$CHANNEL_HOST:$line"
 fi
+remote="$root/$platform"
 ch=$work/channel
 
+# The current the public address serves, on standard output: empty when
+# there is none (HTTP 404). Any other failure is an error.
+public_current() {
+  local url="${CHANNEL_PUBLIC%/}/$line/$platform/current" code
+  rm -f "$work/public-current"
+  code=$(curl -sSL --retry 3 --max-time 60 -H 'Cache-Control: no-cache' -o "$work/public-current" -w '%{http_code}' "$url") ||
+    { echo "$url cannot be read" >&2; return 1; }
+  case $code in
+    200) cat "$work/public-current" ;;
+    404) ;;
+    *) echo "$url answers HTTP $code" >&2; return 1 ;;
+  esac
+}
+
+# What the channel holds now: current and the snapshot it names. A failed
+# read is never taken for an empty channel: the clean-up at the end would
+# then delete everything that was published before.
+before=
+mkdir -p "$work/fetched"
+if [ "${CHANNEL_FIRST:-}" = yes ]; then
+  rsync "$root/" > "$work/platforms" || stop "the server's $line drawer cannot be read; nothing was changed"
+  if awk '{print $NF}' "$work/platforms" | grep -qxF "$platform"; then
+    rsync "$remote/" > "$work/held" || stop "the drawer on the server cannot be read; nothing was changed"
+    if awk '{print $NF}' "$work/held" | grep -qxF current; then
+      stop "CHANNEL_FIRST=yes, but the server already holds this channel; nothing was changed"
+    fi
+  fi
+else
+  rsync -q "$remote/current" "$work/fetched/" ||
+    stop "the published channel cannot be read on the server; nothing was changed (a first publication needs CHANNEL_FIRST=yes)"
+  before=$(cat "$work/fetched/current")
+  printf '%s' "$before" | grep -qxE '[0-9a-f]{64}' || stop "current on the server is not a digest; nothing was changed"
+  mv "$work/fetched/current" "$ch/current"
+  rsync -rq "$remote/snapshots/$before" "$ch/snapshots/" || stop "the snapshot current names cannot be read; nothing was changed"
+  [ -f "$ch/snapshots/$before/channel.json" ] || stop "the snapshot current names holds no channel.json; nothing was changed"
+fi
+if [ -n "${CHANNEL_PUBLIC:-}" ]; then
+  public=$(public_current) || stop "the public address cannot be checked; nothing was changed"
+  [ "$public" = "$before" ] ||
+    stop "the public address serves current '${public:-none}', the server's drawer holds '${before:-none}': they are not the same place; nothing was changed"
+fi
+if [ "$mode" = check ]; then
+  echo "- channel $line/$platform: current ${before:-none (first publication)}${CHANNEL_PUBLIC:+, the same at $CHANNEL_PUBLIC}"
+  exit 0
+fi
+
+printf '%s' "$CHANNEL_KEYS" | base64 -d | tar -xzf - -C "$work/keys"
 [ -x "$apkg/build/apkg" ] || make -s -C "$apkg" build/apkg
 id=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["channels"][sys.argv[2]])' \
   "$work/keys/identities.json" "$platform")
-
-# What the channel holds now: current and the snapshot it names.
-before=
-mkdir -p "$work/fetched"
-rsync -q "$remote/current" "$work/fetched/" 2>/dev/null || true
-if [ -f "$work/fetched/current" ]; then
-  mv "$work/fetched/current" "$ch/current"
-  before=$(cat "$ch/current")
-  rsync -rq "$remote/snapshots/$before" "$ch/snapshots/"
-fi
 
 pruned=$(python3 "$here/scripts/prune-channel.py" --directory "$ch" --keep $((keep - 1)) --id "$id" \
   --sign "$work/keys/channel.key" --apkg-source "$apkg")
@@ -99,6 +155,12 @@ rsync -rtq --ignore-existing --chmod=D755,F644 "$ch/archives" "$ch/snapshots" "$
 cp "$work/keys/policy.json" "$work/policy.json"
 rsync -cq --chmod=F644 "$work/policy.json" "$remote/policy.json"
 rsync -cq --chmod=F644 "$ch/current" "$remote/current"
+
+if [ -n "${CHANNEL_PUBLIC:-}" ]; then
+  public=$(public_current) || stop "the new channel is on the server, but the public address cannot be checked; nothing was removed"
+  [ "$public" = "$after" ] ||
+    stop "the new channel is on the server, but the public address serves '${public:-none}' and not '$after'; nothing was removed"
+fi
 
 # Then the clean-up: an empty stand-in for everything to keep, and rsync
 # deletes the rest, transferring nothing (--existing --ignore-existing).
