@@ -18,8 +18,11 @@ print(f'Mainline AROS (ABIv1) for {a.target}, built from '
       f'[aros-development-team/AROS@{a.sha[:8]}]'
       f'(https://github.com/aros-development-team/AROS/commit/{a.sha}) of {a.date}.')
 print()
-print('The ISO holds the core system as the mainline build makes it. The one addition is apkg, the '
-      'package manager, as `C:apkg`. contrib and the ports are not included.')
+print('The ISO holds the core system as the mainline build makes it, with apkg, the package manager, as '
+      '`C:apkg`, and PkgManager in `SYS:Utilities`. A system installed from it with InstallAROS is managed '
+      'by apkg: applications come from AROS Packages, system updates from the snapshot channel. See [using a '
+      'snapshot](https://github.com/tomaszstaniak/aros-snapshots/blob/main/docs/using-a-snapshot.md). '
+      'contrib and the ports are not included.')
 print()
 print('It was started in QEMU and passed the checks below before it was published. '
       f'Nobody has tried it on real hardware. [Build and test run]({a.run}).')
