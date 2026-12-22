@@ -83,6 +83,29 @@ CHANNEL_FIRST=yes CHANNEL_LOCAL=$work/elsewhere refused "a first publication int
 
 publish 20261205
 python3 "$here/tests/channel/check.py" "$apkg/build/apkg" "$ch" "$work/keys/identities.json" 20261204 20261205
-CHANNEL_FIRST=yes publish 20261205 raspi-aarch64
+
+# A server that serves one rsync at a time (rrsync) and is busy at first.
+mkdir -p "$work/busy"
+cat > "$work/busy/rsync" <<BUSY
+#!/bin/sh
+n=\$(cat "$work/busy/left")
+if [ "\$n" -gt 0 ]; then
+  echo \$((n - 1)) > "$work/busy/left"
+  echo "/usr/bin/rrsync error: Another instance of rrsync is already accessing this directory." >&2
+  exit 12
+fi
+exec "$(command -v rsync)" "\$@"
+BUSY
+chmod +x "$work/busy/rsync"
+export CHANNEL_LOCK_WAIT=0
+echo 3 > "$work/busy/left"
+PATH=$work/busy:$PATH publish 20261206 2> "$work/busy/log"
+cat "$work/busy/log"
+if [ "$(grep -c 'waiting (' "$work/busy/log")" = 3 ]; then echo "PASS a busy server: waited three times, then published"; else echo "FAIL a busy server"; failed=1; fi
+python3 "$here/tests/channel/check.py" "$apkg/build/apkg" "$ch" "$work/keys/identities.json" 20261205 20261206
+echo 1000 > "$work/busy/left"
+PATH=$work/busy:$PATH CHANNEL_LOCK_TRIES=4 refused "a server that stays busy" "Another instance of rrsync" publish 20261207
+unset CHANNEL_LOCK_WAIT
+CHANNEL_FIRST=yes publish 20261206 raspi-aarch64
 if [ -f "$work/server/nightly/raspi-aarch64/current" ]; then echo "PASS a second platform beside the first"; else echo "FAIL a second platform"; failed=1; fi
 exit $failed

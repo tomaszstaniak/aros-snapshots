@@ -27,6 +27,8 @@
 #                        there is no channel yet. Without it a channel that
 #                        cannot be read stops the publication, whatever the
 #                        cause; with it a channel that exists stops it.
+#   CHANNEL_LOCK_TRIES, CHANNEL_LOCK_WAIT  how often and at what interval in
+#                        seconds a busy server is asked again (60 and 10)
 #   CHANNEL_LOCAL        for a test: a local drawer standing in for the server
 #                        (CHANNEL_PUBLIC is optional then)
 #   PREBUILT_CHANNEL     a channel drawer that already holds the signed
@@ -70,6 +72,24 @@ else
 fi
 remote="$root/$platform"
 ch=$work/channel
+
+# The server serves one rsync at a time for all lines and platforms (rrsync
+# locks the channel root) and refuses the others. Two builds may well publish
+# at the same moment, so a refusal for that reason alone waits for its turn;
+# every other failure is returned as it is.
+rsync() {
+  local try=1 tries=${CHANNEL_LOCK_TRIES:-60} code
+  while :; do
+    if command rsync "$@" 2> "$work/rsync-errors"; then code=0; else code=$?; fi
+    if [ "$code" != 0 ] && [ "$try" -lt "$tries" ] &&
+       grep -q 'Another instance of rrsync' "$work/rsync-errors"; then
+      echo "the channel server is busy with another transfer; waiting ($try of $tries)" >&2
+      try=$((try + 1)); sleep "${CHANNEL_LOCK_WAIT:-10}"; continue
+    fi
+    cat "$work/rsync-errors" >&2
+    return "$code"
+  done
+}
 
 # The current the public address serves, on standard output: empty when
 # there is none (HTTP 404). Any other failure is an error.
