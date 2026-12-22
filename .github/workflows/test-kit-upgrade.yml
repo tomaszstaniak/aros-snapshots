@@ -81,7 +81,7 @@ jobs:
             tag=$(case $k in first) echo "${{ inputs.first }}";; second) echo "${{ inputs.second }}";; esac)
             gh release download "$tag" --pattern '*-files.sha256' -O "$ROOT/lists/$k.sha256"
             echo "$tag" > "$ROOT/lists/$k.tag"
-            gh api "repos/aros-development-team/AROS/commits/${tag##*-}" -q .sha > "$ROOT/lists/$k.commit"
+            gh api "repos/aros-development-team/AROS/commits/$(echo "$tag" | cut -d- -f3)" -q .sha > "$ROOT/lists/$k.commit"
           done
 
       - name: The maintainer's server

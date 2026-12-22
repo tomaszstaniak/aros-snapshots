@@ -18,7 +18,7 @@ ISO, SDK, sources, file list, manifest and checksums. PC releases are
 called `snapshot-YYYYMMDD-commit`, Raspberry Pi releases
 `raspi-snapshot-YYYYMMDD-commit`. Since 20261210 the PC ISO contains
 `C:apkg`. The managed snapshot `snapshot-20261213-ac8f8469-r2` carries
-apkg 1.0.0 as `C:apkg` and is managed by apkg; it is not published yet.
+apkg 1.0.0 as `C:apkg` and is managed by apkg.
 
 You can also use an AROS you built yourself: put `iso = "your-aros.iso"`
 in place of `snapshot` in `distribution.toml`, and the kit packs your

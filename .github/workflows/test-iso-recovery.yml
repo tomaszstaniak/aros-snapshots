@@ -38,7 +38,7 @@ on:
         default: snapshot-20261212-7cb8a16d
       second:
         description: Snapshot of 1.1 (its public ISO is the snapshot-iso medium)
-        default: snapshot-20261213-ac8f8469
+        default: snapshot-20261213-ac8f8469-r2
       variants:
         description: Variants as a JSON list (empty for all)
         default: ''
@@ -89,7 +89,7 @@ jobs:
             tag=$(case $k in first) echo "${{ inputs.first }}";; second) echo "${{ inputs.second }}";; esac)
             gh release download "$tag" --pattern '*-files.sha256' -O "$ROOT/lists/$k.sha256"
             echo "$tag" > "$ROOT/lists/$k.tag"
-            gh api "repos/aros-development-team/AROS/commits/${tag##*-}" -q .sha > "$ROOT/lists/$k.commit"
+            gh api "repos/aros-development-team/AROS/commits/$(echo "$tag" | cut -d- -f3)" -q .sha > "$ROOT/lists/$k.commit"
           done
 
       - name: Install tools

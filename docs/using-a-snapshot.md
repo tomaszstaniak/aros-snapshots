@@ -4,7 +4,7 @@ This page is for people who install a PC snapshot (AROS x86_64, ABIv1)
 directly, without a distribution on top. It applies to snapshots whose
 ISO comes with apkg set up; the release notes of a snapshot say so. The
 first is `snapshot-20261213-ac8f8469-r2`, which carries apkg 1.0.0 as
-`C:apkg`; it is not published yet. Older snapshots, up to
+`C:apkg`. Older snapshots, up to
 `snapshot-20261213-ac8f8469`, install a system that apkg does not manage
 yet.
 

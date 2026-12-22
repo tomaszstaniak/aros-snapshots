@@ -65,8 +65,9 @@ jobs:
           chmod -R u+w "$ROOT/newer/tree"
           accel=tcg
           if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; accel=kvm; fi
+          rev() { local r; r=$(echo "$1" | sed -n 's/.*-r\([0-9]*\)$/\1/p'); echo "${r:-1}"; }
           rc=0
-          scripts/full-update-test.sh \
+          OLD_REVISION=$(rev "${{ inputs.older }}") NEW_REVISION=$(rev "${{ inputs.newer }}") scripts/full-update-test.sh \
             "$ROOT"/older/*.iso "$ROOT"/older/*-files.sha256 "$(echo "${{ inputs.older }}" | cut -d- -f2)" \
             "$ROOT"/newer/*.iso "$ROOT/newer/tree" "$ROOT"/newer/*-files.sha256 "$(echo "${{ inputs.newer }}" | cut -d- -f2)" \
             "$ROOT/toolchain/x86_64-aros-gcc" "$ROOT/apkg" "$ROOT/full-update" "$accel" || rc=$?

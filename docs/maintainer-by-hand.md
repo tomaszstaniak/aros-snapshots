@@ -8,7 +8,7 @@ and no compiler. The [Distribution Kit](making-a-distribution.md) is an
 optional alternative for building your own ISOs, channels and releases.
 
 What works with the published snapshots and what needs the managed
-snapshot `snapshot-20261213-ac8f8469-r2` (not published yet) is
+snapshot `snapshot-20261213-ac8f8469-r2` is
 marked in each step.
 
 ## 1. Pick a snapshot and install it
