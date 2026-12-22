@@ -301,7 +301,7 @@ jobs:
           export RASPI_TOOLS=$(dirname "$(find /mnt/aros/build/bin -path '*/tools/*' -name collect-aros -type f | head -n 1)")
           export RASPI_BUILTINS=$(find "$ROOT/toolchain" /mnt/aros/build/bin -name 'libclang_rt.builtins*aarch64*.a' | head -n 1)
           echo "clang $RASPI_CLANG; tools $RASPI_TOOLS; builtins $RASPI_BUILTINS"
-          scripts/build-apkg.sh "$ROOT/apkg" "$GITHUB_WORKSPACE/scripts/raspi-cc.sh" "$TREE/Developer" "$TREE/C/apkg"
+          APKG_RUNTIME=raspi scripts/build-apkg.sh "$ROOT/apkg" "$GITHUB_WORKSPACE/scripts/raspi-cc.sh" "$TREE/Developer" "$TREE/C/apkg"
           file "$TREE/C/apkg"
           echo "- apkg $(sed -n 's/^#define APKG_RELEASE "\(.*\)"/\1/p' "$ROOT/apkg/include/apkg_release.h"): $APKG_REPO $APKG_REF, as C:apkg" >> "$GITHUB_STEP_SUMMARY"
 

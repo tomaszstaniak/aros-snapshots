@@ -9,7 +9,8 @@
 # HTTPS: Mbed TLS and the certificate authorities come with the apkg sources
 # (third_party/mbedtls, third_party/cacert) and are compiled in, so the
 # system needs nothing else for it. The transfers run in a thread, hence
-# pthread from the SDK. APKG_LOCAL_ONLY=1 leaves HTTPS out.
+# pthread from the SDK. APKG_LOCAL_ONLY=1 leaves HTTPS out. APKG_RUNTIME is
+# the last part of the system's target: native (default) or raspi.
 set -eu
 apkg=$1; gcc=$2; sdk=$3; out=$4
 case $out in /*) ;; *) out=$(pwd)/$out ;; esac
@@ -31,7 +32,7 @@ else
 fi
 # shellcheck disable=SC2046
 "$gcc" --sysroot="$sdk" -O2 -std=gnu11 -Wall -Werror=implicit-function-declaration \
-  $tls '-DPKG_RUNTIME="native"' '-DPKG_ABI="v1"' \
+  $tls "-DPKG_RUNTIME=\"${APKG_RUNTIME:-native}\"" '-DPKG_ABI="v1"' \
   "-DPKG_BUILD_ID=\"$(git rev-parse --short HEAD)\"" \
   -DMBEDTLS_CONFIG_FILE='"pkg_mbedtls_config.h"' -I"$mbedtls" -I"$mbedtls/include" \
   -Iinclude -Isrc/apkg \
