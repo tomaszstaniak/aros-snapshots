@@ -8,15 +8,19 @@ Workflow `Build AROS pc-x86_64`. It can also be started by hand for any
 commit, with contrib and the ports, or as a trial with another apkg
 commit, which is never published.
 
-A snapshot is published only when every check below passes, and only
-while nightly publication is turned on for the repository.
+Every night's build of a new mainline commit is published automatically
+when every check below passes; a build that fails one is not. This is the
+normal state of the project, for PC and Raspberry Pi. The repository
+variable `NIGHTLY_PUBLISH` is `true` for it; removing it, for example
+while a release is prepared, pauses publication, and the builds are then
+only made and tested.
 
 - The system starts from the ISO and passes the checks in `tests/guest`.
 - InstallAROS installs it on an empty disk, the system starts from that disk, and a second install over it works too.
 - apkg takes over a copy of the system, verifies it and repairs a deleted and an overwritten file.
 - apkg updates the previous snapshot to this one, with the machine reset in the middle of the update.
 - A second system package, the way a library or an SDK would come, is installed beside `aros-base` into `Libs`, `Developer` and `C`, stays intact through the update of the system, and is updated itself. A package that claims a file of the system is refused.
-- The previous snapshot is installed with InstallAROS and gets the user's own files; this build's boot ISO takes the installed system over with apkg and updates it, with a reset in the middle; the updated disk starts, checks out as this build and still holds the user's files.
+- The previous snapshot is installed with InstallAROS and gets the user's own files; this build's boot ISO updates the installed system, with a reset in the middle; the updated disk starts, checks out as this build and still holds the user's files. A snapshot that came with apkg set up (from `snapshot-20261213-ac8f8469-r2` on) is updated as a user does it, with the ISO's `S:apkg-update-system` and the trust policy it was installed with; a channel with other keys must be refused and change nothing. An older one is first taken over by apkg.
 - InputSim and Screenshot from `guest-tools` are built and run.
 
 The six PC guest checks cover writing a file to `RAM:`, finding `muimaster.library` and `C:Copy`, opening `datatypes.library`, copying `SYS:S` and checking for `Startup-Sequence`, and getting a status line from `apkg inspect`.

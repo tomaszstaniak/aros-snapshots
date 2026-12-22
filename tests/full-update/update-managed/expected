@@ -1,0 +1,10 @@
+# Checks the run script must report; guest-test.py fails any that is missing.
+installed-system-found
+installed-system-is-registered
+installed-system-verifies-as-older
+other-policy-refused
+other-policy-is-the-reason
+refusal-changes-nothing
+update-completes-after-reset
+installed-system-is-the-newer-revision
+installed-system-verifies-as-newer

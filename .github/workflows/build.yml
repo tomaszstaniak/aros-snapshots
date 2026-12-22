@@ -6,8 +6,9 @@ name: Build AROS pc-x86_64
 
 on:
   # Every night, the commit of the official pc-x86_64 nightly build. A
-  # night's build is published only while the repository variable
-  # NIGHTLY_PUBLISH is "true"; otherwise it is built and tested only.
+  # night's build that passes every test is published: the repository
+  # variable NIGHTLY_PUBLISH is "true", which is the normal state. Any other
+  # value pauses publication; the build is then made and tested only.
   schedule:
     - cron: "17 2 * * *"
   workflow_dispatch:
@@ -605,10 +606,15 @@ jobs:
 
       # The whole path a user takes: the previous snapshot is installed with
       # InstallAROS, the user's own files are added, the newer boot ISO (this
-      # build) takes the installed system over with apkg and updates it,
-      # with a reset in the middle, and the updated disk is started.
+      # build) updates the installed system with a reset in the middle, and
+      # the updated disk is started. A previous snapshot that apkg manages is
+      # updated with the ISO's S:apkg-update-system from this build's own
+      # channel, under the trust policy it was installed with; a build that
+      # is to be published must be able to do that.
       - name: Install the previous snapshot and update it to this build
         if: ${{ !cancelled() }}
+        env:
+          MANAGED_UPDATE_REQUIRED: ${{ (github.event_name == 'schedule' && vars.NIGHTLY_PUBLISH == 'true') || inputs.publish }}
         run: |
           if ! ls "$ROOT"/previous/*.iso >/dev/null 2>&1; then
             echo "No previous snapshot: the full update was not tested." >> "$GITHUB_STEP_SUMMARY"
@@ -620,6 +626,7 @@ jobs:
           if [ -e /dev/kvm ]; then accel=kvm; fi
           rc=0
           OLD_REVISION=$(cat "$ROOT/previous/revision" 2>/dev/null || echo 1) NEW_REVISION=$REV \
+            SYSTEM_CHANNEL="$ROOT/system-channel" \
             scripts/full-update-test.sh \
             "$ROOT"/previous/*.iso "$ROOT"/previous/*-files.sha256 "$old" \
             "$ISO" "$ROOT/build/bin/$TARGET/AROS" "$ROOT/manifest.sha256" "$version" \

@@ -8,8 +8,9 @@ name: Build AROS raspi-aarch64
 # architecture does not hold back the other.
 
 on:
-  # A night's build is published only while the repository variable
-  # NIGHTLY_PUBLISH is "true"; otherwise it is built and tested only.
+  # A night's build that passes its tests is published: the repository
+  # variable NIGHTLY_PUBLISH is "true", which is the normal state. Any other
+  # value pauses publication; the build is then made and tested only.
   schedule:
     - cron: "47 2 * * *"
   workflow_dispatch:

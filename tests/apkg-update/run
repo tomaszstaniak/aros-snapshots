@@ -4,16 +4,17 @@
 ; The CD holds two channels made with the same keys: channel-a offers the
 ; build this CD was started from, channel-ab offers that build and a newer
 ; one. Pass 1 partitions the second disk. Pass 2 formats it, copies the
-; running system to it, lets apkg take the copy over as aros-base (the older
-; build), installs a second system package beside it and starts the update
-; to the newer build; as soon as apkg has decided to place files, the
+; running system to it, without apkg's records if the build came with them
+; (a registered system is not taken over), lets apkg take the copy over as
+; aros-base (the older build), installs a second system package beside it and
+; starts the update to the newer build; as soon as apkg has decided to place files, the
 ; machine is reset. Pass 3 runs the update again: apkg first finishes the
 ; interrupted one. The system must then verify as the newer build, and the
 ; second package must still be intact and update itself.
 ;
 ; Beside this script: apkg, channel-a/, channel-ab/, policy.json, settings
-; (SetEnv lines for apkgchannel, apkgtarget and apkgnew, the newer version),
-; yes and update-in-background.
+; (SetEnv lines for apkgchannel, apkgtarget, apkgnew and apkgnewrev, the
+; newer version and revision), yes and update-in-background.
 ;
 ; STATUS, VERIFY, CONTAINS and LACKS lines in results.txt are judged by the
 ; host from the files they name (scripts/guest-test.py, read_checks): the
@@ -47,6 +48,20 @@ Else
   Echo "FAIL system-copied" >>RESULTS:results.txt
   Echo "done" >RESULTS:done
   Quit
+EndIf
+
+; A snapshot that came with apkg set up is a registered system, whose trust
+; policy names the snapshots' own keys. Taking the copy over for the keys made for this
+; run is refused, as it must be; to go on with them, apkg's records are
+; removed and the system is then one that apkg does not manage.
+If EXISTS Target:.apkg/state
+  Copy Target:.apkg/state RESULTS:state-before.txt
+  testinput:apkg >RESULTS:managed.txt *>RESULTS:managed-errors.txt channel-update Target: testinput:channel-a $apkgchannel aros-base --policy testinput:policy.json --target $apkgtarget --takeover --yes
+  Echo "STATUS managed-system-not-taken-over managed.txt refused" >>RESULTS:results.txt
+  Echo "CONTAINS other-policy-is-the-reason managed-errors.txt the trust policy of this drawer differs" >>RESULTS:results.txt
+  Copy Target:.apkg/state RESULTS:state-after-refusal.txt
+  Echo "SAME refusal-changes-nothing state-before.txt state-after-refusal.txt" >>RESULTS:results.txt
+  Delete Target:.apkg ALL FORCE QUIET >RESULTS:records-removed.txt
 EndIf
 
 testinput:apkg >RESULTS:takeover.txt *>RESULTS:takeover-errors.txt channel-update Target: testinput:channel-a $apkgchannel aros-base --policy testinput:policy.json --target $apkgtarget --takeover --yes
@@ -108,6 +123,8 @@ Echo "STATUS update-completes-after-reset update.txt ok" >>RESULTS:results.txt
 testinput:apkg >RESULTS:inspect-end.txt inspect Target:
 testinput:apkg >RESULTS:verify-newer.txt verify Target: aros-base
 Echo "VERIFY verify-newer-build verify-newer.txt aros-base $apkgnew" >>RESULTS:results.txt
+testinput:apkg >RESULTS:list-newer.txt *>RESULTS:list-newer-errors.txt list Target:
+Echo "CONTAINS newer-revision list-newer.txt aros-base $apkgnew revision $apkgnewrev" >>RESULTS:results.txt
 
 ; The second system package came through the update of aros-base, then it
 ; is updated itself: one file changes, one is added in C.

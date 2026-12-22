@@ -44,6 +44,8 @@ if [ -n "${NEW_FILES:-}" ]; then
   sed -E 's/^[0-9a-f]+ +(\.\/)?//' "$NEW_FILES" > "$new_list"
 fi
 channel "$new_tree" "$new_version" "$new_rev" "$work/channel-ab" $new_list > "$work/package-new.json"
+managed=
+[ -f "$work/old/S/SystemPolicy" ] && managed=1   # the older build came with apkg set up
 rm -rf "$work/old"
 
 # A second system package beside aros-base, the way a library or an SDK
@@ -69,15 +71,19 @@ extra snapshot-test 2 "$work/channel-ab" "Libs/snapshot-test.library=snapshot-te
 extra snapshot-overlap 1 "$work/channel-a" "C/Copy=overlapping copy of C/Copy"
 
 cp "$here"/tests/apkg-update/* "$work/input/"
+if [ -n "$managed" ]; then
+  printf '%s\n' managed-system-not-taken-over other-policy-is-the-reason refusal-changes-nothing >> "$work/input/expected"
+fi
 for c in channel-a channel-ab; do
   mv "$work/$c" "$work/input/$c"
   rm -f "$work/input/$c/.publish.lock"
 done
 cp "$work/keys/policy.json" "$work/input/"
-python3 - "$work/package-new.json" > "$work/input/settings" <<'PY'
+python3 - "$work/package-new.json" "$old_version" "$old_rev" "$new_rev" > "$work/input/settings" <<'PY'
 import json, sys
 p = json.load(open(sys.argv[1]))
 print(f"SetEnv apkgchannel {p['channel_id']}\nSetEnv apkgtarget {p['target']}\nSetEnv apkgnew {p['version']}")
+print('SetEnv apkgold {}\nSetEnv apkgoldrev {}\nSetEnv apkgnewrev {}'.format(*sys.argv[2:5]))
 PY
 
 [ "${PREPARE_ONLY:-}" = 1 ] && exit 0

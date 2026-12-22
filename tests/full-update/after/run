@@ -9,6 +9,8 @@ Execute testinput:settings
 
 testinput:apkg >RESULTS:verify.txt *>RESULTS:verify-errors.txt verify SYS: aros-base
 Echo "VERIFY started-system-verifies-as-newer verify.txt aros-base $apkgnew" >>RESULTS:results.txt
+testinput:apkg >RESULTS:list.txt *>RESULTS:list-errors.txt list SYS:
+Echo "CONTAINS started-system-is-the-newer-revision list.txt aros-base $apkgnew revision $apkgnewrev" >>RESULTS:results.txt
 
 If EXISTS SYS:MyFiles/note.txt
   Echo "PASS own-file-kept" >>RESULTS:results.txt

@@ -1,6 +1,9 @@
 ; Started from the boot ISO of the newer snapshot, with the disk of the
 ; older snapshot installed by InstallAROS as the second hard disk (volume
-; AROS:). apkg takes the installed system over as aros-base of the older
+; AROS:). For an older snapshot that apkg does not manage, and for a trial
+; build, whose keys no installed snapshot trusts; a build signed with the
+; snapshots' keys updates a managed one with tests/full-update/update-managed.
+; apkg takes the installed system over as aros-base of the older
 ; snapshot and updates it to the newer one; as soon as apkg has decided to
 ; place files, the machine is reset. After the restart the update is run
 ; again: apkg first finishes the interrupted one.
@@ -29,6 +32,20 @@ If NOT EXISTS AROS:C/Copy
   Quit
 EndIf
 Echo "PASS installed-system-found" >>RESULTS:results.txt
+
+; A snapshot that came with apkg set up is a registered system, whose trust
+; policy names the snapshots' own keys. Taking it over for the keys made for this
+; run is refused, as it must be; to go on with them, apkg's records are
+; removed and the system is then one that apkg does not manage.
+If EXISTS AROS:.apkg/state
+  Copy AROS:.apkg/state RESULTS:state-before.txt
+  testinput:apkg >RESULTS:managed.txt *>RESULTS:managed-errors.txt channel-update AROS: testinput:channel-a $apkgchannel aros-base --policy testinput:policy.json --target $apkgtarget --takeover --yes
+  Echo "STATUS managed-system-not-taken-over managed.txt refused" >>RESULTS:results.txt
+  Echo "CONTAINS other-policy-is-the-reason managed-errors.txt the trust policy of this drawer differs" >>RESULTS:results.txt
+  Copy AROS:.apkg/state RESULTS:state-after-refusal.txt
+  Echo "SAME refusal-changes-nothing state-before.txt state-after-refusal.txt" >>RESULTS:results.txt
+  Delete AROS:.apkg ALL FORCE QUIET >RESULTS:records-removed.txt
+EndIf
 
 testinput:apkg >RESULTS:takeover.txt *>RESULTS:takeover-errors.txt channel-update AROS: testinput:channel-a $apkgchannel aros-base --policy testinput:policy.json --target $apkgtarget --takeover --yes
 Echo "STATUS takeover-of-installed-system takeover.txt ok" >>RESULTS:results.txt
@@ -68,4 +85,6 @@ testinput:apkg >RESULTS:update.txt *>RESULTS:update-errors.txt channel-update AR
 Echo "STATUS update-completes-after-reset update.txt ok" >>RESULTS:results.txt
 testinput:apkg >RESULTS:verify-newer.txt verify AROS: aros-base
 Echo "VERIFY installed-system-verifies-as-newer verify-newer.txt aros-base $apkgnew" >>RESULTS:results.txt
+testinput:apkg >RESULTS:list-newer.txt *>RESULTS:list-newer-errors.txt list AROS:
+Echo "CONTAINS installed-system-is-the-newer-revision list-newer.txt aros-base $apkgnew revision $apkgnewrev" >>RESULTS:results.txt
 Echo "done" >RESULTS:done

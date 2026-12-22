@@ -1,0 +1,89 @@
+; Started from the boot ISO of the newer snapshot, with the disk of the
+; older one installed by InstallAROS as the second hard disk (volume
+; AROS:). The older snapshot came with apkg set up, so its system is a
+; registered aros-base with the trust policy of the snapshots' channel: it
+; is updated the way a user does it, with the ISO's own apkg and
+; S:apkg-update-system, and nothing is taken over. As soon as apkg has
+; decided to place files, the machine is reset. After the restart the
+; command is run again: apkg first finishes the interrupted update.
+;
+; Before that, a channel signed with other keys is refused, also with
+; --takeover, and leaves the system as it was.
+;
+; Beside this script: system-channel/ (the newer snapshot's own channel,
+; read from this medium instead of its address), channel-ab/ and
+; policy.json (the other keys), settings (SetEnv apkgchannel, the channel
+; of the other keys, apkgold, apkgoldrev, apkgnew, apkgnewrev),
+; update-in-background.
+;
+; The lines in results.txt are judged by the host from the files they name
+; (scripts/guest-test.py, read_checks).
+FailAt 21
+If EXISTS RESULTS:started
+  Skip pass2
+EndIf
+
+; ---- pass 1
+Echo "started" >RESULTS:started
+Version >RESULTS:version-update-environment.txt
+Info >RESULTS:info.txt
+Stack 8388608
+Execute testinput:settings
+If NOT EXISTS AROS:C/Copy
+  Echo "FAIL installed-system-found" >>RESULTS:results.txt
+  Echo "done" >RESULTS:done
+  Quit
+EndIf
+Echo "PASS installed-system-found" >>RESULTS:results.txt
+
+C:apkg >RESULTS:list-older.txt *>RESULTS:list-older-errors.txt list AROS:
+Echo "CONTAINS installed-system-is-registered list-older.txt aros-base $apkgold revision $apkgoldrev" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-older.txt *>RESULTS:verify-older-errors.txt verify AROS: aros-base
+Echo "VERIFY installed-system-verifies-as-older verify-older.txt aros-base $apkgold" >>RESULTS:results.txt
+
+Copy AROS:.apkg/state RESULTS:state-before.txt
+C:apkg >RESULTS:foreign.txt *>RESULTS:foreign-errors.txt channel-update AROS: testinput:channel-ab $apkgchannel aros-base --policy testinput:policy.json --takeover --yes
+Echo "STATUS other-policy-refused foreign.txt refused" >>RESULTS:results.txt
+Echo "CONTAINS other-policy-is-the-reason foreign-errors.txt the trust policy of this drawer differs" >>RESULTS:results.txt
+Copy AROS:.apkg/state RESULTS:state-after-refusal.txt
+Echo "SAME refusal-changes-nothing state-before.txt state-after-refusal.txt" >>RESULTS:results.txt
+
+Set data `C:apkg root-data AROS:`
+Date >RESULTS:time-update-start.txt
+Run >NIL: <NIL: Execute testinput:update-in-background
+Lab waiting
+If EXISTS RAM:update-finished
+  Echo "update finished before it could be interrupted" >RESULTS:not-interrupted.txt
+  Skip pass2
+EndIf
+If NOT EXISTS $data/transaction/decision
+  Skip waiting BACK
+EndIf
+Echo "reboot" >RESULTS:reboot1
+Date >RESULTS:time-decision-seen.txt
+Wait 600
+Quit
+
+; ---- pass 2
+Lab pass2
+Echo "started" >RESULTS:started1
+Stack 8388608
+Execute testinput:settings
+If EXISTS RESULTS:time-decision-seen.txt
+  Set data `C:apkg root-data AROS:`
+  If EXISTS $data/transaction/decision
+    Echo "PASS update-was-interrupted" >>RESULTS:results.txt
+  Else
+    Echo "FAIL update-was-interrupted" >>RESULTS:results.txt
+  EndIf
+EndIf
+Execute SYS:S/apkg-update-system AROS: CHANNEL=testinput:system-channel
+Set updrc $RC
+Echo "status=$updrc." >RESULTS:update-status.txt
+Echo "CONTAINS update-completes-after-reset update-status.txt status=0." >>RESULTS:results.txt
+C:apkg >RESULTS:list-newer.txt *>RESULTS:list-newer-errors.txt list AROS:
+Echo "CONTAINS installed-system-is-the-newer-revision list-newer.txt aros-base $apkgnew revision $apkgnewrev" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-newer.txt *>RESULTS:verify-newer-errors.txt verify AROS: aros-base
+Echo "VERIFY installed-system-verifies-as-newer verify-newer.txt aros-base $apkgnew" >>RESULTS:results.txt
+C:apkg >NIL: flush AROS:
+Echo "done" >RESULTS:done

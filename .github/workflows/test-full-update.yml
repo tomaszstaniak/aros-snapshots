@@ -3,7 +3,9 @@ name: Test installing a snapshot and updating it to a newer one
 # Installs the older snapshot with InstallAROS, leaves the user's own files
 # on it, updates it to the newer snapshot with apkg from the newer boot ISO
 # (with a reset in the middle) and starts the updated disk
-# (scripts/full-update-test.sh). Builds nothing but apkg; needs the
+# (scripts/full-update-test.sh). An older snapshot that apkg manages is
+# updated from a copy of the public channel, so the newer one must then be
+# the newest the channel offers. Builds nothing but apkg; needs the
 # toolchain cache of the newer snapshot's build.
 
 on:
@@ -58,6 +60,9 @@ jobs:
           sudo apt-get install -y qemu-system-x86 mtools xorriso netpbm
 
       - name: Install, then update
+        env:
+          CHANNEL_BASE: ${{ vars.SNAPSHOTS_CHANNEL_BASE }}
+          MANAGED_UPDATE_REQUIRED: "true"
         run: |
           "$GITHUB_WORKSPACE/scripts/fetch-apkg.sh" "$ROOT/apkg" "$APKG_REF" >/dev/null && cd "$ROOT/apkg"
           cd "$GITHUB_WORKSPACE"
@@ -66,6 +71,12 @@ jobs:
           accel=tcg
           if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; accel=kvm; fi
           rev() { local r; r=$(echo "$1" | sed -n 's/.*-r\([0-9]*\)$/\1/p'); echo "${r:-1}"; }
+          newversion=$(echo "${{ inputs.newer }}" | cut -d- -f2); newrev=$(rev "${{ inputs.newer }}")
+          if xorriso -osirrox on -indev "$ROOT"/older/*.iso -extract /S/SystemPolicy "$ROOT/policy-older.json" >/dev/null 2>&1; then
+            scripts/fetch-system-channel.py "${CHANNEL_BASE%/}/nightly/$TARGET" "$ROOT/system-channel" \
+              --version "$newversion" --revision "$newrev" | tee -a "$GITHUB_STEP_SUMMARY"
+            export SYSTEM_CHANNEL="$ROOT/system-channel"
+          fi
           rc=0
           OLD_REVISION=$(rev "${{ inputs.older }}") NEW_REVISION=$(rev "${{ inputs.newer }}") scripts/full-update-test.sh \
             "$ROOT"/older/*.iso "$ROOT"/older/*-files.sha256 "$(echo "${{ inputs.older }}" | cut -d- -f2)" \
