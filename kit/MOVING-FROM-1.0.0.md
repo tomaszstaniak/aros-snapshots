@@ -34,21 +34,29 @@ system is checked for names AROS cannot tell apart, and the ISO is read back.
 
 ## Systems installed from a Kit 1.0.0 ISO
 
-If your release has only ASCII names, nothing changes for them.
-
-apkg 1.0 does not read names beyond ASCII. As soon as your system channel has
-one release with such names, an installed 1.0.0 system can no longer check that
-channel by itself: it refuses the channel, changes nothing and goes on working
-as it is. Your users then update it once from the boot ISO of the new release:
+They are updated as before, from the boot ISO of the new release:
 
     Execute S:apkg-update-system DH0:
 
-The ISO brings its own apkg 1.1, and the updated system has it too, so later
-updates work in the usual way.
+The ISO brings its own apkg 1.1 and the updated system has it too. This works
+with and without names beyond ASCII.
 
-To spare them that, first publish one release made with this kit without such
-names. Systems that take it have apkg 1.1 and can read the next release with
-the names in it. A system that skipped it needs the ISO.
+One thing is lost until then. apkg 1.0 does not read names beyond ASCII. As
+soon as your system channel has one release with such names, a system that
+still has apkg 1.0 cannot read that channel from the network: it refuses it,
+changes nothing and goes on working, but it no longer sees that a new release
+exists. Tell your users about the new ISO yourself. Applications from your
+repository and from AROS Packages are not affected.
 
-There is no way back from such a system to apkg 1.0: its records hold names the
-older program cannot read.
+If you want no such gap, first publish one release made with this kit without
+such names. A system that took it has apkg 1.1 and reads the later ones.
+
+There is no way back from a system with such names to apkg 1.0: its records
+hold names the older program cannot read.
+
+## This is a release candidate
+
+The way the names are written in packages is new and may still change before
+apkg 1.1 is final. Try it on a disk you can install again, and do not publish
+a system channel with such names to your users yet. Without such names the
+packages and channels are written as Kit 1.0.0 wrote them.
