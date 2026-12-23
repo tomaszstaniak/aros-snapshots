@@ -29,6 +29,13 @@ def sha256(path):
     return h.hexdigest()
 
 
+def anyone(member):
+    """The archive does not name the account that made it."""
+    member.uid = member.gid = 0
+    member.uname = member.gname = ''
+    return member
+
+
 def git(*args, cwd):
     return subprocess.run(['git', *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
 
@@ -106,7 +113,7 @@ def main():
 
     tgz = a.out / f'{name}.tar.gz'
     with tarfile.open(tgz, 'w:gz') as t:
-        t.add(kit, arcname=name)
+        t.add(kit, arcname=name, filter=anyone)
     (a.out / f'{name}.tar.gz.sha256').write_text(f'{sha256(tgz)}  {tgz.name}\n')
     print(json.dumps(info))
 
