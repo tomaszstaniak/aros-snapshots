@@ -1610,13 +1610,14 @@ def main():
         run(apkg, 'source-inventory', overlay, quiet=True)
         said = file_names.report(overlay_names, c.get('overlay_charset'))
         if said:
-            print(said)
+            if not a.repository_only:     # build-distribution.sh runs this twice
+                print(said)
+                print('Systems made with Kit 1.0.0 cannot read a system channel with such names over the network; '
+                      'they are updated from the boot ISO (MOVING-FROM-1.0.0.md)')
             binary = overlay / 'C/apkg' if (overlay / 'C/apkg').is_file() else path('apkg_aros')
             if binary and b'the name is not UTF-8' not in binary.read_bytes():
                 sys.exit(f'{binary.name}: this apkg for AROS is older than 1.1 and could not read a system with such '
                          "names; use the kit's own (leave bin/apkg out of your drawer)")
-            print('Systems made with Kit 1.0.0 cannot read a system channel with such names over the network; '
-                  'they are updated from the boot ISO (MOVING-FROM-1.0.0.md)')
     repo = build_repository(c, base, apkg, apkg_src, keys, ids) if 'repository' in c else None
     if a.repository_only:
         if not repo:

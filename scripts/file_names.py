@@ -171,15 +171,15 @@ def copy_renamed(overlay, staged, final):
 
 def check_tree(tree, overlay_names):
     """The merged system before it is packed: every name of the snapshot,
-    the overlay and the kit together."""
+    the overlay and the kit together. Two names of the snapshot alone are not
+    looked at: its boot medium has efi/BOOT and efi/boot, which stay on the
+    medium, and apkg checks the rest when it packs them."""
     names = walk(tree)
     ours = set(overlay_names)
     problems = [(b if b in ours else a, f'the same name on AROS as {show(a if b in ours else b)}'
-                 + (' of the snapshot' if (a in ours) != (b in ours) else '')) for a, b in collisions(names)]
-    problems += [(n, 'the name is longer than AROS reads') for n in names
-                 if len(raw(n).rsplit(b'/', 1)[-1]) > NAME_MAX]
+                 + (' of the snapshot' if (a in ours) != (b in ours) else '')) for a, b in collisions(names) if a in ours or b in ours]
     if problems:
-        stop('the finished system would have names AROS cannot tell apart or read:', problems)
+        stop('the finished system would have names AROS cannot tell apart:', problems)
     return names
 
 
