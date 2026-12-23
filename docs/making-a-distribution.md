@@ -211,6 +211,10 @@ Paths are relative to the file.
   systems keep it as their update source (`apkg system-source SYS:` shows
   it). Leave it out and your systems have none.
 - `overlay` is copied over the system: branding, settings, your own files.
+- `overlay_charset` (optional, from kit 1.1.0) names the character set AROS is
+  to have the overlay's file names in, for example `"iso-8859-1"`. The
+  overlay's names must then be UTF-8. Without it a name keeps the bytes it has.
+  See "File names beyond ASCII" in the kit's README.
 - `apkg`, `apkg_aros`, `pkgmanager_aros`: the apkg source and the AROS
   programs shipped as `C:apkg` and `Utilities/PkgManager`. The kit fills
   these in itself.

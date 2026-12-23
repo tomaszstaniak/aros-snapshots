@@ -21,11 +21,11 @@ make and zlib (Debian or Ubuntu:
 **Do**
 
 ```sh
-curl -LO https://github.com/tomaszstaniak/aros-snapshots/releases/download/kit-1.0.0/aros-distribution-kit-1.0.0.tar.gz
-curl -LO https://github.com/tomaszstaniak/aros-snapshots/releases/download/kit-1.0.0/aros-distribution-kit-1.0.0.tar.gz.sha256
-sha256sum -c aros-distribution-kit-1.0.0.tar.gz.sha256
-tar xzf aros-distribution-kit-1.0.0.tar.gz
-cd aros-distribution-kit-1.0.0
+curl -LO https://github.com/tomaszstaniak/aros-snapshots/releases/download/kit-@KIT_VERSION@/aros-distribution-kit-@KIT_VERSION@.tar.gz
+curl -LO https://github.com/tomaszstaniak/aros-snapshots/releases/download/kit-@KIT_VERSION@/aros-distribution-kit-@KIT_VERSION@.tar.gz.sha256
+sha256sum -c aros-distribution-kit-@KIT_VERSION@.tar.gz.sha256
+tar xzf aros-distribution-kit-@KIT_VERSION@.tar.gz
+cd aros-distribution-kit-@KIT_VERSION@
 cp -R example my-distribution
 ./make-keys.sh my-distribution/keys
 ./build-distribution.sh my-distribution out --test-build
@@ -53,15 +53,16 @@ the aros-snapshots commit of the scripts. `SHA256SUMS` covers every file.
 
 ## Getting the kit
 
-Distribution Kit 1.0.0 is at
+This kit is published at
 
-- https://github.com/tomaszstaniak/aros-snapshots/releases/download/kit-1.0.0/aros-distribution-kit-1.0.0.tar.gz
-- https://github.com/tomaszstaniak/aros-snapshots/releases/download/kit-1.0.0/aros-distribution-kit-1.0.0.tar.gz.sha256
+- https://github.com/tomaszstaniak/aros-snapshots/releases/download/kit-@KIT_VERSION@/aros-distribution-kit-@KIT_VERSION@.tar.gz
+- https://github.com/tomaszstaniak/aros-snapshots/releases/download/kit-@KIT_VERSION@/aros-distribution-kit-@KIT_VERSION@.tar.gz.sha256
 
-Check the archive against the `.sha256` file, then unpack it. Kit 1.0.0
-carries apkg 1.0.0 with PkgManager. Systems made with kits 0.9.0-rc1 and
-0.9.0-rc2 update from an ISO built with kit 1.0.0 the same way as any
-other system. The kit refuses an ISO whose apkg setup it does not know and
+Check the archive against the `.sha256` file, then unpack it. `KIT.json`
+names the apkg inside. A `distribution.toml`, an overlay and keys made for
+Kit 1.0.0 work as they are; [MOVING-FROM-1.0.0.md](MOVING-FROM-1.0.0.md)
+says what is new and how installed systems follow.
+The kit refuses an ISO whose apkg setup it does not know and
 tells you to use a newer kit.
 
 ## What is in the kit
@@ -74,6 +75,7 @@ tells you to use a newer kit.
 | `example/` | a working distribution drawer: `distribution.toml`, an overlay, one package of your own |
 | `make-keys.sh` | makes your keys, once |
 | `build-distribution.sh` | builds a release |
+| `MOVING-FROM-1.0.0.md` | what changes for a distribution made with Kit 1.0.0 |
 | `build-distribution.yml` | the same as a GitHub Actions workflow for your own repository |
 
 ## Your first build
@@ -144,6 +146,32 @@ builder refuses the extended attributes macOS adds to files.
    of `--publish`: the ISO then lists your repository by the drawer on
    your machine, and nobody else can use it.
 
+## File names beyond ASCII
+
+A name on AROS is a row of bytes. AROS shows them as ISO-8859-1 unless the
+user has set up another 8-bit character set, and a program finds a catalog
+only when the drawer's name has the very bytes of the language's name: for
+`français` in ISO-8859-1 the byte `E7`, not the two bytes UTF-8 has.
+
+If your overlay comes from git or a desktop system, its names are most
+likely UTF-8. Say which character set AROS is to have them in:
+
+    overlay_charset = "iso-8859-1"
+
+The kit then writes every overlay name in that set and refuses a letter the
+set does not have. The sets are ISO-8859-1 to 5, 7, 9, 10 and 13 to 16; one
+overlay has one set. The content of your files is never changed.
+
+Without `overlay_charset` names are written with the bytes they have on your
+disk. On Linux that can be any set, such as names unpacked from an Amiga
+archive, also different ones side by side.
+
+Before anything is downloaded or published the build stops, and names the
+file, when a name has a control character, `:`, `\` or `"`, is longer than
+107 bytes, differs from another only in upper and lower case, belongs to
+apkg, or is an `.ameta` file. At the end it reads the names back from the
+ISO.
+
 ## The next release
 
 Raise `version` in `distribution.toml`, change what you want, and build
@@ -159,7 +187,7 @@ apkg's status: 0 when the system was updated. After any other status
 nothing was changed that a second run cannot finish, so run it again once
 the cause is fixed (a network, a full disk). `Execute S:apkg-repair-system DH0:`
 puts back system files that were changed or deleted. Systems made with
-kits 0.9.0-rc1 and 0.9.0-rc2 update the same way from an ISO built with kit 1.0.0. Users of an older ISO install
+earlier kits, from 0.9.0-rc1 on, update the same way from an ISO built with this kit. Users of an older ISO install
 from it and then update. Keep the same keys, repository and AROS Packages
 trust: an installed system accepts only the trust policy it was built
 with.

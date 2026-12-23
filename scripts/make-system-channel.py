@@ -25,6 +25,9 @@ A kept keys drawer may name one channel per platform in identities.json
 import argparse, json, os, secrets, shutil, subprocess, sys, tempfile
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import file_names
+
 INSTALLER_FILES = {'boot/grub/i386-pc/core.img'}
 CONFIGURATION_FILES = {'boot/grub/grub.cfg', 'config.txt'}
 
@@ -84,8 +87,8 @@ def main():
         names = [l.strip() for l in a.files.read_text().splitlines() if l.strip()]
     else:
         names = [str(p.relative_to(a.tree)) for p in a.tree.rglob('*') if p.is_file()]
-    names = sorted(n for n in names if n.split('/')[0] not in exclude and n not in INSTALLER_FILES
-                   and n not in a.exclude_file)
+    names = sorted((n for n in names if n.split('/')[0] not in exclude and n not in INSTALLER_FILES
+                    and n not in a.exclude_file), key=os.fsencode)
     config = [n for n in names if n.startswith('Prefs/Env-Archive/') or n in CONFIGURATION_FILES]
 
     with tempfile.TemporaryDirectory(dir=a.channel.parent if a.channel.parent.exists() else None) as work:
@@ -94,17 +97,21 @@ def main():
         for n in names:
             (drawer / n).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(a.tree / n, drawer / n)
+        # A path that is not UTF-8 is written as its bytes (apkg-build's form).
+        listed = ', '.join(json.dumps(n, ensure_ascii=False) if file_names.is_utf8(n) else
+                           '{ encoding = "hex", value = "%s" }' % os.fsencode(n).hex() for n in config)
         (work / 'Sys.arospkg.toml').write_text(
             f'id = "{a.name}"\nversion = "{a.version}"\nrevision = {a.revision}\n'
             f'summary = "AROS system files"\ncategory = "System"\nlicense = "APL"\nkind = "system"\n'
             f'arch = "{a.arch}"\nabi = "{a.abi}"\ndepends = {json.dumps(a.depends)}\n'
-            f'depends_checked = true\nconfig = {json.dumps(config)}\n')
+            f'depends_checked = true\nconfig = [{listed}]\n', encoding='utf-8')
         pkg = work / f'{a.name}-{a.version}-r{a.revision}.pkg'
         run(sys.executable, a.apkg_source / 'tools/apkg-build', drawer, '--output', pkg,
             '--sign', a.keys / 'author.key', '--authority', identity['authority'],
             '--runtime', 'native', '--engine', apkg)
         run(sys.executable, a.apkg_source / 'tools/apkg-channel', pkg, '--directory', a.channel,
-            '--id', identity['channel'], '--sign', a.keys / 'channel.key', '--engine', apkg)
+            '--id', identity['channel'], '--sign', a.keys / 'channel.key', '--engine', apkg,
+            *(['--file-names'] if file_names.others(names) else []))
         size = pkg.stat().st_size
     print(json.dumps({'name': a.name, 'version': a.version, 'revision': a.revision, 'files': len(names),
                       'configuration_files': len(config), 'archive_bytes': size,

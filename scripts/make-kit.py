@@ -17,7 +17,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
-SCRIPTS = ['make-distribution.py', 'make-system-channel.py', 'make-channel-keys.sh', 'compare-distributions.py']
+SCRIPTS = ['make-distribution.py', 'file_names.py', 'make-system-channel.py', 'make-channel-keys.sh', 'compare-distributions.py']
 RELEASES = 'https://github.com/tomaszstaniak/aros-snapshots/releases/download'
 
 
@@ -78,11 +78,12 @@ def main():
     (kit / 'scripts').mkdir()
     for n in SCRIPTS:
         shutil.copy2(HERE / n, kit / 'scripts' / n)
-    for n in ('README.md', 'build-distribution.sh', 'make-keys.sh'):
+    for n in ('README.md', 'MOVING-FROM-1.0.0.md', 'build-distribution.sh', 'make-keys.sh'):
         shutil.copy2(REPO / 'kit' / n, kit / n)
     # The README names the kit's version in its title.
     readme = (kit / 'README.md').read_text()
-    (kit / 'README.md').write_text(readme.replace('# AROS Distribution Kit\n', f'# AROS Distribution Kit {a.version}\n', 1))
+    (kit / 'README.md').write_text(readme.replace('# AROS Distribution Kit\n', f'# AROS Distribution Kit {a.version}\n', 1)
+                                    .replace('@KIT_VERSION@', a.version))
     shutil.copytree(REPO / 'examples/distribution', kit / 'example',
                     ignore=shutil.ignore_patterns('keys', 'channel', 'repository', 'bin', 'apkg', 'apkg-fusion', '*.iso', '*-work'))
     url = f'{RELEASES}/kit-{a.version}/{name}.tar.gz'

@@ -99,6 +99,8 @@ import argparse, hashlib, json, os, re, secrets, shutil, stat, subprocess, sys, 
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import file_names
 # Where snapshots and reference snapshots are published, and the index of
 # reference snapshots. The environment can name other places (tests).
 RELEASES = os.environ.get('AROS_SNAPSHOTS_RELEASES',
@@ -888,6 +890,11 @@ INSTALLAROS_COPIES = {'boot', 'c', 'classes', 'devs', 'fonts', 'l', 'libs', 'loc
                       'developer', 'extras.info', 'demos.info', 'developer.info'}
 
 
+def script_unsafe(name):
+    """Whether Finish would have to copy NAME and cannot name it."""
+    return name.split('/')[0].lower() not in INSTALLAROS_COPIES and any(ch in name for ch in '{}"*`')
+
+
 def overlay_extras(overlay):
     """The overlay's files and drawers at the top of SYS: that InstallAROS
     does not copy, as paths below SYS: (drawers end in /)."""
@@ -895,11 +902,9 @@ def overlay_extras(overlay):
     for top in sorted(overlay.iterdir(), key=lambda p: p.name.lower()):
         if top.name.lower() in INSTALLAROS_COPIES:
             continue
-        items = [top] + (sorted(top.rglob('*')) if top.is_dir() else [])
+        items = [top] + (sorted(top.rglob('*'), key=os.fsencode) if top.is_dir() else [])
         for item in items:
             rel = item.relative_to(overlay).as_posix()
-            if any(ch in rel for ch in '{}"*'):
-                sys.exit(f'overlay/{rel}: a name with {{, }}, " or * cannot be copied by the installed system\'s scripts')
             found.append(rel + '/' if item.is_dir() else rel)
     return found
 
@@ -1483,9 +1488,10 @@ def make_seed(tree, c, apkg_src, has_apkg_package):
     apps = sorted(installed(tree / 'Packages')) if (tree / 'Packages/.apkg').exists() else []
     verify_apps = '\n'.join(VERIFY_APP.format(app=app, **fill) for app in apps)
     (drawer / 'S').mkdir(parents=True)
-    (drawer / 'Finish').write_text(FINISH.format(identity=identity, verify_apkg=verify_apkg,
-                                                 verify_apps=verify_apps,
-                                                 extras=extras_step(c.get('_overlay_extras', [])), **fill))
+    # The overlay's names go into the script with the bytes they have.
+    (drawer / 'Finish').write_bytes(os.fsencode(FINISH.format(
+        identity=identity, verify_apkg=verify_apkg, verify_apps=verify_apps,
+        extras=extras_step(c.get('_overlay_extras', [])), **fill)))
     (drawer / PREPARE_TARGET_FILE).write_text(PREPARE_TARGET.format(**fill))
     (drawer / 'S/Package-Startup').write_text(PACKAGE_STARTUP.format(**fill))
     (drawer / 'Finish-At-Start').write_text(FINISH_AT_START.format(**fill))
@@ -1494,6 +1500,19 @@ def make_seed(tree, c, apkg_src, has_apkg_package):
     env.mkdir(parents=True, exist_ok=True)
     (env / SETUP_VARIABLE).write_text(f'SYS:{SETUP_DRAWER}\n')
     return 'renewed at the first start' if renew else "kept from the ISO (this apkg has no root-renew)"
+
+
+def check_iso(iso, tree):
+    """Every file and drawer of the tree is in the ISO under its exact name."""
+    done = subprocess.run(['xorriso', '-osirrox', 'on', '-indev', str(iso), '-find', '/'], capture_output=True)
+    if done.returncode:
+        sys.exit(f'{iso.name} cannot be read back')
+    # One quoted path a line; ' inside a name is written '"'"'.
+    have = {os.fsdecode(line[2:-1].replace(b"'\"'\"'", b"'")) for line in done.stdout.split(b'\n')
+            if line.startswith(b"'/") and line.endswith(b"'")}
+    missing = [n for n in file_names.walk(tree) if n not in have]
+    if missing:
+        file_names.stop(f'{iso.name} does not hold these names as they are:', [(n, 'not found') for n in missing])
 
 
 def contents(tree):
@@ -1569,11 +1588,35 @@ def main():
             sys.exit(f'{name} is not installed into a distribution: {NOT_INSTALLABLE[name]}')
         wanted.append((name, version))
 
+    # Printing a name never fails for its bytes, whatever the terminal is.
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(errors='backslashreplace')
     say('building the host apkg')
     commit, _ = engine_source(apkg_src)
     run('make', '-s', '-C', apkg_src, 'build/apkg', *([f'COMMIT={commit[:7]}'] if commit else []), quiet=True)
     apkg = apkg_src / 'build/apkg'
 
+    # The overlay is looked at before anything is downloaded or published,
+    # by the same engine that packs it at the end.
+    overlay, overlay_names = None, []
+    if 'overlay' in c:
+        if not path('overlay').is_dir():
+            sys.exit(f"overlay: {c['overlay']} is not a drawer")
+        say('checking the names in the overlay')
+        overlay = work / 'overlay'
+        remove(overlay)
+        work.mkdir(parents=True, exist_ok=True)
+        overlay_names = file_names.prepare_overlay(path('overlay'), c.get('overlay_charset'), overlay, script_unsafe)
+        run(apkg, 'source-inventory', overlay, quiet=True)
+        said = file_names.report(overlay_names, c.get('overlay_charset'))
+        if said:
+            print(said)
+            binary = overlay / 'C/apkg' if (overlay / 'C/apkg').is_file() else path('apkg_aros')
+            if binary and b'the name is not UTF-8' not in binary.read_bytes():
+                sys.exit(f'{binary.name}: this apkg for AROS is older than 1.1 and could not read a system with such '
+                         "names; use the kit's own (leave bin/apkg out of your drawer)")
+            print('Systems made with Kit 1.0.0 cannot read a system channel with such names over the network; '
+                  'they are updated from the boot ISO (MOVING-FROM-1.0.0.md)')
     repo = build_repository(c, base, apkg, apkg_src, keys, ids) if 'repository' in c else None
     if a.repository_only:
         if not repo:
@@ -1612,8 +1655,8 @@ def main():
 
     if 'overlay' in c:
         say('copying the overlay')
-        shutil.copytree(path('overlay'), tree, dirs_exist_ok=True)
-        c['_overlay_extras'] = overlay_extras(path('overlay'))
+        shutil.copytree(overlay, tree, dirs_exist_ok=True)
+        c['_overlay_extras'] = overlay_extras(overlay)
         tops = sorted({e.split('/')[0] for e in c['_overlay_extras']})
         if tops and a.without_post_install:
             sys.exit(f"--without-post-install: the overlay puts {', '.join(tops)} at the top of SYS:, which "
@@ -1647,6 +1690,8 @@ def main():
         before = post.read_text(errors='replace') if post.exists() else ''
         post.write_text(before + POST_INSTALL.format(name=c['name'], version=c['version'], drawer=SETUP_DRAWER))
 
+    say('checking the names of the finished system')
+    file_names.check_tree(tree, overlay_names)
     separate = c.get('apkg_package', True)
     say('packing apkg and aros-base into your channel' if separate else 'packing aros-base (with apkg) into your channel')
     present = [f for f in APKG_FILES if (tree / f).is_file()] if separate else []
@@ -1776,12 +1821,15 @@ def main():
         '-b', 'boot/grub/i386-pc/eltorito.img', '-no-emul-boot', '-boot-load-size', '4',
         '-boot-info-table', '--grub2-boot-info',
         '-eltorito-alt-boot', '-e', 'efi.img', '-no-emul-boot', tree, quiet=True)
+    say('reading the names back from the ISO')
+    check_iso(out, tree)
     result = {'iso': out.name, 'bytes': out.stat().st_size, 'sha256': sha256(out),
               'aros-base': base_pkg['version'], 'aros-base-revision': base_pkg['revision'],
               'apkg_package': bool(tool_pkg), 'left_out_of_the_iso': stripped,
               'channel': str(channel), 'channel_id': channel_id,
               'root_id': state_of(tree)['body']['root_id'], 'root_identity': identity,
-              'release': identity_record}
+              'release': identity_record,
+              'names_beyond_ascii': len(file_names.others(overlay_names))}
     if (apps / '.apkg').exists():
         result['apps_root_id'] = state_of(apps)['body']['root_id']
         result['packages'] = {n: f'{v}-r{r}' for n, (v, r) in sorted(installed(apps).items())}
