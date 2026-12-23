@@ -57,8 +57,8 @@ class Names(unittest.TestCase):
                 self.assertRaises(SystemExit, f.prepare_overlay, overlay(Path(d) / 'o', 'a'), charset, Path(d) / 's', lambda n: False)
 
     def test_what_cannot_be_used_is_named_together(self):
-        said = self.prepare('.apkg/x', 'db/x', 'System/apkg/Finish', 'C/.ameta', 'x' * 108, 'Bad{name', unsafe=lambda n: '{' in n)
-        for part in ('.apkg/x', 'db/x', 'System/apkg/Finish', '.ameta', '108 bytes', 'Bad{name'):
+        said = self.prepare('.apkg/x', 'db/x', 'System/apkg/Finish', 'C/.ameta', 'x' * 101, 'Bad{name', unsafe=lambda n: '{' in n)
+        for part in ('.apkg/x', 'db/x', 'System/apkg/Finish', '.ameta', '101 bytes', 'Bad{name'):
             self.assertIn(part, said)
 
     def test_fold_and_collisions(self):

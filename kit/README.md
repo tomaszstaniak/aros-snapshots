@@ -168,7 +168,7 @@ archive, also different ones side by side.
 
 Before anything is downloaded or published the build stops, and names the
 file, when a name has a control character, `:`, `\` or `"`, is longer than
-107 bytes, differs from another only in upper and lower case, belongs to
+100 bytes, differs from another only in upper and lower case, belongs to
 apkg, or is an `.ameta` file. At the end it reads the names back from the
 ISO.
 

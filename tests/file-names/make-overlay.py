@@ -67,7 +67,7 @@ def main():
     files[encode("L'été à Nîmes.txt", 'iso-8859-1')] = b'top\n'   # a file at the top of SYS:
     files[encode('Größe/Übung (ß).txt', 'iso-8859-1')] = b'top drawer\n'
     files[b'Prefs/Env-Archive/Retro/' + encode('Préférences', 'iso-8859-1')] = b'configuration\n'
-    files[b'Storage/' + encode('é' * 107, 'iso-8859-1')] = b'longest name\n'
+    files[b'Storage/' + encode('é' * 100, 'iso-8859-1')] = b'longest name\n'
     if a.release == 2:
         files[b'Dokumenty/' + euro] = b'euro, changed\n'
         del files[encode("L'été à Nîmes.txt", 'iso-8859-1')]

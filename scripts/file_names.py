@@ -21,8 +21,9 @@ from pathlib import Path
 # list would put control codes into names (Windows code pages) or could not
 # hold ASCII.
 CHARSETS = tuple(f'iso-8859-{n}' for n in (1, 2, 3, 4, 5, 7, 9, 10, 13, 14, 15, 16))
-# struct FileInfoBlock's fib_FileName: a length byte, 107 characters.
-NAME_MAX = 107
+# SFS, the file system the installer puts on the disk, keeps 100 bytes of a
+# name and cuts the rest without an error.
+NAME_MAX = 100
 
 
 def raw(name):
