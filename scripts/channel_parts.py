@@ -46,14 +46,39 @@ def files_of(entry):
             for f in entry['descriptor']['body']['files'] if f['type'] == 'file'}
 
 
+ROOM = system_parts.RECORD_MAX - (64 << 10)
+
+
+def size_of(value):
+    return len(json.dumps(value, ensure_ascii=False, separators=(',', ':')).encode())
+
+
+def keep(channel, need):
+    """How many releases of each package may stay in the channel's list so
+    that NEED more bytes fit (apkg-channel --keep): None when all of them may,
+    0 when not even two may."""
+    document = read(channel)
+    if document is None or size_of(document) + need <= ROOM:
+        return None
+    groups = {}
+    for e in document['body']['entries']:
+        body = e['descriptor']['body']
+        groups.setdefault((body['authority'], body['name'], body['target']), []).append((version_key(e), size_of(e) + 1))
+    sizes = [[n for _, n in sorted(g, key=lambda x: x[0], reverse=True)] for g in groups.values()]
+    for number in range(max(map(len, sizes)) - 1, 1, -1):
+        if sum(sum(g[:number]) for g in sizes) + 4096 + need <= ROOM:
+            return number
+    return 0
+
+
 def full(channel, need):
     """What to say when NEED more bytes do not fit into the channel's list
     (or None). The list holds the descriptions of every release."""
     document = read(channel)
     if document is None:
         return None
-    size = len(json.dumps(document, ensure_ascii=False, separators=(',', ':')).encode())
-    if size + need <= system_parts.RECORD_MAX - (64 << 10):
+    size = size_of(document)
+    if size + need <= ROOM:
         return None
     releases = sum(1 for e in document['body']['entries'] if e['descriptor']['body']['name'] == system_parts.BASE)
     return (f'the system channel describes {releases} releases in {size >> 10} KiB, and this one needs about {need >> 10} KiB '

@@ -201,6 +201,11 @@ Limits, checked before the snapshot is downloaded:
   the size of the overlay and 2 GiB more, and with `--previous` three times the
   size of the `channel/` you give it. It says so when there is too little.
 
+The list of your system channel has the same limit, and it holds every release.
+When it is full, the kit removes the oldest releases from the new `channel/`;
+at least two stay. Systems of any age still update, because an update always
+goes to the newest release. The drawer you gave with `--previous` is not changed.
+
 ## Your own post-install script
 
 InstallAROS runs `SYS:Tools/InstallAROS-Post-Install` after its last copy, with

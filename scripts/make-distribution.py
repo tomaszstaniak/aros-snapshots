@@ -1690,6 +1690,8 @@ def main():
                     help='only sign your packages into your repository, to publish it before the ISO')
     ap.add_argument('--local-repository', action='store_true',
                     help='list your repository by its local drawer instead of its address (test builds)')
+    ap.add_argument('--retire-old-releases', action='store_true',
+                    help='when the list of the system channel is full, remove its oldest releases (at least two stay)')
     ap.add_argument('--without-post-install', action='store_true',
                     help="leave InstallAROS's post-install script as the snapshot has it (tests: the "
                          'installed system then finishes apkg at its first start)')
@@ -1853,7 +1855,16 @@ def main():
     need = sum(system_parts.record_bytes(names) + 4096 for p, names in parts.items() if p not in kept) + 8192
     problem = channel_parts.full(channel, need)
     if problem:
-        sys.exit(problem)
+        # apkg reads every release in the channel's list, and the list has a
+        # limit: the oldest ones leave it. Installed systems do not need them,
+        # an update always goes to the newest.
+        number = channel_parts.keep(channel, need)
+        if not a.retire_old_releases or not number:
+            sys.exit(problem + ('' if not number else f'. With --retire-old-releases the {number} newest releases stay and the '
+                                                      'older ones are removed from the channel'))
+        say(f'the list of the system channel is full: its {number} newest releases stay, older ones are removed from it')
+        run(sys.executable, apkg_src / 'tools/apkg-channel', '--directory', channel, '--id', channel_id,
+            '--sign', keys / 'channel.key', '--engine', apkg, '--keep', str(number), quiet=True)
     # apkg first, then what aros-base is divided into: aros-base depends on
     # them, so the channel must offer them.
     tool_pkg = json.loads(run(*common, '--name', 'apkg', '--files', files, quiet=True)) if present else None

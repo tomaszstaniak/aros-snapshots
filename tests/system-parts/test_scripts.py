@@ -66,6 +66,21 @@ class Scripts(unittest.TestCase):
         (self.tree / 'snapshots/a/channel.json').write_text(json.dumps({'body': {'entries': [entry]}}))
         self.assertIsNone(m.channel_parts.full(self.tree, 1 << 20))
         self.assertIn('1 releases', m.channel_parts.full(self.tree, 8 << 20))
+        self.assertEqual(m.channel_parts.keep(self.tree, 1 << 20), None)
+
+    def test_the_newest_releases_that_fit_stay(self):
+        def entry(name, version, size):
+            return {'descriptor': {'body': {'name': name, 'version': version, 'revision': '1', 'authority': 'a', 'target': 't',
+                                            'pad': 'x' * size}}}
+        entries = [entry('aros-base', v, 3 << 20) for v in ('1.10', '1.2', '1.9', '1.3')] + [entry('aros-base-games', '1', 1 << 20)]
+        (self.tree / 'snapshots/a').mkdir(parents=True)
+        (self.tree / 'current').write_text('a')
+        (self.tree / 'snapshots/a/channel.json').write_text(json.dumps({'body': {'entries': entries}}))
+        keep = m.channel_parts.keep
+        self.assertIsNone(keep(self.tree, 2 << 20))
+        self.assertEqual(keep(self.tree, 4 << 20), 3)
+        self.assertEqual(keep(self.tree, 7 << 20), 2)
+        self.assertEqual(keep(self.tree, 12 << 20), 0)      # one release alone is not kept: some may be applying it
 
 
 if __name__ == '__main__':

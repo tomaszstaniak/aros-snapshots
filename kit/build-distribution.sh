@@ -138,9 +138,9 @@ if [ -n "$repodir" ]; then
 fi
 if [ -n "$publish" ]; then
   if [ -n "$repodir" ]; then publish_part repository "$d/$repodir"; fi
-  python3 "$kit/scripts/make-distribution.py" "$d/distribution.toml" "$iso" | tee "$work/make.log"
+  python3 "$kit/scripts/make-distribution.py" "$d/distribution.toml" "$iso" --retire-old-releases | tee "$work/make.log"
 else
-  python3 "$kit/scripts/make-distribution.py" "$d/distribution.toml" "$iso" --local-repository | tee "$work/make.log"
+  python3 "$kit/scripts/make-distribution.py" "$d/distribution.toml" "$iso" --local-repository --retire-old-releases | tee "$work/make.log"
 fi
 
 # The results, and nothing private: the keys stay in $work.
