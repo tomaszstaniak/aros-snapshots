@@ -66,8 +66,13 @@ for n in os.listdir(keys):
             secrets += [seed, bytes.fromhex(seed.decode())]
 for root, _, files in os.walk(where):
     for n in files:
-        if any(s in open(os.path.join(root, n), 'rb').read() for s in secrets):
-            sys.exit(f'{os.path.join(root, n)} holds a private key; nothing is published')
+        with open(os.path.join(root, n), 'rb') as f:
+            tail = b''                        # archives can be larger than the memory
+            while block := f.read(8 << 20):
+                block = tail + block
+                if any(s in block for s in secrets):
+                    sys.exit(f'{os.path.join(root, n)} holds a private key; nothing is published')
+                tail = block[-128:]
 PY
 }
 # Publishes PART from DIR: everything but `current`, then `current`.
@@ -172,7 +177,8 @@ out = sys.argv[1]
 names = sorted(os.path.relpath(os.path.join(r, n), out) for r, _, fs in os.walk(out) for n in fs if n != 'SHA256SUMS')
 with open(os.path.join(out, 'SHA256SUMS'), 'w') as f:
     for n in names:
-        f.write(f"{hashlib.sha256(open(os.path.join(out, n), 'rb').read()).hexdigest()}  {n}\n")
+        with open(os.path.join(out, n), 'rb') as g:
+            f.write(f"{hashlib.file_digest(g, 'sha256').hexdigest()}  {n}\n")
 PY
 if [ -n "$publish" ]; then publish_part channel "$out/channel"; fi
 echo "done: $out"

@@ -32,6 +32,10 @@ INSTALLER_FILES = {'boot/grub/i386-pc/core.img'}
 CONFIGURATION_FILES = {'boot/grub/grub.cfg', 'config.txt'}
 
 
+def is_configuration(name):
+    return name.startswith('Prefs/Env-Archive/') or name in CONFIGURATION_FILES
+
+
 def run(*cmd):
     done = subprocess.run([str(c) for c in cmd], capture_output=True, text=True)
     if done.returncode:
@@ -58,6 +62,7 @@ def main():
     ap.add_argument('--keys', required=True, type=Path)
     ap.add_argument('--channel', required=True, type=Path)
     ap.add_argument('--platform', help='the channel of this platform in identities.json')
+    ap.add_argument('--summary', default='AROS system files')
     ap.add_argument('--depends', action='append', default=[],
                     help='a package this one needs, as "name >= version"; an update brings it along')
     a = ap.parse_args()
@@ -84,12 +89,12 @@ def main():
     (a.keys / 'policy.json').write_text(json.dumps(policy, sort_keys=True, separators=(',', ':')))
 
     if a.files:
-        names = [l.strip() for l in a.files.read_text().splitlines() if l.strip()]
+        names = [os.fsdecode(l) for l in a.files.read_bytes().split(b'\n') if l]
     else:
         names = [str(p.relative_to(a.tree)) for p in a.tree.rglob('*') if p.is_file()]
     names = sorted((n for n in names if n.split('/')[0] not in exclude and n not in INSTALLER_FILES
                     and n not in a.exclude_file), key=os.fsencode)
-    config = [n for n in names if n.startswith('Prefs/Env-Archive/') or n in CONFIGURATION_FILES]
+    config = [n for n in names if is_configuration(n)]
 
     with tempfile.TemporaryDirectory(dir=a.channel.parent if a.channel.parent.exists() else None) as work:
         work = Path(work)
@@ -102,7 +107,7 @@ def main():
                            '{ encoding = "hex", value = "%s" }' % os.fsencode(n).hex() for n in config)
         (work / 'Sys.arospkg.toml').write_text(
             f'id = "{a.name}"\nversion = "{a.version}"\nrevision = {a.revision}\n'
-            f'summary = "AROS system files"\ncategory = "System"\nlicense = "APL"\nkind = "system"\n'
+            f'summary = {json.dumps(a.summary)}\ncategory = "System"\nlicense = "APL"\nkind = "system"\n'
             f'arch = "{a.arch}"\nabi = "{a.abi}"\ndepends = {json.dumps(a.depends)}\n'
             f'depends_checked = true\nconfig = [{listed}]\n', encoding='utf-8')
         pkg = work / f'{a.name}-{a.version}-r{a.revision}.pkg'

@@ -28,6 +28,18 @@ another 8-bit set, add one line to `distribution.toml`:
 Without it the names keep the bytes they have. The README explains the rest
 under "File names beyond ASCII".
 
+**Systems above 2 GiB.** Kit 1.0.0 stopped with `apkg-build: authoring
+status=2` when the system's files came to 2 GiB or more. This kit divides such
+a system into several packages by itself. Your files, `distribution.toml` and
+the update command stay as they are. The README explains it under "Large
+distributions".
+
+**Your own `Tools/InstallAROS-Post-Install`** keeps its bytes. Kit 1.0.0 damaged
+letters beyond ASCII in it.
+
+**Messages.** A build that stops says why, with the package, its size and the
+limit. Lines that begin with `note` are for your information and stop nothing.
+
 **Checks before the download.** A name that cannot be used is reported with its
 path, its bytes and the reason before the snapshot is fetched. The finished
 system is checked for names AROS cannot tell apart, and the ISO is read back.

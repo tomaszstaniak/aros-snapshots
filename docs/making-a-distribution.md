@@ -327,6 +327,27 @@ times. The comparison leaves these out.
 An archive its author has taken off their server can no longer be
 installed, even from a pinned state.
 
+## Systems larger than one package
+
+An apkg package holds at most 2 GiB. `make-distribution.py` keeps a system of
+up to 1.5 GiB in `aros-base` alone and divides a larger one
+(`scripts/system_parts.py`): AROS's own drawers stay in `aros-base`, and a
+large drawer of the overlay becomes a package such as `aros-base-games`. Each
+starts with at most 1 GiB, so that it can grow. `aros-base` depends on all of
+them at the versions of its release, so one transaction installs or updates
+the whole system.
+
+The division is read back from the channel at the next release. Files stay in
+their package, new files join the package of their drawer, and files move only
+out of a package that has outgrown 1.5 GiB. The parts have versions of their
+own (1, 2, 3 and so on), and a part whose files did not change keeps its
+version and is not made again. A part is never dropped, because apkg does not
+remove system packages; one that lost all its files keeps a small text file in
+`SYS:System/Parts`.
+
+The channel's list describes every release and can be at most 16 MiB. The
+build stops with the numbers when the next release would not fit.
+
 ## What happens when users install
 
 Users install with InstallAROS as usual and run nothing else. InstallAROS
@@ -341,18 +362,20 @@ which:
    its registry; from the boot medium the applications are copied with
    their protection bits instead;
 2. gives both roots identities of their own (`apkg root-renew`);
-3. checks the system with `apkg verify` for `aros-base` and `apkg`, and
-   every preinstalled application; one that does not verify is repaired
+3. checks the system with `apkg verify` for `aros-base`, the packages a large
+   system is divided into, and `apkg`, and every preinstalled application; one that does not verify is repaired
    offline and checked again;
 4. removes the first-start step and writes `SYS:System/apkg/finished`.
 
 Finish also copies the drawers and files your overlay puts at the top of
-`SYS:` that InstallAROS leaves out (in the example, `Documentation`), file
-by file from the overlay's list, so files a user adds there are not taken
-along. InstallAROS copies `boot`, `C`, `Classes`, `Devs`, `Fonts`, `L`,
+`SYS:` that InstallAROS leaves out (in the example, `Documentation`): whole
+drawers from the boot medium, and file by file from the overlay's list
+(`SYS:System/apkg/Copy-Extras`) from an installed system, so files a user
+added there are not taken along. InstallAROS copies `boot`, `C`, `Classes`, `Devs`, `Fonts`, `L`,
 `Libs`, `Locale`, `Prefs`, `Rexxc`, `S`, `Storage`, `System`, `Tools`,
 `Utilities`, `WBStartup` and `AROS.boot`, and `Extras` and `Demos` as its
-options say.
+options say. These two belong to the system's packages, so Finish copies
+them when the user left them out.
 
 InstallAROS runs it right after its last copy, through
 `SYS:Tools/InstallAROS-Post-Install`. If that fails, or the system was

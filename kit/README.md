@@ -172,6 +172,48 @@ file, when a name has a control character, `:`, `\` or `"`, is longer than
 apkg, or is an `.ameta` file. At the end it reads the names back from the
 ISO.
 
+## Large distributions
+
+There is nothing to set for a system of several gigabytes. An apkg package
+holds at most 2 GiB, so above 1.5 GiB the kit divides the system files between
+several packages: `aros-base` keeps the system, and large drawers of yours get
+packages of their own, such as `aros-base-games` or `aros-base-extras-media`.
+The build prints the list. `aros-base` needs all of them, so installing and
+updating work as with one package, with the same commands.
+
+The next release keeps the division. A new file goes to the package its drawer
+is in, and a package whose files did not change is not made again, so your
+users do not download it again. That works only if you build with
+`--previous`, which continues your channel.
+
+Installing such a system takes longer at the end. After the last copy
+InstallAROS shows "Running post-install script" for some minutes while the
+rest of your drawers is copied and every file is checked. Nothing moves on the
+screen then; tell your users not to switch the computer off.
+
+Limits, checked before the snapshot is downloaded:
+
+- One file can be at most 1.5 GiB.
+- The list of all files of the system can be at most 16 MiB, which is roughly
+  55,000 files. Put a drawer with very many small files into an archive, or
+  offer it as a package of your repository.
+- The build needs free space in `TMPDIR` (or `/tmp`) of about six times
+  the size of the overlay and 2 GiB more, and with `--previous` three times the
+  size of the `channel/` you give it. It says so when there is too little.
+
+## Your own post-install script
+
+InstallAROS runs `SYS:Tools/InstallAROS-Post-Install` after its last copy, with
+the new system's volume in `$INSTALLEDSYS`. If your overlay has that script,
+the kit keeps it byte for byte, in the character set you wrote it in, and adds
+the steps for apkg after its last line. The last line does not need a line end.
+
+Your script runs first. Do not end it with `Quit`: AROS would then stop before
+the steps for apkg. The first start of the installed system does those steps in
+that case, but it is better to leave with `Skip` to a label at your script's end.
+It should not change files that belong to the system, because the check that
+follows compares them with their package.
+
 ## The next release
 
 Raise `version` in `distribution.toml`, change what you want, and build
@@ -208,7 +250,8 @@ results.
 The kit downloads only two things. It fetches the system snapshot you name
 from the releases of github.com/tomaszstaniak/aros-snapshots, checked
 against their SHA256SUMS (a reference snapshot through
-`references/index.json` of that repository). It fetches the applications you install from
+`references/index.json` of that repository). Set `AROS_KIT_CACHE` to a drawer to
+keep the snapshot for your next build. The kit fetches the applications you install from
 AROS Packages, the shared catalogue, at the state `[aros_packages] pin`
 names. Leave AROS Packages out (`enabled = false`) and install only from
 your own repository if you want nothing else. Your repository, your

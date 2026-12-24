@@ -111,7 +111,9 @@ def copy_system(m):
     m.shot('welcome')
     for page in ('page-2', 'page-3', 'page-4', 'page-5', 'ready'):
         ok = m.proceed(page) and ok
-    ok = m.proceed('installed', every=10, same=3, least=20, limit=m.a.install_timeout) and ok
+    # The post-install step of a large distribution copies and checks for
+    # minutes without anything changing on the screen.
+    ok = m.proceed('installed', every=10, same=m.a.install_quiet // 10, least=20, limit=m.a.install_timeout) and ok
     m.q.keys('p')                              # leave the installer
     time.sleep(8)
     m.shot('after')
@@ -323,6 +325,8 @@ def main():
     ap.add_argument('--reset-wait', help='with --run-on-disk: after reset N that the script announced with RESULTS:envwantN, wait for RESULTS:<this>N before the desktop')
     ap.add_argument('--boot-timeout', type=int, default=300)
     ap.add_argument('--install-timeout', type=int, default=1800)
+    ap.add_argument('--install-quiet', type=int, default=30, metavar='SECONDS',
+                    help='the installation is over once the picture has stayed the same this long')
     ap.add_argument('--run-timeout', type=int, default=300)
     ap.add_argument('--summary', help='append a Markdown summary to this file')
     ap.add_argument('--keep-disk', metavar='PATH', help='move the installed disk here at the end')

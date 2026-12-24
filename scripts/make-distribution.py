@@ -95,12 +95,13 @@ What it does, in order:
 Needs Python 3.11 or later, xorriso, a C compiler and make for the host
 apkg, and network access for the snapshot and the repositories.
 """
-import argparse, hashlib, json, os, re, secrets, shutil, stat, subprocess, sys, time, tomllib, urllib.error, urllib.request
+import argparse, hashlib, importlib, json, os, re, secrets, shutil, stat, subprocess, sys, time, tomllib, urllib.error, urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import file_names
+import channel_parts, file_names, system_parts
+make_system_channel = importlib.import_module('make-system-channel')
 # Where snapshots and reference snapshots are published, and the index of
 # reference snapshots. The environment can name other places (tests).
 RELEASES = os.environ.get('AROS_SNAPSHOTS_RELEASES',
@@ -701,6 +702,11 @@ If $RC GT 0 VAL
   Echo >>@LOG@ "The files of apkg do not match the package apkg (see the lines above)."
   Skip undo
 EndIf"""
+VERIFY_PART = """C:apkg >>@LOG@ verify {{target}} {part}{strict}
+If $RC GT 0 VAL
+  Echo >>@LOG@ "The system files do not match the package {part} (see the lines above)."
+  Skip undo
+EndIf"""
 # Every preinstalled application is verified; one that does not verify
 # (InstallAROS left out its protection bits) is repaired from what its
 # root keeps, offline, and verified again. Repair replaces only files of
@@ -774,8 +780,8 @@ def expand(template):
     return template
 
 
-FINISH, IDENTITY_STEP, NO_IDENTITY_STEP, VERIFY_APKG, VERIFY_APP, FLUSH_STEP = map(
-    expand, (FINISH, IDENTITY_STEP, NO_IDENTITY_STEP, VERIFY_APKG, VERIFY_APP, FLUSH_STEP))
+FINISH, IDENTITY_STEP, NO_IDENTITY_STEP, VERIFY_APKG, VERIFY_PART, VERIFY_APP, FLUSH_STEP = map(
+    expand, (FINISH, IDENTITY_STEP, NO_IDENTITY_STEP, VERIFY_APKG, VERIFY_PART, VERIFY_APP, FLUSH_STEP))
 
 # InstallAROS runs PROGDIR:InstallAROS-Post-Install (SYS:Tools) once it has
 # copied the system, with $INSTALLEDSYS naming the new system's volume. The
@@ -909,28 +915,55 @@ def overlay_extras(overlay):
     return found
 
 
-def extras_step(extras):
-    """Finish's step for the overlay's files at the top of SYS: (a value put
-    into the template as it is: {target} is the script's own key)."""
-    if not extras:
-        return '; (the overlay has nothing at the top of SYS: that InstallAROS leaves out)'
-    lines = ['; The distribution\'s own drawers and files at the top of SYS:, which',
-             '; InstallAROS does not copy: each file of the overlay, from SYS: (the',
-             '; boot medium or the system installed from it). Files of the user\'s',
-             '; there are not taken along.',
-             'If NOT "{target}" EQ "SYS:"']
-    for rel in extras:
-        if rel.endswith('/'):
-            d = rel[:-1]
-            lines += [f'  If NOT EXISTS "{{target}}{d}"', f'    MakeDir >NIL: "{{target}}{d}"', '  EndIf']
-        else:
-            lines += [f'  Copy "SYS:{rel}" "{{target}}{rel}" CLONE QUIET',
-                      '  If WARN',
-                      f'    Echo >>"{{target}}System/apkg/finish.log" "The distribution\'s file SYS:{rel} could not be copied to {{target}}{rel}."',
-                      '    Skip undo',
-                      '  EndIf']
-    lines.append('EndIf')
-    return '\n'.join(lines)
+COPY_FAILED = ('    Echo >>"{{target}}System/apkg/finish.log" "The distribution\'s {what} SYS:{rel} could not be copied to '
+               '{{target}}{rel}. Check that the disk has free space."')
+
+
+def copy_lines(rel, what, options, on_fail):
+    return [f'  Copy "SYS:{rel}" "{{target}}{rel}" {options}', '  If WARN', COPY_FAILED.format(what=what, rel=rel),
+            f'    Skip {on_fail}', '  EndIf']
+
+
+def extras_step(tree, extras, drawer):
+    """Finish's step for the drawers and files InstallAROS does not copy (a
+    value put into the template as it is: {target} is the script's own key).
+    From the boot medium whole drawers are copied: all that is there is the
+    distribution's. From an installed system the files are copied one by one,
+    from the list in SYS:System/apkg/Copy-Extras."""
+    lines = []
+    if extras:
+        lines += ['; The distribution\'s own drawers and files at the top of SYS:, which',
+                  '; InstallAROS does not copy. An installed system has files of the',
+                  '; user\'s there too, which are not taken along.',
+                  'If NOT "{target}" EQ "SYS:"',
+                  '  If EXISTS "{target}System/apkg/progress/had-from-system"',
+                  '    Execute SYS:System/apkg/Copy-Extras {target}',
+                  '    If NOT EXISTS "{target}System/apkg/progress/extras-copied"',
+                  '      Skip undo',
+                  '    EndIf',
+                  '  Else']
+        for rel in extras:
+            if '/' in rel.rstrip('/'):
+                continue                   # with its drawer
+            lines += ['  ' + line for line in (copy_lines(rel[:-1], 'drawer', 'ALL CLONE QUIET', 'undo') if rel.endswith('/')
+                                               else copy_lines(rel, 'file', 'CLONE QUIET', 'undo'))]
+        lines += ['  EndIf', 'EndIf']
+        script = ['; Copies the distribution\'s own drawers and files at the top of SYS: to',
+                  '; TARGET, file by file (run by SYS:System/apkg/Finish).', '.KEY target/A', '.BRA {', '.KET }', 'FailAt 21']
+        for rel in extras:
+            script += ([f'If NOT EXISTS "{{target}}{rel[:-1]}"', f'  MakeDir >NIL: "{{target}}{rel[:-1]}"', 'EndIf']
+                       if rel.endswith('/') else [line[2:] for line in copy_lines(rel, 'file', 'CLONE QUIET', 'end')])
+        script += ['Echo >"{target}System/apkg/progress/extras-copied" "yes"', 'Lab end', '']
+        (drawer / 'Copy-Extras').write_bytes(os.fsencode('\n'.join(script)))
+    # InstallAROS leaves these out when the user says so there. They are the
+    # system's files here: without them it would not match its packages.
+    for name in sorted(p.name for p in tree.iterdir() if p.name.lower() in ('extras', 'demos', 'extras.info', 'demos.info')):
+        whole = (tree / name).is_dir()
+        lines += [f'If NOT EXISTS "{{target}}{name}"',
+                  *copy_lines(name, 'drawer' if whole else 'file', 'ALL CLONE QUIET' if whole else 'CLONE QUIET', 'undo'), 'EndIf']
+    return '\n'.join(lines) or '; (nothing of the distribution is left out by InstallAROS)'
+
+
 # The same from the boot ISO by hand, for another installer; not needed
 # after InstallAROS.
 FINISH_INSTALL = """; Finishes an installation made with InstallAROS from this boot ISO before
@@ -964,11 +997,32 @@ Stack 8388608
 Echo "If apkg stops with a status other than 0, run this command again: it finishes or undoes what was started."
 C:apkg channel-update {{target}} {{channel${source}}} {channel} aros-base --policy SYS:S/SystemPolicy{extra} --yes
 """
+# The repair of a system divided into several packages: first aros-base, which
+# brings a newer release whole if there is one, then each of the others. The
+# last command says whether everything is as it should be.
+REPAIR_PART = """C:apkg channel-update {{target}} {{channel${source}}} {channel} {part} --policy SYS:S/SystemPolicy --repair --yes
+"""
+REPAIR_CHECK = """C:apkg verify {{target}} --all --strict
+"""
+
+
+def write_system_commands(tree, c, channel_id, parts, separate):
+    for script, extra, what in (('apkg-update-system', '', 'updates'), ('apkg-repair-system', ' --repair', 'repairs')):
+        text = SYSTEM_COMMAND.format(name=c['name'], what=what, source=c['system_source'], channel=channel_id, extra=extra)
+        if extra and parts:
+            for part in parts + (['apkg'] if separate else []):
+                text += REPAIR_PART.format(source=c['system_source'], channel=channel_id, part=part)
+            text += REPAIR_CHECK.format()
+        (tree / 'S' / script).write_text(text)
+
+
 # Files of the ISO medium, not of a system.
 MEDIUM_FILES = ['boot.catalog', 'efi.img', '.backdrop', 'disk.info', 'mach_kernel',
                 'boot/grub/i386-pc/eltorito.img',   # patched when the ISO is written
                 'Developer.info', 'Prefs/Env-Archive/SYS/Packages/Developer']  # only with the SDK
 MEDIUM_DRAWERS = ['Developer', 'efi', '.disk']
+# Disk space a build takes beside the overlay's staged copy.
+ROOM_FACTOR, ROOM_BASE = 6, 2 << 30
 
 
 def say(text):
@@ -1200,11 +1254,11 @@ def strip_integration(tree):
             gone.append(name)
     post = tree / POST_INSTALL_FILE
     if post.exists():
-        text = post.read_text(errors='replace')
+        text = post.read_bytes().decode('latin-1')     # keeps every byte
         plain = POST_INSTALL_BLOCK.sub('', text)
         if plain != text:
             if plain.strip():
-                post.write_text(plain)
+                post.write_bytes(plain.encode('latin-1'))
             else:
                 post.unlink()
             gone.append(f'{POST_INSTALL_FILE} (the apkg step)')
@@ -1420,6 +1474,86 @@ def release_text(ident):
         'Installed version of the system: C:apkg list SYS: (aros-base)\n'
 
 
+def check_overlay_size(overlay, names, work, channel, quiet):
+    """What the size of the overlay alone says, before anything is
+    downloaded or packed."""
+    sizes = {n: (overlay / n).stat().st_size for n in names if (overlay / n).is_file()}
+    total = sum(sizes.values())
+    error, warning = system_parts.check_lists(sizes)
+    if not error:
+        large = [n for n in sizes if sizes[n] > system_parts.LIMIT]
+        if large:
+            try:
+                system_parts.assign({large[0]: sizes[large[0]]})
+            except system_parts.TooLarge as e:
+                error = f'overlay: {e}'
+    if error:
+        sys.exit(error)
+    if quiet:
+        return
+    say(f'the overlay has {len(sizes)} files, {total >> 20} MiB')
+    if warning:
+        print(f'warning: {warning}')
+    # Measured: the finished tree, its packages, apkg's copy of the files, the
+    # ISO and its copy in OUT, beside the overlay that is already here; and the
+    # copies of the releases the channel has already.
+    published = sum(f.stat().st_size for f in channel.rglob('*') if f.is_file()) if channel.is_dir() else 0
+    need, free = ROOM_FACTOR * total + 3 * published + ROOM_BASE, shutil.disk_usage(work).free
+    if free < need:
+        sys.exit(f'{work} has {free >> 20} MiB free, and building this distribution takes about {need >> 20} MiB there. '
+                 'Free some space, or name another place: TMPDIR=/path/with/space ./build-distribution.sh ...')
+
+
+def last_part_version(channel, part):
+    entry = channel_parts.newest(channel, TARGET).get(part)
+    return int(entry['descriptor']['body']['version']) if entry else 0
+
+
+def divide_system(tree, channel, present):
+    """The files of the system by package ({package: [names]}, aros-base and
+    what it needs) and the packages the channel already has as they are now
+    ({package: version}). See system_parts.py."""
+    left_out = set(MEDIUM_FILES + present) | make_system_channel.INSTALLER_FILES
+    names = [n for n in file_names.walk(tree)
+             if n.split('/')[0] not in MEDIUM_DRAWERS and n not in left_out and (tree / n).is_file()]
+    sizes = {n: (tree / n).stat().st_size for n in names}
+    error, warning = system_parts.check_lists(names)
+    if error:
+        sys.exit(error)
+    if warning:
+        print(f'warning: {warning}')
+    last = {p: channel_parts.files_of(e) for p, e in channel_parts.newest(channel, TARGET).items()}
+    previous = {p: list(files) for p, files in last.items()}
+    try:
+        parts = system_parts.assign(sizes, previous)
+    except system_parts.TooLarge as e:
+        sys.exit(str(e))
+    for p, files in parts.items():
+        if not files:
+            # An installed system package cannot be removed, and one without
+            # files cannot be made: it keeps a file that says so.
+            name = f'System/Parts/{p}'
+            (tree / 'System/Parts').mkdir(exist_ok=True)
+            (tree / name).write_text(f'The files of the package {p} are now in other packages of the system.\n')
+            files.append(name)
+            sizes[name] = (tree / name).stat().st_size
+    kept = {}
+    if len(parts) > 1:
+        for p, files in parts.items():
+            if p != system_parts.BASE and p in last and {
+                    n: (sha256(tree / n), stat.S_IMODE((tree / n).stat().st_mode) & 0o777, make_system_channel.is_configuration(n))
+                    for n in files} == last[p]:
+                kept[p] = str(last_part_version(channel, p))
+        say(f'the system is {sum(sizes.values()) >> 20} MiB; it is divided into {len(parts)} packages')
+        for p, files in parts.items():
+            print(f'{p}: {len(files)} files, {sum(sizes[n] for n in files) >> 20} MiB'
+                  + (' (not changed since the last release)' if p in kept else ''))
+        moved = system_parts.moved(parts, previous)
+        if moved:
+            print(f'{moved} files are in another package than in the last release')
+    return parts, kept
+
+
 def has_apkg_usage(tree, text):
     """Whether the C:apkg this ISO ships names TEXT in its usage: what the
     installed system can do is what its binary can, not the build machine's."""
@@ -1484,14 +1618,15 @@ def make_seed(tree, c, apkg_src, has_apkg_package):
         # would take files that do not match their packages for good ones.
         sys.exit('C:apkg has root-renew but its verify --strict was not found; Finish could not tell a damaged file')
     identity = (IDENTITY_STEP if renew else NO_IDENTITY_STEP).format(**fill)
-    verify_apkg = VERIFY_APKG.format(**fill) if has_apkg_package else ''
+    verify_apkg = '\n'.join([VERIFY_PART.format(part=part, **fill) for part in c.get('_parts', [])] +
+                            ([VERIFY_APKG.format(**fill)] if has_apkg_package else []))
     apps = sorted(installed(tree / 'Packages')) if (tree / 'Packages/.apkg').exists() else []
     verify_apps = '\n'.join(VERIFY_APP.format(app=app, **fill) for app in apps)
     (drawer / 'S').mkdir(parents=True)
     # The overlay's names go into the script with the bytes they have.
     (drawer / 'Finish').write_bytes(os.fsencode(FINISH.format(
         identity=identity, verify_apkg=verify_apkg, verify_apps=verify_apps,
-        extras=extras_step(c.get('_overlay_extras', [])), **fill)))
+        extras=extras_step(tree, c.get('_overlay_extras', []), drawer), **fill)))
     (drawer / PREPARE_TARGET_FILE).write_text(PREPARE_TARGET.format(**fill))
     (drawer / 'S/Package-Startup').write_text(PACKAGE_STARTUP.format(**fill))
     (drawer / 'Finish-At-Start').write_text(FINISH_AT_START.format(**fill))
@@ -1608,11 +1743,12 @@ def main():
         work.mkdir(parents=True, exist_ok=True)
         overlay_names = file_names.prepare_overlay(path('overlay'), c.get('overlay_charset'), overlay, script_unsafe)
         run(apkg, 'source-inventory', overlay, quiet=True)
+        check_overlay_size(overlay, overlay_names, work, path('channel'), a.repository_only)
         said = file_names.report(overlay_names, c.get('overlay_charset'))
         if said:
             if not a.repository_only:     # build-distribution.sh runs this twice
-                print(said)
-                print('Systems made with Kit 1.0.0 cannot read a system channel with such names over the network; '
+                print(f'note, not an error: {said}')
+                print('note, not an error: systems made with Kit 1.0.0 cannot read a system channel with such names over the network; '
                       'they are updated from the boot ISO (MOVING-FROM-1.0.0.md)')
             binary = overlay / 'C/apkg' if (overlay / 'C/apkg').is_file() else path('apkg_aros')
             if binary and b'the name is not UTF-8' not in binary.read_bytes():
@@ -1632,10 +1768,13 @@ def main():
         snap = {'requested': c.get('snapshot'), 'reference': None, 'release': None,
                 'snapshot': c.get('snapshot'), 'commit': c.get('aros_commit'), 'iso': iso.name}
     else:
-        snap = resolve_snapshot(c['snapshot'], work / 'cache')
+        # AROS_KIT_CACHE keeps the download for the next build; it is checked
+        # against the release's SHA256SUMS every time.
+        cache = Path(os.environ.get('AROS_KIT_CACHE') or work / 'cache').absolute()
+        snap = resolve_snapshot(c['snapshot'], cache)
         if snap['reference']:
             say(f"reference snapshot {snap['reference']}: {snap['snapshot']} (AROS {snap['commit']})")
-        iso = fetch_iso(snap, work / 'cache')
+        iso = fetch_iso(snap, cache)
     say(f'unpacking {iso.name}')
     tree = work / 'tree'
     for old in [tree] + list(work.glob('tree.apkg-*')):
@@ -1658,6 +1797,7 @@ def main():
         say('copying the overlay')
         shutil.copytree(overlay, tree, dirs_exist_ok=True)
         c['_overlay_extras'] = overlay_extras(overlay)
+        remove(overlay)                  # large overlays: one copy less until the end
         tops = sorted({e.split('/')[0] for e in c['_overlay_extras']})
         if tops and a.without_post_install:
             sys.exit(f"--without-post-install: the overlay puts {', '.join(tops)} at the top of SYS:, which "
@@ -1683,13 +1823,15 @@ def main():
     root_policy = merge_policy(policies)
     (tree / 'S/SystemPolicy').write_text(root_policy)
     if 'system_source' in c:
-        for script, extra, what in (('apkg-update-system', '', 'updates'), ('apkg-repair-system', ' --repair', 'repairs')):
-            (tree / 'S' / script).write_text(SYSTEM_COMMAND.format(
-                name=c['name'], what=what, source=c['system_source'], channel=channel_id, extra=extra))
+        write_system_commands(tree, c, channel_id, [], False)
     if not a.without_post_install:
         post = tree / POST_INSTALL_FILE      # after any the snapshot or overlay has
-        before = post.read_text(errors='replace') if post.exists() else ''
-        post.write_text(before + POST_INSTALL.format(name=c['name'], version=c['version'], drawer=SETUP_DRAWER))
+        # Added after whatever is there, which keeps its bytes: the script is
+        # the user's, in the character set they wrote it in. POST_INSTALL
+        # begins with a line end, so a last line without one stays whole.
+        before = post.read_bytes() if post.exists() else b''
+        post.write_bytes(before + POST_INSTALL.format(name=c['name'], version=c['version'],
+                                                      drawer=SETUP_DRAWER).encode())
 
     say('checking the names of the finished system')
     file_names.check_tree(tree, overlay_names)
@@ -1704,15 +1846,42 @@ def main():
               '--apkg-source', apkg_src, '--keys', keys, '--channel', channel, '--platform', PLATFORM]
     files = work / 'apkg-files.txt'
     files.write_text('\n'.join(present) + '\n')
-    # apkg first: aros-base depends on it, so the channel must offer it.
+    parts, kept = divide_system(tree, channel, present)
+    if 'system_source' in c:
+        write_system_commands(tree, c, channel_id, [p for p in parts if p != system_parts.BASE], separate)
+    c['_parts'] = [p for p in parts if p != system_parts.BASE]
+    need = sum(system_parts.record_bytes(names) + 4096 for p, names in parts.items() if p not in kept) + 8192
+    problem = channel_parts.full(channel, need)
+    if problem:
+        sys.exit(problem)
+    # apkg first, then what aros-base is divided into: aros-base depends on
+    # them, so the channel must offer them.
     tool_pkg = json.loads(run(*common, '--name', 'apkg', '--files', files, quiet=True)) if present else None
-    excluded = [x for f in MEDIUM_FILES + present for x in ('--exclude-file', f)]
-    excluded += [x for d in MEDIUM_DRAWERS for x in ('--exclude', d)]
+    part_versions = {}
+    for p, names in parts.items():
+        if p == system_parts.BASE:
+            continue
+        if p in kept:
+            part_versions[p] = kept[p]
+            continue
+        part_versions[p] = str(last_part_version(channel, p) + 1)
+        listed = work / f'{p}-files.txt'
+        listed.write_bytes(b'\n'.join(os.fsencode(n) for n in names) + b'\n')
+        say(f'packing {p} ({len(names)} files)')
+        run(sys.executable, HERE / 'make-system-channel.py', '--tree', tree, '--version', part_versions[p],
+            '--apkg-source', apkg_src, '--keys', keys, '--channel', channel, '--platform', PLATFORM, '--name', p,
+            '--files', listed, '--summary', f"Part of the system: {p.removeprefix(system_parts.BASE + '-')}", quiet=True)
     # A version that is not plain dotted numbers cannot be a minimum; aros-base
     # then names apkg without one, and the update installs apkg on its own.
     minimum = f" >= {c['version']}" if re.fullmatch(r'[0-9]{1,9}(\.[0-9]{1,9}){0,7}', c['version']) else ''
     depends = ['--depends', f'apkg{minimum}'] if tool_pkg else []
-    base_pkg = json.loads(run(*common, *excluded, *depends, quiet=True))
+    for p, version in part_versions.items():
+        depends += ['--depends', f'{p} >= {version}']
+    listed = work / 'aros-base-files.txt'
+    listed.write_bytes(b'\n'.join(os.fsencode(n) for n in parts[system_parts.BASE]) + b'\n')
+    if part_versions:
+        say(f'packing aros-base ({len(parts[system_parts.BASE])} files)')
+    base_pkg = json.loads(run(*common, '--files', listed, *depends, quiet=True))
 
     policy = work / 'policy.json'
     policy.write_text(root_policy)
@@ -1797,7 +1966,8 @@ def main():
     strip_home(tree)
 
     say('checking the registered system')
-    run(apkg, 'verify', tree, 'aros-base', quiet=True)
+    for p in parts:
+        run(apkg, 'verify', tree, p, quiet=True)
 
     say(f'putting the first-start step into SYS:{SETUP_DRAWER}')
     identity = make_seed(tree, c, apkg_src, bool(tool_pkg))
@@ -1826,6 +1996,7 @@ def main():
     check_iso(out, tree)
     result = {'iso': out.name, 'bytes': out.stat().st_size, 'sha256': sha256(out),
               'aros-base': base_pkg['version'], 'aros-base-revision': base_pkg['revision'],
+              'system_packages': {'aros-base': base_pkg['version'], **part_versions},
               'apkg_package': bool(tool_pkg), 'left_out_of_the_iso': stripped,
               'channel': str(channel), 'channel_id': channel_id,
               'root_id': state_of(tree)['body']['root_id'], 'root_identity': identity,
