@@ -56,7 +56,20 @@ class Scripts(unittest.TestCase):
                          ['aros-base', 'aros-base-games', 'apkg'])
         self.assertTrue(repair.rstrip().endswith('verify {target} --all --strict'))
         self.assertIn('{target}System/apkg/finish.log verify {target} aros-base-games',
-                      m.VERIFY_PART.format(part='aros-base-games', drawer=m.SETUP_DRAWER, strict=' --strict'))
+                      m.VERIFY_PART.format(part='aros-base-games', drawer=m.SETUP_DRAWER, strict=' --strict', progress=''))
+
+    def test_long_steps_say_what_they_do_when_apkg_can(self):
+        (self.tree / 'S').mkdir()
+        (self.tree / 'C').mkdir()
+        c = {'name': 'Example', 'system_source': 'https://example.org/x'}
+        for usage, option in ((b'usage\n', False), (b'usage\n  --progress    say what is done\n', True)):
+            (self.tree / 'C/apkg').write_bytes(usage)
+            m.write_system_commands(self.tree, c, '0' * 32, ['aros-base-games'], True)
+            for name in ('update', 'repair'):
+                lines = [l for l in (self.tree / f'S/apkg-{name}-system').read_text().splitlines()
+                         if l.startswith('C:apkg ')]
+                self.assertTrue(lines)
+                self.assertEqual([l.endswith(' --progress') for l in lines], [option] * len(lines))
 
     def test_a_full_channel_is_said_with_numbers(self):
         entry = {'descriptor': {'body': {'name': 'aros-base', 'pad': 'x' * (9 << 20)}}}

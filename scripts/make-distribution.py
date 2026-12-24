@@ -451,7 +451,7 @@ EndIf
 @STOP:identity@
 
 {extras}
-C:apkg >>@LOG@ verify {{target}} aros-base{strict}
+C:apkg >>@LOG@ verify {{target}} aros-base{strict}{progress}
 If $RC GT 0 VAL
   Echo >>@LOG@ "The system files do not match the package aros-base (see the lines above)."
   Skip undo
@@ -461,12 +461,12 @@ If EXISTS @P@/had-from-system
   ; Seed made from an installed system: every application it had installed,
   ; set up again from the files by digest, offline, and checked.
   @RESET:repair@
-  C:apkg >>@LOG@ repair {{target}}Packages --all --yes
+  C:apkg >>@LOG@ repair {{target}}Packages --all --yes{progress}
   If $RC GT 0 VAL
     Echo >>@LOG@ "The applications could not be set up again from their files (see above)."
     Skip undo
   EndIf
-  C:apkg >>@LOG@ verify {{target}}Packages --all{strict}
+  C:apkg >>@LOG@ verify {{target}}Packages --all{strict}{progress}
   If $RC GT 0 VAL
     Echo >>@LOG@ "The files of the applications do not match their packages (see above)."
     Skip undo
@@ -697,12 +697,12 @@ NO_IDENTITY_STEP = """; ROOT IDENTITY: the apkg this ISO was made with has no co
 ; gives a copied root an identity of its own (root-renew), so a system
 ; installed from it keeps the root_id of the ISO's roots.
 Echo >>@LOG@ "Root identity: the boot ISO's is kept (this apkg has no root-renew command)." """
-VERIFY_APKG = """C:apkg >>@LOG@ verify {{target}} apkg{strict}
+VERIFY_APKG = """C:apkg >>@LOG@ verify {{target}} apkg{strict}{progress}
 If $RC GT 0 VAL
   Echo >>@LOG@ "The files of apkg do not match the package apkg (see the lines above)."
   Skip undo
 EndIf"""
-VERIFY_PART = """C:apkg >>@LOG@ verify {{target}} {part}{strict}
+VERIFY_PART = """C:apkg >>@LOG@ verify {{target}} {part}{strict}{progress}
 If $RC GT 0 VAL
   Echo >>@LOG@ "The system files do not match the package {part} (see the lines above)."
   Skip undo
@@ -712,15 +712,15 @@ EndIf"""
 # root keeps, offline, and verified again. Repair replaces only files of
 # the package's signed list; configuration a user changed and files of
 # their own stay.
-VERIFY_APP = """C:apkg >>@LOG@ verify {{target}}Packages {app}{strict}
+VERIFY_APP = """C:apkg >>@LOG@ verify {{target}}Packages {app}{strict}{progress}
 If $RC GT 0 VAL
   Echo >>@LOG@ "The files of {app} do not match its package (see above). Repairing it."
   @RESET:repair@
-  C:apkg >>@LOG@ repair {{target}}Packages {app} --yes
+  C:apkg >>@LOG@ repair {{target}}Packages {app} --yes{progress}
   If $RC GT 0 VAL
     Echo >>@LOG@ "Could not repair {app} (see above)."
   EndIf
-  C:apkg >>@LOG@ verify {{target}}Packages {app}{strict}
+  C:apkg >>@LOG@ verify {{target}}Packages {app}{strict}{progress}
   If $RC GT 0 VAL
     Echo >>@LOG@ "The files of {app} still do not match its package after the repair (see above)."
     Skip undo
@@ -995,24 +995,26 @@ SYSTEM_COMMAND = """; {name}: {what} the installed system on TARGET from the dis
 FailAt 21
 Stack 8388608
 Echo "If apkg stops with a status other than 0, run this command again: it finishes or undoes what was started."
-C:apkg channel-update {{target}} {{channel${source}}} {channel} aros-base --policy SYS:S/SystemPolicy{extra} --yes
+C:apkg channel-update {{target}} {{channel${source}}} {channel} aros-base --policy SYS:S/SystemPolicy{extra} --yes{progress}
 """
 # The repair of a system divided into several packages: first aros-base, which
 # brings a newer release whole if there is one, then each of the others. The
 # last command says whether everything is as it should be.
-REPAIR_PART = """C:apkg channel-update {{target}} {{channel${source}}} {channel} {part} --policy SYS:S/SystemPolicy --repair --yes
+REPAIR_PART = """C:apkg channel-update {{target}} {{channel${source}}} {channel} {part} --policy SYS:S/SystemPolicy --repair --yes{progress}
 """
-REPAIR_CHECK = """C:apkg verify {{target}} --all --strict
+REPAIR_CHECK = """C:apkg verify {{target}} --all --strict{progress}
 """
 
 
 def write_system_commands(tree, c, channel_id, parts, separate):
+    progress = progress_option(tree)
     for script, extra, what in (('apkg-update-system', '', 'updates'), ('apkg-repair-system', ' --repair', 'repairs')):
-        text = SYSTEM_COMMAND.format(name=c['name'], what=what, source=c['system_source'], channel=channel_id, extra=extra)
+        text = SYSTEM_COMMAND.format(name=c['name'], what=what, source=c['system_source'], channel=channel_id, extra=extra,
+                                     progress=progress)
         if extra and parts:
             for part in parts + (['apkg'] if separate else []):
-                text += REPAIR_PART.format(source=c['system_source'], channel=channel_id, part=part)
-            text += REPAIR_CHECK.format()
+                text += REPAIR_PART.format(source=c['system_source'], channel=channel_id, part=part, progress=progress)
+            text += REPAIR_CHECK.format(progress=progress)
         (tree / 'S' / script).write_text(text)
 
 
@@ -1561,6 +1563,13 @@ def has_apkg_usage(tree, text):
     return binary.is_file() and text in binary.read_bytes()
 
 
+def progress_option(tree):
+    """The option that makes the shipped C:apkg say what it is doing during a
+    long update, repair or check, if it has one: on the console, also while
+    its output goes to a log."""
+    return ' --progress' if has_apkg_usage(tree, b'  --progress    ') else ''
+
+
 def has_strict_verify(tree):
     """Whether the shipped C:apkg has `verify --strict`, which fails on a
     changed or missing file; plain verify reports them with status 0. The
@@ -1609,7 +1618,7 @@ def make_seed(tree, c, apkg_src, has_apkg_package):
             # Only in the seed: the boot medium does not repair itself.
             shutil.move(tree / 'Packages.apkg-objects', seed / 'apps-objects')
     fill = dict(name=c['name'], version=c['version'], drawer=SETUP_DRAWER, variable=SETUP_VARIABLE,
-                stop=STOP_VARIABLE, strict=' --strict' if has_strict_verify(tree) else '',
+                stop=STOP_VARIABLE, strict=' --strict' if has_strict_verify(tree) else '', progress=progress_option(tree),
                 if_copied=' --if-copied' if has_apkg_usage(tree, b'[--if-copied]') else '')
     fill['flush'] = FLUSH_STEP.format(**fill) if has_apkg_usage(tree, b'flush PATH') else NO_FLUSH_STEP
     renew = has_root_renew(tree)
