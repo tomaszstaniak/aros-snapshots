@@ -84,6 +84,34 @@ CHANNEL_FIRST=yes CHANNEL_LOCAL=$work/elsewhere refused "a first publication int
 publish 20261205
 python3 "$here/tests/channel/check.py" "$apkg/build/apkg" "$ch" "$work/keys/identities.json" 20261204 20261205
 
+# What an update is tested from before the build is published: the public
+# channel with the build added. A snapshot's ISO carries a channel number 1
+# of its own; a system that accepted one refuses the other with status 14.
+iso() {  # <version>: the channel of that snapshot's ISO
+  local tree=$work/iso-tree-$1
+  mkdir -p "$tree/C"; echo "copy $1" > "$tree/C/Copy"
+  mkdir "$work/iso-$1"
+  python3 "$here/scripts/make-system-channel.py" --tree "$tree" --version "$1" --platform pc-x86_64 --revision 1 \
+    --apkg-source "$apkg" --keys "$work/keys" --channel "$work/iso-$1" > /dev/null
+}
+iso 20261205; iso 20261206
+state > "$work/state-before"
+next=$("$here/scripts/next-channel.sh" "$public/nightly/pc-x86_64" pc-x86_64 "$work/iso-20261206" "$work/keys" 20261206 "$apkg" "$work/next")
+state > "$work/state-after"
+if cmp "$work/state-before" "$work/state-after"; then echo "PASS the next channel leaves the server as it is"; else echo "FAIL the next channel changed the server"; failed=1; fi
+python3 "$here/tests/channel/next.py" "$apkg/build/apkg" "$work/keys" "$ch" "$work/iso-20261205" "$work/iso-20261206" "$next" "$work/root" || failed=1
+again=$("$here/scripts/next-channel.sh" "$public/nightly/pc-x86_64" pc-x86_64 "$work/iso-20261205" "$work/keys" 20261205 "$apkg" "$work/again")
+python3 - "$again" "$work/iso-20261205" <<'PY' || failed=1
+import json, sys
+from pathlib import Path
+def rows(p):
+    p = Path(p); d = (p / 'current').read_text().strip()
+    return {e['descriptor']['body']['version']: e['archive']['sha256'] for e in json.loads((p / 'snapshots' / d / 'channel.json').read_bytes())['body']['entries']}
+ok = rows(sys.argv[1])['20261205'] == rows(sys.argv[2])['20261205']
+print('PASS' if ok else 'FAIL', 'a build the channel offers already is tested with this ISO\'s own package')
+sys.exit(not ok)
+PY
+
 # A server that serves one rsync at a time (rrsync) and is busy at first.
 mkdir -p "$work/busy"
 cat > "$work/busy/rsync" <<BUSY

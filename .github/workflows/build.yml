@@ -608,14 +608,17 @@ jobs:
       # InstallAROS, the user's own files are added, the newer boot ISO (this
       # build) updates the installed system with a reset in the middle, and
       # the updated disk is started. A previous snapshot that apkg manages is
-      # updated with the ISO's S:apkg-update-system from this build's own
-      # channel, under the trust policy it was installed with; a build that
-      # is to be published must be able to do that.
+      # updated with the ISO's S:apkg-update-system from the channel as it
+      # will be once this build is published (scripts/next-channel.sh), under
+      # the trust policy it was installed with; a build that is to be
+      # published must be able to do that.
       - name: Install the previous snapshot and update it to this build
         if: ${{ !cancelled() }}
         env:
           MANAGED_UPDATE_REQUIRED: ${{ (github.event_name == 'schedule' && vars.NIGHTLY_PUBLISH == 'true') || inputs.publish }}
+        shell: bash
         run: |
+          set -eo pipefail
           if ! ls "$ROOT"/previous/*.iso >/dev/null 2>&1; then
             echo "No previous snapshot: the full update was not tested." >> "$GITHUB_STEP_SUMMARY"
             exit 0
@@ -625,8 +628,13 @@ jobs:
           accel=tcg
           if [ -e /dev/kvm ]; then accel=kvm; fi
           rc=0
+          channel="$ROOT/system-channel"
+          if [ "$MANAGED_UPDATE_REQUIRED" = true ]; then
+            channel=$(scripts/next-channel.sh "$SYSTEM_SOURCE" "$TARGET" "$ROOT/system-channel" "$ROOT/snapshot-keys" "$DAY" \
+              "$ROOT/apkg" "$ROOT/next-channel")
+          fi
           OLD_REVISION=$(cat "$ROOT/previous/revision" 2>/dev/null || echo 1) NEW_REVISION=$REV \
-            SYSTEM_CHANNEL="$ROOT/system-channel" \
+            SYSTEM_CHANNEL="$channel" \
             scripts/full-update-test.sh \
             "$ROOT"/previous/*.iso "$ROOT"/previous/*-files.sha256 "$old" \
             "$ISO" "$ROOT/build/bin/$TARGET/AROS" "$ROOT/manifest.sha256" "$version" \

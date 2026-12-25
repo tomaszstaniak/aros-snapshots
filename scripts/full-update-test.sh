@@ -22,7 +22,9 @@
 # <newer-tree> is the tree taken from the newer boot ISO. Each stage only
 # runs if the one before it passed. The keys are made for this run only.
 #
-# SYSTEM_CHANNEL is the channel the newer ISO registers its aros-base from.
+# SYSTEM_CHANNEL is a channel that offers the newer ISO's aros-base. For an
+# update that is to pass, it has to follow the one the older ISO was made with
+# (scripts/next-channel.sh).
 # A managed system can only be updated from it when both ISOs hold the same
 # trust policy. A trial build has keys of its own: there the refusal is
 # checked and the update is made as for a system that apkg does not manage.
