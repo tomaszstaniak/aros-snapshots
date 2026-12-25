@@ -419,8 +419,13 @@ and stops without reporting success; repair the application on the stick
 (`apkg repair SYS:Packages NAME`) and install again. A stick whose own
 installation of apkg was not finished cannot be installed from.
 
-The hard disk may have the same volume name as the stick: InstallAROS gives
-the script the device, and Finish works with that.
+InstallAROS calls the stick `AROS Live Drive` and the hard disk `AROS`. Keep
+the two names different. InstallAROS reads the files to copy by the name of
+the volume, so on a disk named like the stick it stops at the first file
+("Error scanning AROS Live Drive:boot"). The stick is not changed; choose
+Quit, start the stick again and take the proposed name. Another disk in the
+computer may have the name of the new one: InstallAROS gives the Kit's scripts
+the device, and they work with that.
 
 Both installations are tested in QEMU, not yet on physical computers. A
 computer starts AROS from a stick only if AROS's USB drivers work with its

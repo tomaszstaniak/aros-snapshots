@@ -33,8 +33,5 @@ C:apkg >RESULTS:list.txt list SYS:Packages
 Copy SYS:.apkg/state RESULTS:stick-system-state.txt
 Copy SYS:Packages/.apkg/state RESULTS:stick-apps-state.txt
 List SYS: LFORMAT "%n" >RESULTS:top.txt
-; From here both volumes of the second installation have the same name.
-C:Relabel DU0: AROS
-C:Info >RESULTS:volumes.txt
 C:apkg >NIL: flush SYS:
 Echo "done" >RESULTS:done

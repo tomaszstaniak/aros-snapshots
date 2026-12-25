@@ -12,7 +12,9 @@ show the installer.)
    settings: SetEnv repochannel ID; repo/: the distribution's repository with
    hello 1.0 and welcome 1.1)
 4. install-test.py --from-disk stick.img --stick-bus usb --install-only
-   --from-icon --keep-disk hd.img. Both volumes are called AROS. No network.
+   --from-icon --keep-disk hd.img. No network. (The volumes keep the names
+   InstallAROS gives them, "AROS Live Drive" and "AROS". With one name for
+   both, InstallAROS itself stops at the first file it copies.)
 5. install-test.py --run-on-disk hd.img --tests-input target (with settings,
    and stick-system-state.txt and stick-apps-state.txt from step 3), the stick
    not connected.
