@@ -23,11 +23,8 @@ Else
   Echo "PASS the-icon-is-gone" >>RESULTS:results.txt
 EndIf
 ; Empty drawers may stay; files may not.
-If EXISTS AROS:Extras/GNU/grub-file
-  Echo "FAIL extras-gnu-is-gone" >>RESULTS:results.txt
-Else
-  Echo "PASS extras-gnu-is-gone" >>RESULTS:results.txt
-EndIf
+List >RESULTS:gnu.txt AROS:Extras/GNU ALL FILES LFORMAT "file=%n"
+Echo "LACKS extras-gnu-has-no-files gnu.txt file=" >>RESULTS:results.txt
 ; A damaged system file, then the repair command.
 Echo >AROS:C/Which "damaged"
 Execute SYS:S/apkg-repair-system AROS: CHANNEL=TESTINPUT:chan

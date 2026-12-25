@@ -54,6 +54,11 @@ If EXISTS "SYS:Documentation/About Example AROS.txt"
 Else
   Echo "FAIL the-distributions-drawer" >>RESULTS:results.txt
 EndIf
+If EXISTS "SYS:Documentation/Second file.txt"
+  Echo "FAIL a-file-deleted-on-the-stick-stays-away" >>RESULTS:results.txt
+Else
+  Echo "PASS a-file-deleted-on-the-stick-stays-away" >>RESULTS:results.txt
+EndIf
 If EXISTS "SYS:Packages/limpet/private-note.txt"
   Echo "FAIL private-file-beside-an-application" >>RESULTS:results.txt
 Else

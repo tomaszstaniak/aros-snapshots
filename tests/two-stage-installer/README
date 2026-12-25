@@ -3,9 +3,10 @@ ISO onto a "USB stick", the stick onto an empty hard disk. (tests/two-stage
 does the same with a script in InstallAROS's place, for a machine that cannot
 show the installer.)
 
-1. Build a distribution from the example with a post-install script of its
-   own that writes author-post.log to the new system, and an ISOREMOVE with
-   Demos and Demos.info. [packages] install: limpet, eza, fastfetch,
+1. Build a distribution from the example, with project/ copied over it: a
+   post-install script of its own that writes author-post.log to the new
+   system, a second file in the distribution's own drawer (deleted on the
+   stick in step 3), and an ISOREMOVE with Demos and Demos.info. [packages] install: limpet, eza, fastfetch,
    welcome 1.0.
 2. install-test.py --iso ISO --install-only --from-icon --keep-disk stick.img
 3. install-test.py --run-on-disk stick.img --tests-input stick (with

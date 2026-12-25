@@ -8,10 +8,10 @@
 # of the older release (install-test.py --keep-disk); two installations, not a
 # copy, so that their volumes differ as those of two users' disks do, and not
 # both at the same moment: DOS mounts only one of two volumes with the same name
-# and the same second of creation. The older
-# release has no drawer "Games/Title 001", the newer one has. CHANNEL is the
-# channel/ of the newer build. The images are not changed: the test works on
-# copies in OUT.
+# and the same second of creation. The two
+# releases have different versions; S/Release of the disk and of the newer ISO
+# say which one a disk has. CHANNEL is the channel/ of the newer build. The
+# images are not changed: the test works on copies in OUT.
 set -eu
 [ $# -ge 5 ] || { sed -n '2,15s/^# \{0,1\}//p' "$0"; exit 2; }
 one=$1; two=$2; iso=$3; channel=$4; out=$5; shift 5
@@ -19,6 +19,11 @@ here=$(cd "$(dirname "$0")" && pwd); scripts=$here/../../scripts
 [ -e "$out" ] && { echo "$out exists"; exit 2; }
 mkdir -p "$out/tests" "$out/mark"
 cp "$here/run" "$here/find" "$here/state" "$out/tests/"; cp -R "$channel" "$out/tests/channel"
+# The version line of the newer release, for the checks in run.
+xorriso -osirrox on -indev "$iso" -extract /S/Release "$out/release" >/dev/null 2>&1
+version=$(sed -n 's/^Version: //p' "$out/release")
+[ -n "$version" ] || { echo "$iso has no version in S/Release"; exit 2; }
+printf 'Set newer "Version: %s"\n' "$version" >"$out/tests/newer"
 copy() { cp -c "$1" "$2" 2>/dev/null || cp --reflink=auto "$1" "$2"; }
 
 # The disk to update has a file of the user's at its top.

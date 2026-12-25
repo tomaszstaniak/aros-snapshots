@@ -28,6 +28,11 @@ Echo "private" >SYS:Documentation/private-note.txt
 MakeDir SYS:Private
 Echo "private" >SYS:Private/note.txt
 Echo "; a line of the user's" >>S:Shell-Startup
+If EXISTS "SYS:Documentation/Second file.txt"
+  Echo "PASS stick-has-the-file-to-delete" >>RESULTS:results.txt
+Else
+  Echo "FAIL stick-has-the-file-to-delete" >>RESULTS:results.txt
+EndIf
 Delete >NIL: "SYS:Documentation/Second file.txt" QUIET
 C:apkg >RESULTS:list.txt list SYS:Packages
 Copy SYS:.apkg/state RESULTS:stick-system-state.txt

@@ -12,6 +12,7 @@ Info >RESULTS:info.txt
 Assign >RESULTS:assign.txt
 Set target ""
 Set other ""
+Execute testinput:newer
 Execute testinput:find DH0:
 Execute testinput:find DH0.1:
 Echo "target $target other $other" >RESULTS:devices.txt
@@ -35,6 +36,7 @@ Echo "status $RC" >>RESULTS:refused.txt
 Execute SYS:System/apkg/Finish AROS:
 Execute testinput:state $target before
 Execute testinput:state $other other-before
+Echo "LACKS it-had-another-release before-release.txt $newer" >>RESULTS:results.txt
 Echo "CONTAINS a-shared-name-is-refused refused.txt status 14" >>RESULTS:results.txt
 Echo "CONTAINS the-devices-are-named refused-errors.txt DH0" >>RESULTS:results.txt
 Echo "SAME a-refusal-changes-nothing start-state.txt before-state.txt" >>RESULTS:results.txt
@@ -55,9 +57,10 @@ Echo "status $RC" >RESULTS:again-status.txt
 Date >>RESULTS:times.txt
 Echo "CONTAINS the-named-disk-was-updated update-status.txt status 0" >>RESULTS:results.txt
 Echo "CONTAINS it-verifies verify.txt status 0" >>RESULTS:results.txt
-Echo "CONTAINS it-has-the-new-release after.txt newer" >>RESULTS:results.txt
+Echo "CONTAINS it-has-the-new-release after-release.txt $newer" >>RESULTS:results.txt
 Echo "CONTAINS the-other-disk-still-verifies other-verify.txt status 0" >>RESULTS:results.txt
-Echo "CONTAINS the-other-disk-has-the-old-release other-after.txt older" >>RESULTS:results.txt
+Echo "LACKS the-other-disk-has-the-old-release other-after-release.txt $newer" >>RESULTS:results.txt
+Echo "SAME the-other-disks-release-is-unchanged other-before-release.txt other-after-release.txt" >>RESULTS:results.txt
 Echo "SAME the-other-disks-records-are-unchanged other-before-state.txt other-after-state.txt" >>RESULTS:results.txt
 Echo "CONTAINS a-second-update-has-nothing-to-do again-status.txt status 0" >>RESULTS:results.txt
 Lab out
