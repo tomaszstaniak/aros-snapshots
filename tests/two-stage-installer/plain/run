@@ -19,23 +19,8 @@ If EXISTS SYS:System/apkg/differs
 Else
   Echo "PASS no-false-alarm-about-damage" >>RESULTS:results.txt
 EndIf
-; The comparison Finish makes.
-Copy S:Startup-Sequence RAM:sum-one
-Set one `C:Sha256Sum RAM:sum-one`
-Copy S:Startup-Sequence RAM:sum-one
-Set two `C:Sha256Sum RAM:sum-one`
-If "$one" EQ "$two"
-  Echo "PASS equal-lists-are-equal" >>RESULTS:results.txt
-Else
-  Echo "FAIL equal-lists-are-equal" >>RESULTS:results.txt
-EndIf
-Echo "more" >>RAM:sum-one
-Set two `C:Sha256Sum RAM:sum-one`
-If "$one" EQ "$two"
-  Echo "FAIL other-lists-differ" >>RESULTS:results.txt
-Else
-  Echo "PASS other-lists-differ" >>RESULTS:results.txt
-EndIf
+; The comparison Finish makes, in a script with a key as Finish is.
+Execute TESTINPUT:compare RAM:
 SYS:Packages/fastfetch/Fastfetch/fastfetch >RESULTS:fastfetch.txt --pipe --logo none
 Echo "CONTAINS fastfetch-runs fastfetch.txt AROS" >>RESULTS:results.txt
 SYS:Packages/eza/Eza/eza >RESULTS:eza.txt SYS:Packages
