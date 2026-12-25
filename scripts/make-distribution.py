@@ -225,6 +225,7 @@ FINISH = """; {name} {version}: finishes the installation of the package manager
 .KET }}
 FailAt 21
 Stack 8388608
+{one_disk}
 ; finished counts only together with apkg's records on this volume: a copy
 ; of another system's record (InstallAROS copies System) is not this one's.
 If EXISTS @D@/finished
@@ -725,6 +726,14 @@ If $RC GT 0 VAL
   Echo >>@LOG@ "Could not flush the buffers of {{target}} to disk; continuing."
 EndIf"""
 NO_FLUSH_STEP = "; (this apkg has no flush command)"
+# Before anything is written: a volume's name that two connected disks share
+# leads to either of them. apkg says so with status 14 (APKG_CONFLICT) and the
+# devices' names. InstallAROS and the first start give a device or SYS:.
+ONE_DISK = """C:apkg >NIL: flush {{target}}
+If $RC EQ 14 VAL
+  Echo "Two connected disks are called {{target}} Give the name of the device instead, for example DH0:. Nothing was changed."
+  Skip end
+EndIf"""
 # A record in progress, written and checked. Before a run has started a
 # failed one leaves nothing behind; in a run it is a failed step.
 MARK = """Echo >@P@/{mark} "yes"
@@ -1472,7 +1481,9 @@ def make_seed(tree, c, apkg_src, has_apkg_package):
     fill = dict(name=c['name'], version=c['version'], drawer=SETUP_DRAWER, variable=SETUP_VARIABLE,
                 stop=STOP_VARIABLE, strict=' --strict' if has_strict_verify(tree) else '',
                 if_copied=' --if-copied' if has_apkg_usage(tree, b'[--if-copied]') else '')
-    fill['flush'] = FLUSH_STEP.format(**fill) if has_apkg_usage(tree, b'flush PATH') else NO_FLUSH_STEP
+    has_flush = has_apkg_usage(tree, b'flush PATH')
+    fill['flush'] = FLUSH_STEP.format(**fill) if has_flush else NO_FLUSH_STEP
+    fill['one_disk'] = ONE_DISK.format(**fill) if has_flush else NO_FLUSH_STEP
     renew = has_root_renew(tree)
     if renew and not fill['strict']:
         # Every apkg with root-renew has verify --strict; without it Finish
