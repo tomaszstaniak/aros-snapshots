@@ -25,19 +25,23 @@ If "$other" EQ ""
 EndIf
 Echo "PASS both-disks-found" >>RESULTS:results.txt
 
-; A name that could mean either of them is refused, with their devices.
-Execute S:apkg-update-system AROS: CHANNEL=testinput:channel >RESULTS:by-volume.txt
+; A name that could mean either of them is refused, with their devices. What
+; a script run by Execute says stays in the Shell; the disks show the rest.
+Execute testinput:state $target start
+Execute testinput:state $other other-start
+Execute S:apkg-update-system AROS: CHANNEL=testinput:channel
 C:apkg >RESULTS:refused.txt *>RESULTS:refused-errors.txt verify AROS: aros-base
 Echo "status $RC" >>RESULTS:refused.txt
-Execute SYS:System/apkg/Finish AROS: >RESULTS:finish-refused.txt
+Execute SYS:System/apkg/Finish AROS:
 Execute testinput:state $target before
 Execute testinput:state $other other-before
 Echo "CONTAINS a-shared-name-is-refused refused.txt status 14" >>RESULTS:results.txt
 Echo "CONTAINS the-devices-are-named refused-errors.txt DH0" >>RESULTS:results.txt
-Echo "CONTAINS finishing-an-installation-is-refused-too finish-refused.txt Two connected disks" >>RESULTS:results.txt
+Echo "SAME a-refusal-changes-nothing start-state.txt before-state.txt" >>RESULTS:results.txt
+Echo "SAME a-refusal-changes-nothing-on-the-other-disk other-start-state.txt other-before-state.txt" >>RESULTS:results.txt
 
 Date >RESULTS:times.txt
-Execute S:apkg-update-system $target CHANNEL=testinput:channel >RESULTS:update.txt
+Execute S:apkg-update-system $target CHANNEL=testinput:channel
 Echo "status $RC" >RESULTS:update-status.txt
 Date >>RESULTS:times.txt
 Execute testinput:state $target after
@@ -46,7 +50,7 @@ C:apkg >RESULTS:verify.txt *>RESULTS:verify-errors.txt verify $target --all --st
 Echo "status $RC" >>RESULTS:verify.txt
 C:apkg >RESULTS:other-verify.txt *>RESULTS:other-verify-errors.txt verify $other --all --strict
 Echo "status $RC" >>RESULTS:other-verify.txt
-Execute S:apkg-update-system $target CHANNEL=testinput:channel >RESULTS:again.txt
+Execute S:apkg-update-system $target CHANNEL=testinput:channel
 Echo "status $RC" >RESULTS:again-status.txt
 Date >>RESULTS:times.txt
 Echo "CONTAINS the-named-disk-was-updated update-status.txt status 0" >>RESULTS:results.txt

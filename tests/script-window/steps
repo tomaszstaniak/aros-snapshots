@@ -1,0 +1,10 @@
+.KEY target/A
+.BRA {
+.KET }
+Echo "Step one {target}"
+Echo >RESULTS:steps.txt "first"
+C:apkg >NIL: flush {target}
+Echo >>RESULTS:steps.txt "flush $RC"
+C:apkg verify {target} aros-base --progress
+Echo >>RESULTS:steps.txt "last $RC"
+Wait 5

@@ -1,0 +1,11 @@
+; apkg script-window without a console, as InstallAROS started from its icon
+; runs it: the script goes to its end and its progress is in the window. For
+; guest-test.py --pictures; needs an installed disk or boot ISO with apkg.
+Echo "started" >RESULTS:started
+FailAt 100
+Stack 8388608
+Run >NIL: <NIL: C:apkg --system script-window "Finishing the installation" testinput:steps SYS:
+Wait 60
+Echo "CONTAINS the-script-went-to-its-end steps.txt last" >RESULTS:results.txt
+Wait 5
+Echo "done" >RESULTS:done
