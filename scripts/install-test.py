@@ -115,7 +115,7 @@ def has_partition(disk):
 
 def copy_system(m):
     # From the first installer page to the end of the copying.
-    m.shell('sys:tools/installaros')
+    m.shell(m.a.installer)
     ok = m.settle(limit=60)
     m.shot('welcome')
     for page in ('page-2', 'page-3', 'page-4', 'page-5', 'ready'):
@@ -338,6 +338,8 @@ def main():
                     help='the installation is over once the picture has stayed the same this long')
     ap.add_argument('--run-timeout', type=int, default=300)
     ap.add_argument('--summary', help='append a Markdown summary to this file')
+    ap.add_argument('--from-icon', dest='installer', action='store_const', default='sys:tools/installaros',
+                    const='c:wbrun sys:tools/installaros', help='start InstallAROS as its icon does, without a console')
     ap.add_argument('--install-only', action='store_true', help='stop after the installation, without starting the disk')
     ap.add_argument('--pictures', type=int, default=0, metavar='SECONDS',
                     help='keep a picture of the screen this often during long steps of the installation')
@@ -405,7 +407,7 @@ def main():
         try:
             if not check(m.desktop(), 'install: desktop reached from the boot ISO'):
                 return
-            m.shell('sys:tools/installaros')
+            m.shell(m.a.installer)
             m.settle(limit=60)
             m.shot('welcome')
             m.proceed('drive')
