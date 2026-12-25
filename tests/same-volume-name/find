@@ -1,0 +1,11 @@
+; Which of the two disks DEVICE is.
+.KEY device/A
+.BRA {
+.KET }
+If EXISTS {device}S/Release
+  If EXISTS {device}disk-to-update
+    Set target {device}
+  Else
+    Set other {device}
+  EndIf
+EndIf

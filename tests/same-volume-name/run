@@ -1,0 +1,69 @@
+; Started from the boot ISO of the newer release, with two installed systems
+; attached whose volumes have the same name (AROS): an installed computer and
+; a USB stick, or two test disks. The disk that holds the file "disk-to-update"
+; at its top is updated, by the name of its device. test.sh runs this once with
+; each of the two disks as the one to update, so that the disk DOS finds first
+; is the right one in one run and the wrong one in the other; it compares the
+; other disk's files before and after on the host.
+FailAt 100
+Stack 8388608
+Echo "started" >RESULTS:started
+Info >RESULTS:info.txt
+Assign >RESULTS:assign.txt
+Set target ""
+Set other ""
+Execute testinput:newer
+Execute testinput:find DH0:
+Execute testinput:find DH0.1:
+Echo "target $target other $other" >RESULTS:devices.txt
+If "$target" EQ ""
+  Echo "FAIL both-disks-found" >>RESULTS:results.txt
+  Skip out
+EndIf
+If "$other" EQ ""
+  Echo "FAIL both-disks-found" >>RESULTS:results.txt
+  Skip out
+EndIf
+Echo "PASS both-disks-found" >>RESULTS:results.txt
+
+; A name that could mean either of them is refused, with their devices. What
+; a script run by Execute says stays in the Shell; the disks show the rest.
+Execute testinput:state $target start
+Execute testinput:state $other other-start
+Execute S:apkg-update-system AROS: CHANNEL=testinput:channel
+C:apkg >RESULTS:refused.txt *>RESULTS:refused-errors.txt verify AROS: aros-base
+Echo "status $RC" >>RESULTS:refused.txt
+Execute SYS:System/apkg/Finish AROS:
+Execute testinput:state $target before
+Execute testinput:state $other other-before
+Echo "LACKS it-had-another-release before-release.txt $newer" >>RESULTS:results.txt
+Echo "CONTAINS a-shared-name-is-refused refused.txt status 14" >>RESULTS:results.txt
+Echo "CONTAINS the-devices-are-named refused-errors.txt DH0" >>RESULTS:results.txt
+Echo "SAME a-refusal-changes-nothing start-state.txt before-state.txt" >>RESULTS:results.txt
+Echo "SAME a-refusal-changes-nothing-on-the-other-disk other-start-state.txt other-before-state.txt" >>RESULTS:results.txt
+
+Date >RESULTS:times.txt
+Execute S:apkg-update-system $target CHANNEL=testinput:channel
+Echo "status $RC" >RESULTS:update-status.txt
+Date >>RESULTS:times.txt
+Execute testinput:state $target after
+Execute testinput:state $other other-after
+C:apkg >RESULTS:verify.txt *>RESULTS:verify-errors.txt verify $target --all --strict
+Echo "status $RC" >>RESULTS:verify.txt
+C:apkg >RESULTS:other-verify.txt *>RESULTS:other-verify-errors.txt verify $other --all --strict
+Echo "status $RC" >>RESULTS:other-verify.txt
+Execute S:apkg-update-system $target CHANNEL=testinput:channel
+Echo "status $RC" >RESULTS:again-status.txt
+Date >>RESULTS:times.txt
+Echo "CONTAINS the-named-disk-was-updated update-status.txt status 0" >>RESULTS:results.txt
+Echo "CONTAINS it-verifies verify.txt status 0" >>RESULTS:results.txt
+Echo "CONTAINS it-has-the-new-release after-release.txt $newer" >>RESULTS:results.txt
+Echo "CONTAINS the-other-disk-still-verifies other-verify.txt status 0" >>RESULTS:results.txt
+Echo "LACKS the-other-disk-has-the-old-release other-after-release.txt $newer" >>RESULTS:results.txt
+Echo "SAME the-other-disks-release-is-unchanged other-before-release.txt other-after-release.txt" >>RESULTS:results.txt
+Echo "SAME the-other-disks-records-are-unchanged other-before-state.txt other-after-state.txt" >>RESULTS:results.txt
+Echo "CONTAINS a-second-update-has-nothing-to-do again-status.txt status 0" >>RESULTS:results.txt
+Lab out
+Echo "PASS script-finished" >>RESULTS:results.txt
+Wait 5
+Echo "done" >RESULTS:done

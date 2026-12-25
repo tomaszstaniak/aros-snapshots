@@ -1,0 +1,9 @@
+# The checks stick/run must report.
+stick-installation-finished
+stick-applications-verify
+stick-takes-a-source
+stick-adds-hello
+stick-updates-welcome
+stick-removes-fastfetch
+stick-has-welcome-1.1
+stick-has-the-file-to-delete

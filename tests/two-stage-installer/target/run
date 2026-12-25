@@ -1,0 +1,107 @@
+; Two installations with InstallAROS, step 5: the hard disk on its own, the
+; stick not connected, no network. What the distribution brought and what the
+; user changed on the stick is here; what is private stayed on the stick.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute testinput:settings
+Copy SYS:System/apkg/finish.log RESULTS:finish.log
+List SYS: LFORMAT "%n" >RESULTS:top.txt
+List SYS:Packages LFORMAT "%n" >RESULTS:packages.txt
+If EXISTS "SYS:System/apkg/finished"
+  Echo "PASS installation-finished" >>RESULTS:results.txt
+Else
+  Echo "FAIL installation-finished" >>RESULTS:results.txt
+EndIf
+If EXISTS "SYS:Prefs/Env-Archive/SYS/Packages/apkg-setup"
+  Echo "FAIL start-step-cleared" >>RESULTS:results.txt
+Else
+  Echo "PASS start-step-cleared" >>RESULTS:results.txt
+EndIf
+C:apkg >RESULTS:list.txt *>RESULTS:list-errors.txt list SYS:Packages
+Echo "STATUS applications-listed list.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-all.txt *>RESULTS:verify-all-errors.txt verify SYS:Packages --all --strict
+Echo "STATUS applications-verify verify-all.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-limpet.txt *>RESULTS:verify-limpet-errors.txt verify SYS:Packages limpet --strict
+Echo "VERIFY limpet-installed verify-limpet.txt limpet 0.16.2" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-eza.txt *>RESULTS:verify-eza-errors.txt verify SYS:Packages eza --strict
+Echo "VERIFY eza-installed verify-eza.txt eza 0.23.5" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-welcome.txt *>RESULTS:verify-welcome-errors.txt verify SYS:Packages welcome --strict
+Echo "VERIFY welcome-updated-on-the-stick verify-welcome.txt welcome 1.1" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-hello.txt *>RESULTS:verify-hello-errors.txt verify SYS:Packages hello --strict
+Echo "VERIFY hello-added-on-the-stick verify-hello.txt hello 1.0" >>RESULTS:results.txt
+Echo "LACKS fastfetch-stays-removed list.txt fastfetch" >>RESULTS:results.txt
+If EXISTS "SYS:Packages/limpet.info"
+  Echo "PASS drawer-icon-of-limpet" >>RESULTS:results.txt
+Else
+  Echo "FAIL drawer-icon-of-limpet" >>RESULTS:results.txt
+EndIf
+If EXISTS "SYS:Packages/fastfetch"
+  Echo "FAIL no-fastfetch-drawer" >>RESULTS:results.txt
+Else
+  Echo "PASS no-fastfetch-drawer" >>RESULTS:results.txt
+EndIf
+Execute SYS:Packages/hello/Hello/Hello
+Type RAM:hello-ran.txt >RESULTS:hello-ran.txt
+Echo "CONTAINS hello-runs hello-ran.txt Hello from version 1.0" >>RESULTS:results.txt
+If EXISTS "SYS:author-post.log"
+  Echo "PASS the-authors-post-install-ran" >>RESULTS:results.txt
+Else
+  Echo "FAIL the-authors-post-install-ran" >>RESULTS:results.txt
+EndIf
+If EXISTS "SYS:Documentation/About Example AROS.txt"
+  Echo "PASS the-distributions-drawer" >>RESULTS:results.txt
+Else
+  Echo "FAIL the-distributions-drawer" >>RESULTS:results.txt
+EndIf
+If EXISTS "SYS:Documentation/Second file.txt"
+  Echo "FAIL a-file-deleted-on-the-stick-stays-away" >>RESULTS:results.txt
+Else
+  Echo "PASS a-file-deleted-on-the-stick-stays-away" >>RESULTS:results.txt
+EndIf
+If EXISTS "SYS:Packages/limpet/private-note.txt"
+  Echo "FAIL private-file-beside-an-application" >>RESULTS:results.txt
+Else
+  Echo "PASS private-file-beside-an-application" >>RESULTS:results.txt
+EndIf
+If EXISTS "SYS:Documentation/private-note.txt"
+  Echo "FAIL private-file-in-the-distributions-drawer" >>RESULTS:results.txt
+Else
+  Echo "PASS private-file-in-the-distributions-drawer" >>RESULTS:results.txt
+EndIf
+If EXISTS "SYS:Private"
+  Echo "FAIL private-drawer" >>RESULTS:results.txt
+Else
+  Echo "PASS private-drawer" >>RESULTS:results.txt
+EndIf
+Copy SYS:S/Shell-Startup RESULTS:shell-startup.txt
+Echo "CONTAINS system-file-as-edited-on-the-stick shell-startup.txt a line of the user's" >>RESULTS:results.txt
+Echo "CONTAINS the-edited-file-is-named finish.log changed S/Shell-Startup" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-system.txt *>RESULTS:verify-system-errors.txt verify SYS: aros-base --strict
+Echo "TOTALS system-differs-only-in-the-users-changes verify-system.txt 1 1" >>RESULTS:results.txt
+Set apps `C:apkg root-data SYS:Packages`
+List >RESULTS:apps-data.txt "$apps" ALL
+If EXISTS "$apps/pkgmanager"
+  Echo "FAIL no-pkgmanager-cache-from-the-stick" >>RESULTS:results.txt
+Else
+  Echo "PASS no-pkgmanager-cache-from-the-stick" >>RESULTS:results.txt
+EndIf
+If EXISTS "$apps/archives"
+  Echo "FAIL no-downloads-from-the-stick" >>RESULTS:results.txt
+Else
+  Echo "PASS no-downloads-from-the-stick" >>RESULTS:results.txt
+EndIf
+Copy SYS:.apkg/state RESULTS:target-system-state.txt
+Copy SYS:Packages/.apkg/state RESULTS:target-apps-state.txt
+Copy TESTINPUT:stick-system-state.txt RESULTS:stick-system-state.txt
+Copy TESTINPUT:stick-apps-state.txt RESULTS:stick-apps-state.txt
+Echo "ROOTID differ system-identity-own stick-system-state.txt target-system-state.txt" >>RESULTS:results.txt
+Echo "ROOTID differ apps-identity-own stick-apps-state.txt target-apps-state.txt" >>RESULTS:results.txt
+C:apkg >RESULTS:remove.txt *>RESULTS:remove-errors.txt remove SYS:Packages hello --yes
+Echo "STATUS the-new-system-changes-its-applications remove.txt ok" >>RESULTS:results.txt
+If EXISTS SYS:System/apkg/differs
+  Echo "FAIL no-false-alarm-about-damage" >>RESULTS:results.txt
+Else
+  Echo "PASS no-false-alarm-about-damage" >>RESULTS:results.txt
+EndIf
+Echo "done" >RESULTS:done

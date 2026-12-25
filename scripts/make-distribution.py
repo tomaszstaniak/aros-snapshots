@@ -170,13 +170,15 @@ If NOT EXISTS SYS:{drawer}/finished
   EndIf
 EndIf
 """
+# ReadArgs takes 256 characters of arguments and refuses a longer line, so
+# RequestChoice then opens nothing: the texts below stay well under that.
 FINISH_AT_START = """; {name} {version}: started at the first start of the installed system by
 ; S/Package-Startup, as a process of its own.
 Stack 40960
 Execute SYS:{drawer}/Finish SYS:
 If NOT EXISTS SYS:{drawer}/finished
   If NOT EXISTS ENV:{stop}
-    C:RequestChoice "Package manager" "The installation of the package manager apkg is not finished.*NThe reason is in SYS:{drawer}/finish.log.*N*NTo try again now, open a Shell and type:*N  Execute SYS:{drawer}/Finish SYS:*N*NOtherwise it is tried again at every start until it succeeds." "OK"
+    C:RequestChoice "Package manager" "The installation of the applications and the*Npackage manager is not finished. The reason is in*NSYS:{drawer}/finish.log.*N*NTo try again, start again, or enter in a Shell:*NExecute SYS:{drawer}/Finish SYS:" "OK"
   EndIf
 EndIf
 """
@@ -266,7 +268,7 @@ Else
   EndIf
   If EXISTS @S@/Packages
     If EXISTS @T@Packages
-      Echo >>@LOG@ "{{target}}Packages already exists and was not replaced."
+      Echo >>@LOG@ "{{target}}Packages already exists and was not replaced. If the distribution's own post-install script copies SYS:Packages, take that step out: this script brings the applications."
       Skip failed
     EndIf
   EndIf
@@ -449,12 +451,7 @@ EndIf
 @STOP:identity@
 
 {extras}
-C:apkg >>@LOG@ verify {{target}} aros-base{strict}
-If $RC GT 0 VAL
-  Echo >>@LOG@ "The system files do not match the package aros-base (see the lines above)."
-  Skip undo
-EndIf
-{verify_apkg}
+{verify_system}
 If EXISTS @P@/had-from-system
   ; Seed made from an installed system: every application it had installed,
   ; set up again from the files by digest, offline, and checked.
@@ -695,10 +692,47 @@ NO_IDENTITY_STEP = """; ROOT IDENTITY: the apkg this ISO was made with has no co
 ; gives a copied root an identity of its own (root-renew), so a system
 ; installed from it keeps the root_id of the ISO's roots.
 Echo >>@LOG@ "Root identity: the boot ISO's is kept (this apkg has no root-renew command)." """
-VERIFY_APKG = """C:apkg >>@LOG@ verify {{target}} apkg{strict}
-If $RC GT 0 VAL
-  Echo >>@LOG@ "The files of apkg do not match the package apkg (see the lines above)."
-  Skip undo
+# A system installed from an installed one has its files as they are there:
+# InstallAROS copied them, with what the user edited or deleted. So a package
+# that does not match on the new disk is a fault of the copy when it matches
+# on the system it came from. When neither matches and the two lists of files
+# are the same, the user's changes came along; when the lists differ (compared
+# by digest, of one file name so that the output holds nothing else), the
+# installation is finished and Report tells the user to look. The digest goes
+# through a file: the Shell does not replace a script's key in backquotes, so
+# `C:Sha256Sum {target}...` looked for a file of that name.
+VERIFY_PART = """C:apkg >@P@/check verify {{target}} {part}{strict}
+Set apkgcheck $RC
+Type >>@LOG@ @P@/check
+If $apkgcheck GT 0 VAL
+  If NOT EXISTS @P@/had-from-system
+    Echo >>@LOG@ "The system files do not match the package {part} (see the lines above)."
+    Skip undo
+  EndIf
+  If NOT "{{target}}" EQ "SYS:"
+    If EXISTS C:Sha256Sum
+      C:Sha256Sum >@P@/sum @P@/check
+      Set >NIL: apkgthere <@P@/sum ?
+    EndIf
+    Echo >>@LOG@ "The same check of the system this one was installed from:"
+    C:apkg >@P@/check verify SYS: {part}{strict}
+    Set apkgcheck $RC
+    Type >>@LOG@ @P@/check
+    If NOT $apkgcheck GT 0 VAL
+      Echo >>@LOG@ "The system files do not match the package {part}, but they do on SYS: (see the lines above): they were not copied whole."
+      Skip undo
+    EndIf
+    If EXISTS C:Sha256Sum
+      C:Sha256Sum >@P@/sum @P@/check
+      Set >NIL: apkghere <@P@/sum ?
+      If NOT "$apkgthere" EQ "$apkghere"
+        Echo >>@LOG@ "The two lists are not the same."
+        Echo >>@D@/differs "{part}"
+      EndIf
+    EndIf
+  EndIf
+  Echo "Some system files are not as the package {part} has them; finish.log names them"
+  Echo >>@LOG@ "Files of {part} were changed or deleted on the system this one was installed from. The new system has them the same way."
 EndIf"""
 # Every preinstalled application is verified; one that does not verify
 # (InstallAROS left out its protection bits) is repaired from what its
@@ -781,22 +815,67 @@ def expand(template):
     return template
 
 
-FINISH, IDENTITY_STEP, NO_IDENTITY_STEP, VERIFY_APKG, VERIFY_APP, FLUSH_STEP = map(
-    expand, (FINISH, IDENTITY_STEP, NO_IDENTITY_STEP, VERIFY_APKG, VERIFY_APP, FLUSH_STEP))
+FINISH, IDENTITY_STEP, NO_IDENTITY_STEP, VERIFY_PART, VERIFY_APP, FLUSH_STEP = map(
+    expand, (FINISH, IDENTITY_STEP, NO_IDENTITY_STEP, VERIFY_PART, VERIFY_APP, FLUSH_STEP))
 
 # InstallAROS runs PROGDIR:InstallAROS-Post-Install (SYS:Tools) once it has
 # copied the system, with $INSTALLEDSYS naming the new system's volume. The
 # installation is finished there, before the first start; if that fails,
 # the first start tries again.
+#
+# The distribution's own steps stand between two blocks of ours. The first
+# makes the new system one whose installation is not finished yet (installed
+# from an installed system it would otherwise carry that one's record of
+# being finished), so when an error or a Quit in those steps ends the script,
+# the first start of the new system goes on from there.
+POST_INSTALL_FIRST = """; {name} {version}: prepares the new system for the package manager apkg.
+; What follows up to the last block are the distribution's own steps. An error
+; in them does not end this script; if they end it another way, the new system
+; finishes its installation at its first start.
+FailAt 21
+If NOT EXISTS SYS:{drawer}/seed/system
+  Execute SYS:{drawer}/Prepare-Target $INSTALLEDSYS
+EndIf
+"""
 POST_INSTALL = """
 ; {name} {version}: finishes the installation of the package manager apkg on
-; the new system, before its first start (SYS:{drawer}/Finish). Installed
-; from an installed system, Prepare-Target first makes the new system's seed.
-Execute SYS:{drawer}/Prepare-Target $INSTALLEDSYS
+; the new system, before its first start (SYS:{drawer}/Finish), and says so
+; when that did not succeed: InstallAROS does not look at this script's result.
+FailAt 21
 Execute SYS:{drawer}/Finish $INSTALLEDSYS
+Execute SYS:{drawer}/Report $INSTALLEDSYS
 Stack 40960
 """
+REPORT = """; {name} {version}: tells the user when the installation on TARGET is not
+; finished. Run by InstallAROS's post-install script after Finish.
+.KEY target/A
+.BRA {{
+.KET }}
+If NOT EXISTS {{target}}{drawer}/finished
+  C:RequestChoice >NIL: "Package manager" "The installation is NOT finished: the applications*Nand the package manager are missing. The reason is in*N{{target}}{drawer}/finish.log.*N*NThe new system tries again at its first start." "OK"
+Else
+  If EXISTS {{target}}{drawer}/differs
+    C:RequestChoice >NIL: "Package manager" "Some system files of the new system are damaged.*N{drawer}/finish.log on its disk names them.*N*NTo put them back, start the boot ISO and enter:*NExecute S:apkg-repair-system {{target}}" "OK"
+  EndIf
+EndIf
+"""
 POST_INSTALL_FILE = 'Tools/InstallAROS-Post-Install'
+
+
+def own_post_install(script):
+    """What the author of a post-install script of their own should know."""
+    notes = []
+    for number, line in enumerate(script.decode('latin-1').splitlines(), 1):
+        command = line.split(';')[0].strip()
+        if re.match(r'(?:C:)?Quit\b', command, re.I):
+            notes.append(f'line {number}: Quit ends the whole script; the new system then finishes its installation only at '
+                         'its first start. Use Skip to a label at the end of your steps')
+        if re.search(r'\bCopy\b.*\bSYS:Packages(?![\w])', command, re.I):
+            notes.append(f"line {number}: the kit's own step brings SYS:Packages to the new system. A copy made here gets in "
+                         'its way; take this line out')
+    return notes
+
+
 # Run by the post-install script before Finish. On the boot ISO the seed is
 # here and nothing happens. On a system installed from it (a USB stick made
 # with InstallAROS), Finish has used the seed; then the new system's seed is
@@ -863,6 +942,7 @@ If WARN
   Echo >>{{target}}{drawer}/finish.log "This system's C:apkg cannot make the records for another disk (it has no root-export). Update the system first, or install from the ISO."
   Skip end
 EndIf
+Echo "Taking the applications of this system along to {{target}}. With many applications this takes several minutes. Do not switch the computer off."
 MakeDir >NIL: {{target}}{drawer}/seed/system {{target}}{drawer}/seed/apps {{target}}{drawer}/seed/Packages
 C:apkg >>{{target}}{drawer}/finish.log *>{{target}}{drawer}/export-errors root-export SYS: {{target}}{drawer}/seed/system {{target}}{drawer}/seed/system/state
 Set exportrc $RC
@@ -879,6 +959,11 @@ If EXISTS SYS:Packages/.apkg/state
     Echo >>{{target}}{drawer}/finish.log "The applications' records and files could not be taken from SYS:Packages (see above)."
     Skip end
   EndIf
+EndIf
+; The icons of the applications' drawers, which apkg makes when it installs
+; one and does not make again when it repairs one.
+If EXISTS SYS:Packages
+  Copy >NIL: SYS:Packages/#?.info {{target}}{drawer}/seed/Packages CLONE QUIET
 EndIf
 Echo >{{target}}{drawer}/seed/from-system "SYS:"
 Delete >NIL: {{target}}{drawer}/seed/incomplete QUIET
@@ -926,12 +1011,16 @@ def extras_step(extras):
     for rel in extras:
         if rel.endswith('/'):
             d = rel[:-1]
-            lines += [f'  If NOT EXISTS "{{target}}{d}"', f'    MakeDir >NIL: "{{target}}{d}"', '  EndIf']
+            lines += [f'  If EXISTS "SYS:{d}"', f'    If NOT EXISTS "{{target}}{d}"', f'      MakeDir >NIL: "{{target}}{d}"',
+                      '    EndIf', '  EndIf']
         else:
-            lines += [f'  Copy "SYS:{rel}" "{{target}}{rel}" CLONE QUIET',
+            # What the user deleted there is not there to be copied.
+            lines += [f'  If EXISTS "SYS:{rel}"',
+                      f'  Copy "SYS:{rel}" "{{target}}{rel}" CLONE QUIET',
                       '  If WARN',
                       f'    Echo >>"{{target}}System/apkg/finish.log" "The distribution\'s file SYS:{rel} could not be copied to {{target}}{rel}."',
                       '    Skip undo',
+                      '  EndIf',
                       '  EndIf']
     lines.append('EndIf')
     return '\n'.join(lines)
@@ -1179,11 +1268,21 @@ INTEGRATION_TOP = ['.apkg', '.apkg-sources', 'Packages', 'Packages.apkg-sources'
                    SETUP_DRAWER, f'Prefs/Env-Archive/SYS/Packages/{SETUP_VARIABLE}',
                    'S/Release', 'S/SystemPolicy', 'S/apkg-update-system', 'S/apkg-repair-system',
                    'S/apkg-finish-install']
-POST_INSTALL_BLOCK = re.compile(r'\n; [^\n]*: finishes the installation of the package manager apkg on\n'
+POST_INSTALL_BLOCKS = [re.compile(r) for r in (
+    # Kits 1.0.1 and 1.1.0-rc5 on: one block before the distribution's own steps, one after.
+    r'\A; [^\n]*: prepares the new system for the package manager apkg\.\n(?:; [^\n]*\n)+FailAt 21\n'
+    r'If NOT EXISTS SYS:[^\n]*/seed/system\n'
+    r'  (?:Execute|C:apkg --system script-window "[^"\n]*") SYS:[^\n]*/Prepare-Target \$INSTALLEDSYS\nEndIf\n',
+    r'\n; [^\n]*: finishes the installation of the package manager apkg on\n(?:; [^\n]*\n)+FailAt 21\n'
+    r'(?:Execute|C:apkg --system script-window "[^"\n]*") SYS:[^\n]*/Finish \$INSTALLEDSYS\n'
+    r'Execute SYS:[^\n]*/Report \$INSTALLEDSYS\nStack 40960\n',
+    # Before: one block after them.
+    r'\n; [^\n]*: finishes the installation of the package manager apkg on\n'
                                 r'; the new system, before its first start \(SYS:[^\n]*/Finish\)\.(?: Installed\n'
                                 r'; from an installed system, Prepare-Target first makes the new system\'s seed\.)?\n'
                                 r'(?:Execute SYS:[^\n]*/Prepare-Target \$INSTALLEDSYS\n)?'
-                                r'Execute SYS:[^\n]*/Finish \$INSTALLEDSYS\nStack 40960\n')
+                                r'(?:Execute|C:apkg --system script-window "[^"\n]*") '
+                                r'SYS:[^\n]*/Finish \$INSTALLEDSYS\nStack 40960\n')]
 
 
 def strip_integration(tree):
@@ -1204,11 +1303,13 @@ def strip_integration(tree):
             gone.append(name)
     post = tree / POST_INSTALL_FILE
     if post.exists():
-        text = post.read_text(errors='replace')
-        plain = POST_INSTALL_BLOCK.sub('', text)
+        text = post.read_bytes().decode('latin-1')     # keeps every byte
+        plain = text
+        for block in POST_INSTALL_BLOCKS:
+            plain = block.sub('', plain)
         if plain != text:
             if plain.strip():
-                post.write_text(plain)
+                post.write_bytes(plain.encode('latin-1'))
             else:
                 post.unlink()
             gone.append(f'{POST_INSTALL_FILE} (the apkg step)')
@@ -1490,14 +1591,16 @@ def make_seed(tree, c, apkg_src, has_apkg_package):
         # would take files that do not match their packages for good ones.
         sys.exit('C:apkg has root-renew but its verify --strict was not found; Finish could not tell a damaged file')
     identity = (IDENTITY_STEP if renew else NO_IDENTITY_STEP).format(**fill)
-    verify_apkg = VERIFY_APKG.format(**fill) if has_apkg_package else ''
+    verify_system = '\n'.join(VERIFY_PART.format(part=part, **fill) for part in
+                              ['aros-base', *(['apkg'] if has_apkg_package else [])])
     apps = sorted(installed(tree / 'Packages')) if (tree / 'Packages/.apkg').exists() else []
     verify_apps = '\n'.join(VERIFY_APP.format(app=app, **fill) for app in apps)
     (drawer / 'S').mkdir(parents=True)
-    (drawer / 'Finish').write_text(FINISH.format(identity=identity, verify_apkg=verify_apkg,
+    (drawer / 'Finish').write_text(FINISH.format(identity=identity, verify_system=verify_system,
                                                  verify_apps=verify_apps,
                                                  extras=extras_step(c.get('_overlay_extras', [])), **fill))
     (drawer / PREPARE_TARGET_FILE).write_text(PREPARE_TARGET.format(**fill))
+    (drawer / 'Report').write_text(REPORT.format(**fill))
     (drawer / 'S/Package-Startup').write_text(PACKAGE_STARTUP.format(**fill))
     (drawer / 'Finish-At-Start').write_text(FINISH_AT_START.format(**fill))
     (drawer / 'format').write_text(f'{SETUP_FORMAT}\n')
@@ -1655,8 +1758,12 @@ def main():
                 name=c['name'], what=what, source=c['system_source'], channel=channel_id, extra=extra))
     if not a.without_post_install:
         post = tree / POST_INSTALL_FILE      # after any the snapshot or overlay has
-        before = post.read_text(errors='replace') if post.exists() else ''
-        post.write_text(before + POST_INSTALL.format(name=c['name'], version=c['version'], drawer=SETUP_DRAWER))
+        # Added around whatever is there, which keeps its bytes.
+        before = post.read_bytes() if post.exists() else b''
+        for note in own_post_install(before):
+            print(f'warning: {POST_INSTALL_FILE}: {note}')
+        fill = dict(name=c['name'], version=c['version'], drawer=SETUP_DRAWER)
+        post.write_bytes(POST_INSTALL_FIRST.format(**fill).encode() + before + POST_INSTALL.format(**fill).encode())
 
     separate = c.get('apkg_package', True)
     say('packing apkg and aros-base into your channel' if separate else 'packing aros-base (with apkg) into your channel')

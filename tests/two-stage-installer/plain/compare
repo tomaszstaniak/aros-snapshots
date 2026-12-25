@@ -1,0 +1,23 @@
+; Two lists compared by digest, as the generator's VERIFY_PART does it.
+.KEY target
+.BRA {
+.KET }
+Copy S:Startup-Sequence {target}list QUIET
+C:Sha256Sum >{target}sum {target}list
+Set >NIL: there <{target}sum ?
+Copy S:Startup-Sequence {target}list QUIET
+C:Sha256Sum >{target}sum {target}list
+Set >NIL: here <{target}sum ?
+If "$there" EQ "$here"
+  Echo "PASS equal-lists-are-equal" >>RESULTS:results.txt
+Else
+  Echo "FAIL equal-lists-are-equal" >>RESULTS:results.txt
+EndIf
+Echo "more" >>{target}list
+C:Sha256Sum >{target}sum {target}list
+Set >NIL: here <{target}sum ?
+If "$there" EQ "$here"
+  Echo "FAIL other-lists-differ" >>RESULTS:results.txt
+Else
+  Echo "PASS other-lists-differ" >>RESULTS:results.txt
+EndIf
