@@ -422,8 +422,10 @@ installation of apkg was not finished cannot be installed from.
 InstallAROS calls the stick `AROS Live Drive` and the hard disk `AROS`. Keep
 the two names different. InstallAROS reads the files to copy by the name of
 the volume, so on a disk named like the stick it stops at the first file
-("Error scanning AROS Live Drive:boot"). The stick is not changed; choose
-Quit, start the stick again and take the proposed name. Another disk in the
+("Error scanning AROS Live Drive:boot"). The stick is not changed, but it
+does not start while a disk with its name is connected: start the computer
+from the ISO, enter `Relabel DH0: AROS` in a Shell, then start the stick and
+install again with the proposed name. Another disk in the
 computer may have the name of the new one: InstallAROS gives the Kit's scripts
 the device, and they work with that.
 
