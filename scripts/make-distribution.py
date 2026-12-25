@@ -705,7 +705,9 @@ Echo >>@LOG@ "Root identity: the boot ISO's is kept (this apkg has no root-renew
 # on the system it came from. When neither matches and the two lists of files
 # are the same, the user's changes came along; when the lists differ (compared
 # by digest, of one file name so that the output holds nothing else), the
-# installation is finished and Report tells the user to look.
+# installation is finished and Report tells the user to look. The digest goes
+# through a file: the Shell does not replace a script's key in backquotes, so
+# `C:Sha256Sum {target}...` looked for a file of that name.
 VERIFY_PART = """C:apkg >@P@/check verify {{target}} {part}{strict}{progress}
 Set apkgcheck $RC
 Type >>@LOG@ @P@/check
@@ -715,9 +717,9 @@ If $apkgcheck GT 0 VAL
     Skip undo
   EndIf
   If NOT "{{target}}" EQ "SYS:"
-    Set apkgthere ""
     If EXISTS C:Sha256Sum
-      Set apkgthere `C:Sha256Sum @P@/check`
+      C:Sha256Sum >@P@/sum @P@/check
+      Set >NIL: apkgthere <@P@/sum ?
     EndIf
     Echo >>@LOG@ "The same check of the system this one was installed from:"
     C:apkg >@P@/check verify SYS: {part}{strict}{progress}
@@ -728,8 +730,8 @@ If $apkgcheck GT 0 VAL
       Skip undo
     EndIf
     If EXISTS C:Sha256Sum
-      ; A command in backquotes works in Set, not in If.
-      Set apkghere `C:Sha256Sum @P@/check`
+      C:Sha256Sum >@P@/sum @P@/check
+      Set >NIL: apkghere <@P@/sum ?
       If NOT "$apkgthere" EQ "$apkghere"
         Echo >>@LOG@ "The two lists are not the same."
         Echo >>@D@/differs "{part}"

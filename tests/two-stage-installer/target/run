@@ -109,4 +109,9 @@ Echo "ROOTID differ system-identity-own stick-system-state.txt target-system-sta
 Echo "ROOTID differ apps-identity-own stick-apps-state.txt target-apps-state.txt" >>RESULTS:results.txt
 C:apkg >RESULTS:remove.txt *>RESULTS:remove-errors.txt remove SYS:Packages hello --yes
 Echo "STATUS the-new-system-changes-its-applications remove.txt ok" >>RESULTS:results.txt
+If EXISTS SYS:System/apkg/differs
+  Echo "FAIL no-false-alarm-about-damage" >>RESULTS:results.txt
+Else
+  Echo "PASS no-false-alarm-about-damage" >>RESULTS:results.txt
+EndIf
 Echo "done" >RESULTS:done

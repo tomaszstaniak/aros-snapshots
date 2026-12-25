@@ -63,12 +63,12 @@ class Scripts(unittest.TestCase):
         self.assertNotIn(' ALL ', listed)
         self.assertNotIn('{{', step + listed)
 
-    def test_only_set_runs_a_command_in_backquotes(self):
-        # "If" does not: AROS says "object not found" and the test is false.
+    def test_no_command_in_backquotes(self):
+        # The Shell does not replace a script's key ({target}) in them.
         for text in (m.FINISH, m.VERIFY_PART, m.VERIFY_APP, m.PREPARE_TARGET, m.REPORT, m.FINISH_AT_START):
             for line in text.splitlines():
-                if '`' in line and not line.lstrip().startswith(';'):
-                    self.assertTrue(line.lstrip().startswith('Set '), line)
+                if not line.lstrip().startswith(';'):
+                    self.assertNotIn('`', line)
 
     def test_no_line_is_longer_than_readargs_takes(self):
         target = 'AVolumeNameOfThirtyCharacters:'

@@ -10,7 +10,7 @@ import hashlib, struct, sys
 class Volume:
     def __init__(self, path):
         self.f = open(path, 'rb')
-        head = self.f.read(1 << 21)
+        head = self.f.read(1 << 24)  # the first partition's place depends on the disk's size
         self.base = next(o for o in range(0, len(head), 512) if head[o:o + 4] == b'SFS\0')
         r = head[self.base:self.base + 512]
         self.size = struct.unpack('>I', r[52:56])[0]
