@@ -1,0 +1,14 @@
+# The checks plain/run must report.
+installation-finished
+applications-listed
+applications-verify
+only-the-edited-system-file-differs
+the-edited-file-is-named
+no-false-alarm-about-damage
+equal-lists-are-equal
+other-lists-differ
+fastfetch-runs
+eza-runs
+welcome-is-there
+limpet-runs
+pkgmanager-runs

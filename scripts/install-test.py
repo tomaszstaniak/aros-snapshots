@@ -22,6 +22,13 @@ pc machine.
 
 Exit code 0: both installations started from the disk and no check failed.
 
+    install-test.py --from-disk stick.img [--stick-bus ide|usb] --install-only
+                    --keep-disk disk.img --out results
+
+installs from an installed system (kept by --keep-disk) instead of an ISO, as
+a USB stick made with InstallAROS installs a computer. The computer starts
+from it; the new disk is ata.device unit 0, which InstallAROS offers first.
+
     install-test.py --run-on-disk disk.img --tests-input DIR --name NAME --out results
 
 starts an installed disk kept by --keep-disk and runs DIR/run on it, with the
@@ -37,7 +44,7 @@ spec.loader.exec_module(gt)
 
 
 class Machine:
-    def __init__(self, a, name, drives, boot):
+    def __init__(self, a, name, drives, boot, devices=()):
         self.a = a
         self.sockdir = tempfile.mkdtemp(prefix='qmp')
         sock = os.path.join(self.sockdir, 's')
@@ -50,6 +57,7 @@ class Machine:
             args += ['-nic', f'user,model={a.nic}']   # QEMU's user network, 10.0.2.2 is this machine
         for d in drives:
             args += ['-drive', d]
+        args += devices
         self.qemu = subprocess.Popen(args)
         self.q = gt.Qmp(sock)
         self.name = name
@@ -187,6 +195,14 @@ def drive(a, path, index, extra=''):
     return f'file={path},format=raw,if=ide,index={index}{extra}'
 
 
+def stick(path, bus):
+    # An installed system the machine starts from, beside the disks it has.
+    back = ['-drive', f'if=none,id=stick,format=raw,file={path}']
+    if bus == 'usb':
+        return back + ['-device', 'usb-ehci,id=usb', '-device', 'usb-storage,bus=usb.0,drive=stick,bootindex=0']
+    return back + ['-device', 'ide-hd,bus=ide.0,unit=1,drive=stick,bootindex=0']
+
+
 def run_guest(a, name, tests, hd, checks):
     # Starts the disk without the boot CD and runs a guest script on it.
     out = os.path.join(a.out, name)
@@ -318,6 +334,8 @@ def run_guest(a, name, tests, hd, checks):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--iso', help='the boot ISO; needed unless --run-on-disk')
+    ap.add_argument('--from-disk', help='install from this installed system instead of an ISO')
+    ap.add_argument('--stick-bus', choices=('ide', 'usb'), default='ide', help='how --from-disk is connected')
     ap.add_argument('--out', required=True)
     ap.add_argument('--accel', default='tcg')
     ap.add_argument('--tests', default=os.path.join(here, '..', 'tests'))
@@ -390,12 +408,18 @@ def main():
         run_guest(a, a.name, a.tests_input, a.run_on_disk, checks)
         report(a, checks, a.title, any(c['name'] == f'{a.name}: test script finished'
                                        and c['result'] == 'PASS' for c in checks))
-    if not a.iso:
-        ap.error('--iso is needed')
+    if bool(a.iso) == bool(a.from_disk):
+        ap.error('either --iso or --from-disk is needed')
     hd = os.path.join(a.out, 'disk.img')
     with open(hd, 'wb') as f:
         f.truncate(a.disk * 1024 * 1024)
-    live = [drive(a, hd, 0), drive(a, a.iso, 2, ',media=cdrom,readonly=on')]
+    live, devices = [drive(a, hd, 0)], []
+    if a.from_disk:
+        devices = stick(a.from_disk, a.stick_bus)
+        source = 'installed system'
+    else:
+        live.append(drive(a, a.iso, 2, ',media=cdrom,readonly=on'))
+        source = 'boot ISO'
     checks = []
 
     def check(ok, name):
@@ -403,9 +427,9 @@ def main():
         return ok
 
     def stages():
-        m = Machine(a, 'install', live, 'd')
+        m = Machine(a, 'install', live, 'd', devices)
         try:
-            if not check(m.desktop(), 'install: desktop reached from the boot ISO'):
+            if not check(m.desktop(), f'install: desktop reached from the {source}'):
                 return
             m.shell(m.a.installer)
             m.settle(limit=60)
@@ -426,9 +450,9 @@ def main():
             return
         if not run_guest(a, 'installed', os.path.join(a.tests, 'installed'), hd, checks):
             return
-        m = Machine(a, 'reinstall', live, 'd')
+        m = Machine(a, 'reinstall', live, 'd', devices)
         try:
-            if not check(m.desktop(), 'reinstall: desktop reached from the boot ISO'):
+            if not check(m.desktop(), f'reinstall: desktop reached from the {source}'):
                 return
             if not check(copy_system(m), 'reinstall: installer went through its pages'):
                 return

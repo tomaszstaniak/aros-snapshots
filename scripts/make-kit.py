@@ -17,7 +17,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
-SCRIPTS = ['make-distribution.py', 'file_names.py', 'system_parts.py', 'channel_parts.py', 'make-system-channel.py', 'make-channel-keys.sh', 'compare-distributions.py']
+SCRIPTS = ['make-distribution.py', 'file_names.py', 'iso_remove.py', 'system_parts.py', 'channel_parts.py', 'make-system-channel.py', 'make-channel-keys.sh', 'compare-distributions.py']
 RELEASES = 'https://github.com/tomaszstaniak/aros-snapshots/releases/download'
 
 

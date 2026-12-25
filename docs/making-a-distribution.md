@@ -377,10 +377,13 @@ added there are not taken along. InstallAROS copies `boot`, `C`, `Classes`, `Dev
 options say. These two belong to the system's packages, so Finish copies
 them when the user left them out.
 
+
 InstallAROS runs it right after its last copy, through
 `SYS:Tools/InstallAROS-Post-Install`. If that fails, or the system was
 copied some other way, the first start of the installed system runs it
-(`ENVARC:SYS/Packages/apkg-setup`). `SYS:System/apkg/finish.log` says what
+(`ENVARC:SYS/Packages/apkg-setup`). InstallAROS does not look at the result
+of that script, so the script itself opens a requester when the
+installation was not finished. `SYS:System/apkg/finish.log` says what
 happened. A run cut off by a reset goes on at the next start where it
 stopped. Finish deletes nothing it did not make. If a step fails, what
 came from the copy goes back, a requester tells the user, and it is tried
@@ -405,12 +408,19 @@ including ones added or updated there, and not ones removed there. Files
 of the user in the applications' drawers, changed settings of applications
 (the disk gets each package's own), the stick's history of changes,
 PkgManager's cache and its identities stay on the stick, which is not
-changed and can install any number of disks. If a file of an application
+changed and can install any number of disks. Files of the distribution
+itself, those in drawers of your own among them, reach the hard disk as they are on the stick, and ones deleted there are left out.
+If the user changed or deleted files of the system on the stick, the new
+system has them the same way, and `finish.log` names them; `Execute
+S:apkg-repair-system` puts them back. If a file of an application
 has neither a copy in apkg's store nor its signed contents on the stick,
 the installation names it in the new disk's `SYS:System/apkg/finish.log`
 and stops without reporting success; repair the application on the stick
 (`apkg repair SYS:Packages NAME`) and install again. A stick whose own
 installation of apkg was not finished cannot be installed from.
+
+The hard disk may have the same volume name as the stick: InstallAROS gives
+the script the device, and Finish works with that.
 
 Both installations are tested in QEMU, not yet on physical computers. A
 computer starts AROS from a stick only if AROS's USB drivers work with its

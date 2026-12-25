@@ -1,0 +1,37 @@
+; Two installations with InstallAROS, step 3: the user on the stick. An
+; application added, one updated, one removed; files of the user's own; a
+; system file edited, a file of the distribution's own program deleted. No
+; network: the repository is on the tests' medium.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute testinput:settings
+Copy SYS:System/apkg/finish.log RESULTS:finish.log
+Echo "CONTAINS stick-installation-finished finish.log Finished: apkg manages" >>RESULTS:results.txt
+Copy SYS:.apkg/state RESULTS:before-system-state.txt
+C:apkg >RESULTS:before.txt *>RESULTS:before-errors.txt verify SYS:Packages --all --strict
+Echo "STATUS stick-applications-verify before.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:source.txt *>RESULTS:source-errors.txt source-add SYS:Packages Local TESTINPUT:repo $repochannel --yes
+Echo "STATUS stick-takes-a-source source.txt ok" >>RESULTS:results.txt
+; The example's own address does not exist; the medium stands in for it.
+C:apkg >RESULTS:disable.txt *>RESULTS:disable-errors.txt source-disable SYS:Packages "Example AROS"
+C:apkg >RESULTS:add.txt *>RESULTS:add-errors.txt source-install SYS:Packages hello --yes
+Echo "STATUS stick-adds-hello add.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:update.txt *>RESULTS:update-errors.txt source-install SYS:Packages welcome --yes
+Echo "STATUS stick-updates-welcome update.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:remove.txt *>RESULTS:remove-errors.txt remove SYS:Packages fastfetch --yes
+Echo "STATUS stick-removes-fastfetch remove.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-welcome.txt *>RESULTS:verify-welcome-errors.txt verify SYS:Packages welcome --strict
+Echo "VERIFY stick-has-welcome-1.1 verify-welcome.txt welcome 1.1" >>RESULTS:results.txt
+Echo "private" >SYS:Packages/limpet/private-note.txt
+Echo "private" >SYS:Documentation/private-note.txt
+MakeDir SYS:Private
+Echo "private" >SYS:Private/note.txt
+Echo "; a line of the user's" >>S:Shell-Startup
+Delete >NIL: "SYS:Documentation/Second file.txt" QUIET
+C:apkg >RESULTS:list.txt list SYS:Packages
+Copy SYS:.apkg/state RESULTS:stick-system-state.txt
+Copy SYS:Packages/.apkg/state RESULTS:stick-apps-state.txt
+List SYS: LFORMAT "%n" >RESULTS:top.txt
+C:apkg >NIL: flush SYS:
+Echo "done" >RESULTS:done

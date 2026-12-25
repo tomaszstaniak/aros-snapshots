@@ -1,0 +1,24 @@
+# ISOREMOVE: files and drawers of the AROS snapshot that your distribution
+# leaves out.
+#
+# One path a line, written from the system's top drawer. A drawer goes with
+# everything in it. Empty lines and lines that begin with # are skipped.
+# Every path below is switched off: take its # away to use it.
+#
+# An icon is a file of its own: Demos.info is not part of Demos.
+
+# The demo programs and their icon.
+#Demos
+#Demos.info
+
+# The GNU tools of the Extras drawer.
+#Extras/GNU
+
+# Looks that your distribution does not use.
+#Prefs/Presets/Themes/Mason
+#Prefs/Presets/Icons/Mason
+#Prefs/Presets/Icons/Gorilla
+
+# The wallpapers of a 2007 contest. The default backdrop is one of them: without
+# it the desktop is plain grey until your overlay sets another.
+#Prefs/Presets/Wallpapers/2007-comp-entries

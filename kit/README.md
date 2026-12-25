@@ -146,6 +146,46 @@ builder refuses the extended attributes macOS adds to files.
    of `--publish`: the ISO then lists your repository by the drawer on
    your machine, and nobody else can use it.
 
+## Leaving out parts of the snapshot
+
+Put a file called `ISOREMOVE` beside `distribution.toml` to leave out files
+and drawers of the AROS snapshot. Write one path a line, from the system's top
+drawer:
+
+    # The demo programs and their icon
+    Demos
+    Demos.info
+
+    Prefs/Presets/Icons/Mason
+
+Empty lines and lines that begin with `#` are skipped. A drawer goes with
+everything in it. An icon is a file of its own, so `Demos` alone leaves
+`Demos.info` behind; the build tells you when that happens. The lines are plain
+names: patterns such as `*` or `#?` have no meaning in them. `example/ISOREMOVE`
+has a few common choices, all switched off.
+
+The build removes these paths from the snapshot first and copies your `overlay/`
+afterwards, so your overlay can bring a drawer back with files of your own.
+Then it signs what is left as the system package. Updates and repairs therefore
+never bring back what you left out. When you add a path to the list for a later
+release, systems that update to it lose those files too; files that users put
+into the same drawers stay.
+
+The build prints the number of files, drawers and bytes each path took away. A
+path that is not in the snapshot gives a warning and the build goes on, so the
+same list works with the next nightly. A path that leads out of the system
+(`..`, `/`, a device name, a link) stops the build before anything is removed.
+The build also stops when the list takes away something the ISO needs to start
+or to install, unless your overlay has that file.
+
+InstallAROS stops with a question when a drawer it copies is missing, such as
+`Demos` or `Extras`. If you leave out the whole drawer, the kit keeps it as an
+empty one.
+
+Names beyond ASCII follow the rule for the overlay, described next: with
+`overlay_charset`, write `ISOREMOVE` in UTF-8 and the kit converts the names.
+Without it, each name must have the bytes the snapshot has.
+
 ## File names beyond ASCII
 
 A name on AROS is a row of bytes. AROS shows them as ISO-8859-1 unless the
@@ -213,13 +253,20 @@ goes to the newest release. The drawer you gave with `--previous` is not changed
 InstallAROS runs `SYS:Tools/InstallAROS-Post-Install` after its last copy, with
 the new system's volume in `$INSTALLEDSYS`. If your overlay has that script,
 the kit keeps it byte for byte, in the character set you wrote it in, and adds
-the steps for apkg after its last line. The last line does not need a line end.
+steps for apkg before its first line and after its last one. The last line does
+not need a line end.
 
-Your script runs first. Do not end it with `Quit`: AROS would then stop before
-the steps for apkg. The first start of the installed system does those steps in
-that case, but it is better to leave with `Skip` to a label at your script's end.
-It should not change files that belong to the system, because the check that
-follows compares them with their package.
+Leave your script with `Skip` to a label at its end. `Quit` ends the whole
+script, including the steps after yours; the new system then finishes its
+installation when it starts for the first time. The build warns you about
+`Quit`. Do not copy `SYS:Packages` in your script: the kit's own steps bring it
+to the new system, and a copy made earlier is in their way. Your script should
+not change files that belong to the system, because the check that follows
+compares them with their package.
+
+InstallAROS says "Congratulations" even when a post-install script fails. If the
+installation of the applications did not finish, a requester says so before
+that page and names the log, `SYS:System/apkg/finish.log` on the new system.
 
 ## The next release
 

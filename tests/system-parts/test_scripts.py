@@ -1,13 +1,23 @@
 #!/usr/bin/env python3
 """Checks what make-distribution.py writes for a large system and for the
 user's own post-install script: python3 tests/system-parts/test_scripts.py"""
-import importlib, json, sys, tempfile, unittest
+import importlib, json, re, sys, tempfile, unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
 sys.dont_write_bytecode = True
 m = importlib.import_module('make-distribution')
 POSTS = [m.POST_INSTALL.format(name='Example', version='1.0', in_window=how, drawer=m.SETUP_DRAWER).encode()
          for how in ('Execute', m.IN_WINDOW)]
+FIRST = m.POST_INSTALL_FIRST.format(name='Example', version='1.0', in_window=m.IN_WINDOW, drawer=m.SETUP_DRAWER).encode()
+# As the kits up to 1.1.0-rc4 wrote it, after the user's steps only.
+EARLIER = [b'''
+; Example 1.0: finishes the installation of the package manager apkg on
+; the new system, before its first start (SYS:System/apkg/Finish). Installed
+; from an installed system, Prepare-Target first makes the new system's seed.
+Execute SYS:System/apkg/Prepare-Target $INSTALLEDSYS
+''' + how + b''' SYS:System/apkg/Finish $INSTALLEDSYS
+Stack 40960
+''' for how in (b'Execute', b'C:apkg --system script-window "Finishing the installation"')]
 
 
 class Scripts(unittest.TestCase):
@@ -22,10 +32,9 @@ class Scripts(unittest.TestCase):
         post = self.tree / m.POST_INSTALL_FILE
         post.parent.mkdir(parents=True)
         for own in (b'Echo "Pr\xe9par\xe9"', b'Echo "Pr\xe9par\xe9"\n', 'Echo "Żółw"'.encode(), b'A\r\nB'):
-            for step in POSTS:
+            for before, step in [(FIRST, s) for s in POSTS] + [(b'', s) for s in EARLIER]:
                 with self.subTest(own=own, step=step):
-                    post.write_bytes(own + step)
-                    self.assertTrue((own + step).split(b'\n')[0].startswith(own.split(b'\n')[0]))
+                    post.write_bytes(before + own + step)
                     self.assertTrue(m.strip_integration(self.tree))
                     self.assertEqual(post.read_bytes().rstrip(b'\n'), own.rstrip(b'\n'))
 
@@ -54,10 +63,59 @@ class Scripts(unittest.TestCase):
         self.assertNotIn(' ALL ', listed)
         self.assertNotIn('{{', step + listed)
 
+    def test_only_set_runs_a_command_in_backquotes(self):
+        # "If" does not: AROS says "object not found" and the test is false.
+        for text in (m.FINISH, m.VERIFY_PART, m.VERIFY_APP, m.PREPARE_TARGET, m.REPORT, m.FINISH_AT_START):
+            for line in text.splitlines():
+                if '`' in line and not line.lstrip().startswith(';'):
+                    self.assertTrue(line.lstrip().startswith('Set '), line)
+
+    def test_no_line_is_longer_than_readargs_takes(self):
+        target = 'AVolumeNameOfThirtyCharacters:'
+        fill = dict(name='A distribution with a rather long name', version='2026.12.25', drawer=m.SETUP_DRAWER,
+                    stop=m.STOP_VARIABLE, in_window=m.IN_WINDOW, variable=m.SETUP_VARIABLE)
+        for text in (m.FINISH_AT_START.format(**fill), m.REPORT.format(**fill), m.PACKAGE_STARTUP.format(**fill),
+                     m.POST_INSTALL.format(**fill), m.POST_INSTALL_FIRST.format(**fill), m.FINISH, m.PREPARE_TARGET,
+                     m.VERIFY_PART, m.VERIFY_APP):
+            for short, long in (('{{target}}', target), ('{target}', target), ('{drawer}', m.SETUP_DRAWER),
+                                ('@LOG@', ''), ('@T@', target), ('@S@', f'{target}{m.SETUP_DRAWER}/seed')):
+                text = text.replace(short, long)
+            for line in text.splitlines():
+                if line.strip() and not line.startswith(';'):
+                    # The Shell takes the redirection off the line.
+                    arguments = re.sub(r'>+(?:"[^"]*"|\S+) ?', '', line.strip().partition(' ')[2], count=1)
+                    self.assertLessEqual(len(arguments), 255, line)
+
+    def test_the_users_steps_cannot_hide_an_unfinished_installation(self):
+        # Before them the new system loses the record of the one it is made
+        # from, so its first start finishes what a Quit or an error cut off.
+        self.assertIn(b' SYS:System/apkg/Prepare-Target $INSTALLEDSYS\nEndIf\n', FIRST)
+        for step in POSTS:
+            self.assertLess(step.index(b'/Finish $'), step.index(b'/Report $'))
+        report = m.REPORT.format(name='Example', version='1.0', drawer=m.SETUP_DRAWER)
+        self.assertIn('If NOT EXISTS {target}System/apkg/finished\n  C:RequestChoice', report)
+        prepare = m.PREPARE_TARGET.format(name='Example', version='1.0', drawer=m.SETUP_DRAWER, variable=m.SETUP_VARIABLE)
+        self.assertLess(prepare.index('Delete >NIL: {target}System/apkg/finished'), prepare.index('SYS: is not managed'))
+
+    def test_steps_of_the_user_that_get_in_the_way_are_named(self):
+        notes = m.own_post_install(b'; Quit\nCopy SYS:Packages $INSTALLEDSYS"Packages" ALL\nQuit 5\nCopy SYS:PackagesX a\n')
+        self.assertEqual([n.split(':')[0] for n in notes], ['line 2', 'line 3'])
+
+    def test_changes_made_on_the_stick_are_not_a_fault_of_the_copy(self):
+        step = m.VERIFY_PART.format(part='aros-base', drawer=m.SETUP_DRAWER, strict=' --strict', progress='')
+        self.assertIn('If NOT EXISTS {target}System/apkg/progress/had-from-system\n', step)
+        self.assertIn('verify SYS: aros-base --strict\n    Set apkgcheck $RC\n', step)
+        self.assertLess(step.index('were not copied whole'), step.index('The two lists are not the same'))
+        self.assertEqual(step.count('Skip undo'), 2)
+
     def test_drawers_the_installer_may_leave_out(self):
         (self.tree / 'Extras').mkdir()
         step = m.extras_step(self.tree, [], self.tree)
         self.assertIn('If NOT EXISTS "{target}Extras"', step)
+        self.assertIn('MakeDir >NIL: "{target}Extras"', step)       # empty: kept for the installer
+        self.assertNotIn('Copy ', step)
+        (self.tree / 'Extras/x').write_text('x')
+        self.assertIn('Copy "SYS:Extras" "{target}Extras" ALL', m.extras_step(self.tree, [], self.tree))
         self.assertFalse((self.tree / 'Copy-Extras').exists())
 
     def test_every_part_is_verified_and_repaired(self):
@@ -69,7 +127,7 @@ class Scripts(unittest.TestCase):
         self.assertEqual([l.split()[5] for l in repair.splitlines() if l.startswith('C:apkg channel-update')],
                          ['aros-base', 'aros-base-games', 'apkg'])
         self.assertTrue(repair.rstrip().endswith('verify {target} --all --strict'))
-        self.assertIn('{target}System/apkg/finish.log verify {target} aros-base-games',
+        self.assertIn('{target}System/apkg/progress/check verify {target} aros-base-games',
                       m.VERIFY_PART.format(part='aros-base-games', drawer=m.SETUP_DRAWER, strict=' --strict', progress=''))
 
     def test_long_steps_say_what_they_do_when_apkg_can(self):
