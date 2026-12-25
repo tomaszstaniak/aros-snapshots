@@ -1,0 +1,9 @@
+An update to a release that leaves out more of the snapshot (ISOREMOVE).
+
+1. Build release 1.0 without ISOREMOVE, and release 2.0 with --previous and
+   an ISOREMOVE that lists Demos, Demos.info, Extras/GNU and
+   Prefs/Presets/Themes/Mason.
+2. install-test.py --iso 1.0 --install-only --keep-disk hd.img
+3. install-test.py --run-on-disk hd.img --tests-input before
+4. guest-test.py --iso 2.0 --attach hd.img --tests update, with the channel/
+   of release 2.0 copied to update/chan.

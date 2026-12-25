@@ -1,0 +1,12 @@
+; What a user does with an installed 1.0 before the update.
+FailAt 21
+Echo "started" >RESULTS:started
+Echo >SYS:Demos/private-note.txt "the user's own file"
+MakeDir SYS:Demos/Mine
+Echo >SYS:Demos/Mine/own.txt "the user's own drawer"
+Echo >SYS:Prefs/Presets/Themes/Mason/private.txt "the user's own file"
+List SYS:Demos LFORMAT "%n" >RESULTS:demos.txt
+Echo "CONTAINS release-1-has-demos demos.txt 2View" >>RESULTS:results.txt
+Wait 3
+C:apkg >NIL: flush SYS:
+Echo "done" >RESULTS:done

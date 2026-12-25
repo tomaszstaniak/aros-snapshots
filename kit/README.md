@@ -169,7 +169,7 @@ afterwards, so your overlay can bring a drawer back with files of your own.
 Then it signs what is left as the system package. Updates and repairs therefore
 never bring back what you left out. When you add a path to the list for a later
 release, systems that update to it lose those files too; files that users put
-into the same drawers stay.
+into the same drawers stay, and so may drawers that are now empty.
 
 The build prints the number of files, drawers and bytes each path took away. A
 path that is not in the snapshot gives a warning and the build goes on, so the

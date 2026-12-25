@@ -1,0 +1,45 @@
+; Release 2.0 leaves out Demos and more with ISOREMOVE: the update takes the
+; old files away and keeps the user's own, and a repair brings nothing back.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute SYS:S/apkg-update-system AROS: CHANNEL=TESTINPUT:chan
+Set updrc $RC
+Echo "status=$updrc." >RESULTS:update-status.txt
+Echo "CONTAINS update-returns-0 update-status.txt status=0." >>RESULTS:results.txt
+C:apkg >RESULTS:after.txt list AROS:
+Echo "CONTAINS release-2-is-installed after.txt aros-base 2.0" >>RESULTS:results.txt
+List AROS:Demos LFORMAT "%n" >RESULTS:demos.txt
+Echo "LACKS demos-are-gone demos.txt 2View" >>RESULTS:results.txt
+Echo "CONTAINS the-users-file-stays demos.txt private-note.txt" >>RESULTS:results.txt
+Echo "CONTAINS the-users-drawer-stays demos.txt Mine" >>RESULTS:results.txt
+Type AROS:Demos/Mine/own.txt >RESULTS:own.txt
+Echo "CONTAINS the-users-drawer-is-whole own.txt the user's own drawer" >>RESULTS:results.txt
+Type AROS:Prefs/Presets/Themes/Mason/private.txt >RESULTS:theme.txt
+Echo "CONTAINS the-users-file-in-a-theme theme.txt the user's own file" >>RESULTS:results.txt
+If EXISTS AROS:Demos.info
+  Echo "FAIL the-icon-is-gone" >>RESULTS:results.txt
+Else
+  Echo "PASS the-icon-is-gone" >>RESULTS:results.txt
+EndIf
+; Empty drawers may stay; files may not.
+If EXISTS AROS:Extras/GNU/grub-file
+  Echo "FAIL extras-gnu-is-gone" >>RESULTS:results.txt
+Else
+  Echo "PASS extras-gnu-is-gone" >>RESULTS:results.txt
+EndIf
+; A damaged system file, then the repair command.
+Echo >AROS:C/Which "damaged"
+Execute SYS:S/apkg-repair-system AROS: CHANNEL=TESTINPUT:chan
+Set reprc $RC
+Echo "status=$reprc." >RESULTS:repair-status.txt
+Echo "CONTAINS repair-returns-0 repair-status.txt status=0." >>RESULTS:results.txt
+C:apkg >RESULTS:verify.txt verify AROS: aros-base --strict
+Echo "VERIFY system-verifies verify.txt aros-base 2.0" >>RESULTS:results.txt
+List AROS:Demos LFORMAT "%n" >RESULTS:demos-repaired.txt
+Echo "LACKS repair-brings-no-demos demos-repaired.txt 2View" >>RESULTS:results.txt
+Echo "CONTAINS repair-keeps-the-users-file demos-repaired.txt private-note.txt" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-apps.txt verify AROS:Packages --all --strict
+Echo "STATUS applications-verify verify-apps.txt ok" >>RESULTS:results.txt
+C:apkg >NIL: flush AROS:
+Echo "done" >RESULTS:done
