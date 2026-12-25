@@ -37,6 +37,16 @@ distributions".
 **Your own `Tools/InstallAROS-Post-Install`** keeps its bytes. Kit 1.0.0 damaged
 letters beyond ASCII in it.
 
+**Progress.** The end of an installation, an update and a repair say what they
+are doing and how far they are. With Kit 1.0.0 the screen stood still, for a
+large system for many minutes.
+
+**Two disks with the same name.** With Kit 1.0.0 an update could change the
+wrong disk when two connected disks had the same volume name, and end without
+an error. The apkg of this kit stays on the device it was given and refuses a
+name that two disks share. The ISO's apkg does the work, so an update from a
+new ISO is safe for systems made with Kit 1.0.0 too.
+
 **Messages.** A build that stops says why, with the package, its size and the
 limit. Lines that begin with `note` are for your information and stop nothing.
 

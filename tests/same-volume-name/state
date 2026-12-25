@@ -1,0 +1,12 @@
+; The release on DEVICE and apkg's records of it, as RESULTS:NAME.txt and
+; RESULTS:NAME-state.txt.
+.KEY device/A,name/A
+.BRA {
+.KET }
+Copy {device}.apkg/state RESULTS:{name}-state.txt
+Type {device}S/Release >RESULTS:{name}-release.txt
+If EXISTS "{device}Games/Title 001"
+  Echo "newer" >RESULTS:{name}.txt
+Else
+  Echo "older" >RESULTS:{name}.txt
+EndIf

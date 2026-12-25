@@ -6,7 +6,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
 sys.dont_write_bytecode = True
 m = importlib.import_module('make-distribution')
-POST = m.POST_INSTALL.format(name='Example', version='1.0', drawer=m.SETUP_DRAWER).encode()
+POSTS = [m.POST_INSTALL.format(name='Example', version='1.0', in_window=how, drawer=m.SETUP_DRAWER).encode()
+         for how in ('Execute', m.IN_WINDOW)]
 
 
 class Scripts(unittest.TestCase):
@@ -21,11 +22,24 @@ class Scripts(unittest.TestCase):
         post = self.tree / m.POST_INSTALL_FILE
         post.parent.mkdir(parents=True)
         for own in (b'Echo "Pr\xe9par\xe9"', b'Echo "Pr\xe9par\xe9"\n', 'Echo "Żółw"'.encode(), b'A\r\nB'):
-            with self.subTest(own=own):
-                post.write_bytes(own + POST)
-                self.assertTrue((own + POST).split(b'\n')[0].startswith(own.split(b'\n')[0]))
-                self.assertTrue(m.strip_integration(self.tree))
-                self.assertEqual(post.read_bytes().rstrip(b'\n'), own.rstrip(b'\n'))
+            for step in POSTS:
+                with self.subTest(own=own, step=step):
+                    post.write_bytes(own + step)
+                    self.assertTrue((own + step).split(b'\n')[0].startswith(own.split(b'\n')[0]))
+                    self.assertTrue(m.strip_integration(self.tree))
+                    self.assertEqual(post.read_bytes().rstrip(b'\n'), own.rstrip(b'\n'))
+
+    def test_the_last_step_gets_a_window_when_apkg_can_open_one(self):
+        (self.tree / 'C').mkdir()
+        for usage, how in ((b'usage\n', 'Execute'), (b'  script-window TITLE SCRIPT [ARGUMENT]\n', m.IN_WINDOW)):
+            (self.tree / 'C/apkg').write_bytes(usage)
+            self.assertEqual(m.in_window(self.tree), how)
+
+    def test_a_name_two_disks_share_stops_before_anything_is_written(self):
+        step = m.ONE_DISK.format()
+        self.assertIn('C:apkg >NIL: flush {target}\nIf $RC EQ 14 VAL\n', step)
+        self.assertIn('  Skip end\n', step)
+        self.assertLess(m.FINISH.index('{one_disk}'), m.FINISH.index('finished counts only'))
 
     def test_whole_drawers_from_the_medium_and_single_files_from_a_system(self):
         drawer = self.tree / 'setup'

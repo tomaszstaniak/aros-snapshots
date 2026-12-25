@@ -228,6 +228,7 @@ FINISH = """; {name} {version}: finishes the installation of the package manager
 .KET }}
 FailAt 21
 Stack 8388608
+{one_disk}
 ; finished counts only together with apkg's records on this volume: a copy
 ; of another system's record (InstallAROS copies System) is not this one's.
 If EXISTS @D@/finished
@@ -260,6 +261,7 @@ Else
     Skip end
   EndIf
   Echo >>@LOG@ "Finishing the installation of apkg on {{target}} ({name} {version})"
+  Echo "Finishing the installation of {name} {version}. With a large system this takes several minutes."
   If EXISTS @S@/system-sources
     If EXISTS @T@.apkg-sources
       Echo >>@LOG@ "{{target}}.apkg-sources already exists and was not replaced."
@@ -376,6 +378,7 @@ If EXISTS @P@/had-packages
             Skip undo
           EndIf
           @RESET:copy@
+          Echo "Copying the applications"
           Copy SYS:{drawer}/seed/Packages @T@Packages.apkg-new ALL CLONE QUIET
           If WARN
             Echo >>@LOG@ "Copying the applications from the boot medium to {{target}}Packages failed. Check that the disk has free space."
@@ -733,6 +736,14 @@ If $RC GT 0 VAL
   Echo >>@LOG@ "Could not flush the buffers of {{target}} to disk; continuing."
 EndIf"""
 NO_FLUSH_STEP = "; (this apkg has no flush command)"
+# Before anything is written: a volume's name that two connected disks share
+# leads to either of them. apkg says so with status 14 (APKG_CONFLICT) and the
+# devices' names. InstallAROS and the first start give a device or SYS:.
+ONE_DISK = """C:apkg >NIL: flush {{target}}
+If $RC EQ 14 VAL
+  Echo "Two connected disks are called {{target}} Give the name of the device instead, for example DH0:. Nothing was changed."
+  Skip end
+EndIf"""
 # A record in progress, written and checked. Before a run has started a
 # failed one leaves nothing behind; in a run it is a failed step.
 MARK = """Echo >@P@/{mark} "yes"
@@ -792,9 +803,19 @@ POST_INSTALL = """
 ; the new system, before its first start (SYS:{drawer}/Finish). Installed
 ; from an installed system, Prepare-Target first makes the new system's seed.
 Execute SYS:{drawer}/Prepare-Target $INSTALLEDSYS
-Execute SYS:{drawer}/Finish $INSTALLEDSYS
+{in_window} SYS:{drawer}/Finish $INSTALLEDSYS
 Stack 40960
 """
+# InstallAROS gives the script neither a console nor a window, and with a large
+# system Finish copies and checks for minutes. An apkg that can opens a window
+# for it, where Finish and apkg --progress say what is being done.
+IN_WINDOW = 'C:apkg --system script-window "Finishing the installation"'
+
+
+def in_window(tree):
+    return IN_WINDOW if has_apkg_usage(tree, b'script-window TITLE') else 'Execute'
+
+
 POST_INSTALL_FILE = 'Tools/InstallAROS-Post-Install'
 # Run by the post-install script before Finish. On the boot ISO the seed is
 # here and nothing happens. On a system installed from it (a USB stick made
@@ -920,7 +941,7 @@ COPY_FAILED = ('    Echo >>"{{target}}System/apkg/finish.log" "The distribution\
 
 
 def copy_lines(rel, what, options, on_fail):
-    return [f'  Copy "SYS:{rel}" "{{target}}{rel}" {options}', '  If WARN', COPY_FAILED.format(what=what, rel=rel),
+    return ([f'  Echo "Copying {rel}"'] if ' ALL ' in f' {options} ' else []) + [f'  Copy "SYS:{rel}" "{{target}}{rel}" {options}', '  If WARN', COPY_FAILED.format(what=what, rel=rel),
             f'    Skip {on_fail}', '  EndIf']
 
 
@@ -1235,7 +1256,8 @@ POST_INSTALL_BLOCK = re.compile(r'\n; [^\n]*: finishes the installation of the p
                                 r'; the new system, before its first start \(SYS:[^\n]*/Finish\)\.(?: Installed\n'
                                 r'; from an installed system, Prepare-Target first makes the new system\'s seed\.)?\n'
                                 r'(?:Execute SYS:[^\n]*/Prepare-Target \$INSTALLEDSYS\n)?'
-                                r'Execute SYS:[^\n]*/Finish \$INSTALLEDSYS\nStack 40960\n')
+                                r'(?:Execute|C:apkg --system script-window "[^"\n]*") '
+                                r'SYS:[^\n]*/Finish \$INSTALLEDSYS\nStack 40960\n')
 
 
 def strip_integration(tree):
@@ -1620,7 +1642,9 @@ def make_seed(tree, c, apkg_src, has_apkg_package):
     fill = dict(name=c['name'], version=c['version'], drawer=SETUP_DRAWER, variable=SETUP_VARIABLE,
                 stop=STOP_VARIABLE, strict=' --strict' if has_strict_verify(tree) else '', progress=progress_option(tree),
                 if_copied=' --if-copied' if has_apkg_usage(tree, b'[--if-copied]') else '')
-    fill['flush'] = FLUSH_STEP.format(**fill) if has_apkg_usage(tree, b'flush PATH') else NO_FLUSH_STEP
+    has_flush = has_apkg_usage(tree, b'flush PATH')
+    fill['flush'] = FLUSH_STEP.format(**fill) if has_flush else NO_FLUSH_STEP
+    fill['one_disk'] = ONE_DISK.format(**fill) if has_flush else NO_FLUSH_STEP
     renew = has_root_renew(tree)
     if renew and not fill['strict']:
         # Every apkg with root-renew has verify --strict; without it Finish
@@ -1842,7 +1866,7 @@ def main():
         # begins with a line end, so a last line without one stays whole.
         before = post.read_bytes() if post.exists() else b''
         post.write_bytes(before + POST_INSTALL.format(name=c['name'], version=c['version'],
-                                                      drawer=SETUP_DRAWER).encode())
+                                                      in_window=in_window(tree), drawer=SETUP_DRAWER).encode())
 
     say('checking the names of the finished system')
     file_names.check_tree(tree, overlay_names)

@@ -20,6 +20,7 @@ on; one that creates RESULTS:keys1 (keys2, ...) holding key names (QEMU's,
 separated by spaces, a + joining keys pressed together) has them pressed. With
 --disk the machine gets one more, empty hard disk (ata.device unit 1);
 --attach puts an existing disk image there instead and leaves it in place.
+--attach-too adds another one on a SATA controller.
 
 --raspi TREE --sd IMG starts a built raspi-aarch64 system on QEMU's raspi3b
 machine instead: the kernel, ROM and device tree come from TREE, the system
@@ -307,6 +308,7 @@ def main():
     ap.add_argument('--title', default='Test of the started system', help='heading of the summary')
     ap.add_argument('--disk', type=int, default=0, help='size in MB of an empty second hard disk')
     ap.add_argument('--attach', help='an existing disk image to use as the second hard disk')
+    ap.add_argument('--attach-too', help='another existing disk image, on an AHCI (SATA) controller of its own')
     ap.add_argument('--memory', type=int, default=2048)
     ap.add_argument('--nic', help='a network card on QEMU user networking, e.g. rtl8139')
     ap.add_argument('--input-image', help='a disk image in place of the tests CD (it stays; the tests are on it)')
@@ -337,6 +339,9 @@ def main():
         extra = ['-drive', f'file={target},format=raw,if=ide,index=1']
     elif a.attach:
         extra = ['-drive', f'file={os.path.abspath(a.attach)},format=raw,if=ide,index=1']
+    if a.attach_too:
+        extra += ['-device', 'ahci,id=ahci0', '-drive', f'file={os.path.abspath(a.attach_too)},format=raw,if=none,id=too',
+                  '-device', 'ide-hd,drive=too,bus=ahci0.0']
     if a.raspi:
         # The machine of the Raspberry Pi 3 B: four Cortex-A53, 1 GiB, the
         # system on the SD card, keyboard, tablet and the two media on USB.

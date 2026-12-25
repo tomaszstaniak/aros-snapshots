@@ -188,8 +188,10 @@ users do not download it again. That works only if you build with
 
 Installing such a system takes longer at the end. After the last copy
 InstallAROS shows "Running post-install script" for some minutes while the
-rest of your drawers is copied and every file is checked. Nothing moves on the
-screen then; tell your users not to switch the computer off.
+rest of your drawers is copied and every file is checked. A window called
+"Finishing the installation" says what is being done and how far it is. Tell
+your users not to switch the computer off while it is open. An update and a
+repair show the same in the Shell they were started from.
 
 Limits, checked before the snapshot is downloaded:
 
@@ -233,7 +235,14 @@ updated applications appear in PkgManager. The command's return code is
 apkg's status: 0 when the system was updated. After any other status
 nothing was changed that a second run cannot finish, so run it again once
 the cause is fixed (a network, a full disk). `Execute S:apkg-repair-system DH0:`
-puts back system files that were changed or deleted. Systems made with
+puts back system files that were changed or deleted.
+
+Give both commands the name of the device, such as `DH0:`. Two connected disks
+can both be called `AROS:`, for example a computer's own disk and a USB stick
+with the same system. apkg then refuses that name, lists the devices and
+changes nothing. `Info` in a Shell shows which device is which.
+
+Systems made with
 earlier kits, from 0.9.0-rc1 on, update the same way from an ISO built with this kit. Users of an older ISO install
 from it and then update. Keep the same keys, repository and AROS Packages
 trust: an installed system accepts only the trust policy it was built
