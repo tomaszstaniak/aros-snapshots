@@ -54,6 +54,13 @@ class Machine:
         self.q = gt.Qmp(sock)
         self.name = name
         self.shots = 0
+        self.pictured = 0
+
+    def pictures(self, seconds):
+        # A picture now and then while a long step runs, for a person to look at.
+        if self.a.pictures and seconds - self.pictured >= self.a.pictures:
+            self.pictured = seconds
+            self.shot(f'at-{int(seconds):05d}s')
 
     def shot(self, label=None):
         if label:
@@ -66,9 +73,11 @@ class Machine:
     def settle(self, every=3, same=2, least=0, limit=120):
         # True once the picture has stayed the same for `same` looks in a row.
         start = time.time(); last = None; count = 0
+        self.pictured = 0
         while time.time() - start < limit:
             time.sleep(every)
             h = self.shot()
+            self.pictures(time.time() - start)
             count = count + 1 if h == last else 0
             last = h
             if count >= same and time.time() - start >= least:
@@ -329,6 +338,9 @@ def main():
                     help='the installation is over once the picture has stayed the same this long')
     ap.add_argument('--run-timeout', type=int, default=300)
     ap.add_argument('--summary', help='append a Markdown summary to this file')
+    ap.add_argument('--install-only', action='store_true', help='stop after the installation, without starting the disk')
+    ap.add_argument('--pictures', type=int, default=0, metavar='SECONDS',
+                    help='keep a picture of the screen this often during long steps of the installation')
     ap.add_argument('--keep-disk', metavar='PATH', help='move the installed disk here at the end')
     ap.add_argument('--run-on-disk', help='only start this installed disk and run --tests-input on it')
     ap.add_argument('--tests-input', help='drawer with run and the files it needs')
@@ -408,6 +420,8 @@ def main():
                 return
         finally:
             m.stop()
+        if a.install_only:
+            return
         if not run_guest(a, 'installed', os.path.join(a.tests, 'installed'), hd, checks):
             return
         m = Machine(a, 'reinstall', live, 'd')
@@ -426,7 +440,8 @@ def main():
     else:
         os.remove(hd)
     report(a, checks, 'Installation on a hard disk with InstallAROS',
-           any(c['name'] == 'reinstalled: test script finished' for c in checks))
+           any(c['name'] == 'reinstalled: test script finished' for c in checks) or
+           a.install_only and len(checks) == 3 and all(c['result'] == 'PASS' for c in checks))
 
 
 def report(a, checks, title, complete):

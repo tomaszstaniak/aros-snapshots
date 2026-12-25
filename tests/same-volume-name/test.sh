@@ -6,12 +6,14 @@
 #
 # ONE.img and TWO.img are raw disks, each installed by InstallAROS from the ISO
 # of the older release (install-test.py --keep-disk); two installations, not a
-# copy, so that their volumes differ as those of two users' disks do. The older
+# copy, so that their volumes differ as those of two users' disks do, and not
+# both at the same moment: DOS mounts only one of two volumes with the same name
+# and the same second of creation. The older
 # release has no drawer "Games/Title 001", the newer one has. CHANNEL is the
 # channel/ of the newer build. The images are not changed: the test works on
 # copies in OUT.
 set -eu
-[ $# -ge 5 ] || { sed -n '2,13s/^# \{0,1\}//p' "$0"; exit 2; }
+[ $# -ge 5 ] || { sed -n '2,15s/^# \{0,1\}//p' "$0"; exit 2; }
 one=$1; two=$2; iso=$3; channel=$4; out=$5; shift 5
 here=$(cd "$(dirname "$0")" && pwd); scripts=$here/../../scripts
 [ -e "$out" ] && { echo "$out exists"; exit 2; }
@@ -34,7 +36,7 @@ order() {  # order NAME TO-UPDATE OTHER first|second
     --run-timeout 3000 ${options[@]+"${options[@]}"} >"$d/guest.log" 2>&1 || rc=$?
   python3 "$here/manifest.py" "$other" >"$d/other-after.list" || return 1
   python3 "$here/manifest.py" "$mine" >"$d/mine-after.list" || return 1
-  if cmp -s "$d/other-before.list" "$d/other-after.list"; then echo "PASS $name: all $(wc -l <"$d/other-after.list") entries of the other disk are unchanged"
+  if cmp -s "$d/other-before.list" "$d/other-after.list"; then echo "PASS $name: all $(($(wc -l <"$d/other-after.list"))) entries of the other disk are unchanged"
   else echo "FAIL $name: the other disk changed"; diff "$d/other-before.list" "$d/other-after.list" | head -5; rc=1; fi
   if cmp -s "$d/mine-before.list" "$d/mine-after.list"; then echo "FAIL $name: the named disk did not change"; rc=1; fi
   [ $rc = 0 ] && echo "PASS $name" || { echo "FAIL $name"; tail -20 "$d/guest.log"; }
