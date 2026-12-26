@@ -1,2 +1,2 @@
 ; The distribution's own step after InstallAROS.
-Echo >$INSTALLEDSYS"author-post.log" "The distribution's own step ran."
+Echo >"${INSTALLEDSYS}author-post.log" "The distribution's own step ran."
