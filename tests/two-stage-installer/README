@@ -8,14 +8,17 @@ show the installer.)
    system, and a second file in the distribution's own drawer (deleted on the
    stick in step 3). [packages] install: limpet, eza, fastfetch,
    welcome 1.0.
-2. install-test.py --iso ISO --install-only --from-icon --keep-disk stick.img
+2. install-test.py --iso ISO --disk-bus usb --install-only --from-icon
+   --keep-disk stick.img. Look at the picture drive-chosen: usbscsi.device.
 3. install-test.py --run-on-disk stick.img --tests-input stick (with
    settings: SetEnv repochannel ID; repo/: the distribution's repository with
    hello 1.0 and welcome 1.1)
 4. install-test.py --from-disk stick.img --stick-bus usb --install-only
-   --from-icon --keep-disk hd.img. No network. (The volumes keep the names
+   --from-icon --install-quiet 240 --keep-disk hd.img (the post-install step
+   may show no change for minutes). No network. (The volumes keep the names
    InstallAROS gives them, "AROS Live Drive" and "AROS". With one name for
-   both, InstallAROS itself stops at the first file it copies.)
+   both, InstallAROS itself offers the stick as the disk to install on, or
+   stops at the first file it copies.)
 5. install-test.py --run-on-disk hd.img --tests-input target (with settings,
    and stick-system-state.txt and stick-apps-state.txt from step 3), the stick
    not connected.

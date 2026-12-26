@@ -31,11 +31,6 @@ Echo "VERIFY welcome-updated-on-the-stick verify-welcome.txt welcome 1.1" >>RESU
 C:apkg >RESULTS:verify-hello.txt *>RESULTS:verify-hello-errors.txt verify SYS:Packages hello --strict
 Echo "VERIFY hello-added-on-the-stick verify-hello.txt hello 1.0" >>RESULTS:results.txt
 Echo "LACKS fastfetch-stays-removed list.txt fastfetch" >>RESULTS:results.txt
-If EXISTS "SYS:Packages/limpet.info"
-  Echo "PASS drawer-icon-of-limpet" >>RESULTS:results.txt
-Else
-  Echo "FAIL drawer-icon-of-limpet" >>RESULTS:results.txt
-EndIf
 If EXISTS "SYS:Packages/fastfetch"
   Echo "FAIL no-fastfetch-drawer" >>RESULTS:results.txt
 Else

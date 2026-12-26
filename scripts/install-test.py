@@ -16,6 +16,9 @@ checks that the file is gone and the system still starts.
 
 A picture of every installer page is kept in the output drawer.
 
+--disk-bus usb installs on a USB stick: it is the only disk, and usbscsi.device
+is chosen with the mouse on the installer's drive page.
+
 --disk-bus sata starts a q35 machine, whose disks and CD drives are on its
 built-in AHCI (SATA) controller; the default is the IDE controller of the
 pc machine.
@@ -27,7 +30,14 @@ Exit code 0: both installations started from the disk and no check failed.
 
 installs from an installed system (kept by --keep-disk) instead of an ISO, as
 a USB stick made with InstallAROS installs a computer. The computer starts
-from it; the new disk is ata.device unit 0, which InstallAROS offers first.
+from it; the new disk is ata.device unit 0. Make the stick itself with
+
+    install-test.py --iso aros.iso --disk-bus usb --install-only
+                    --keep-disk stick.img --out results
+
+because InstallAROS names a USB system "AROS Live Drive" and DU0. A stick
+installed as an IDE disk is called AROS, like the new system, and InstallAROS
+then offers the stick itself as the disk to install on.
 
     install-test.py --run-on-disk disk.img --tests-input DIR --name NAME --out results
 
@@ -78,6 +88,30 @@ class Machine:
             path = os.path.join(self.a.out, 'now.ppm')
         return self.q.shot(path)
 
+    def click(self, x, y):
+        # With the USB tablet of --disk-bus usb. AROS spreads the tablet over
+        # ten ninths of the screen, so its edges are out of reach by a twentieth.
+        def axis(name, at, size):
+            return {'type': 'abs', 'data': {'axis': name, 'value': int((0.05 + 0.9 * at / size) * 32767)}}
+        w, h, _ = gt.read_ppm(self.picture_now())
+        self.q.cmd('input-send-event', events=[axis('x', x, w), axis('y', y, h)])
+        time.sleep(0.5)
+        for down in (True, False):
+            self.q.cmd('input-send-event', events=[{'type': 'btn', 'data': {'button': 'left', 'down': down}}])
+            time.sleep(0.2)
+        time.sleep(1.5)
+
+    def picture_now(self):
+        self.shot()
+        return os.path.join(self.a.out, 'now.ppm')
+
+    def choose_usb(self):
+        # The drive button, three steps of the type from ahci.device (offered
+        # when there is no disk) to usbscsi.device, Accept.
+        for x, y in ((515, 233), (499, 275), (499, 275), (499, 275), (200, 480)):
+            self.click(x, y)
+        self.shot('drive-chosen')
+
     def settle(self, every=3, same=2, least=0, limit=120):
         # True once the picture has stayed the same for `same` looks in a row.
         start = time.time(); last = None; count = 0
@@ -121,7 +155,13 @@ def has_partition(disk):
     return any(sector[446 + 16 * i + 4] for i in range(4))
 
 
-def copy_system(m):
+def has_boot_code(disk):
+    # GRUB's first part: InstallAROS writes it last, after the files.
+    with open(disk, 'rb') as f:
+        return any(f.read(440))
+
+
+def copy_system(m, disk):
     # From the first installer page to the end of the copying.
     m.shell(m.a.installer)
     ok = m.settle(limit=60)
@@ -134,7 +174,7 @@ def copy_system(m):
     m.q.keys('p')                              # leave the installer
     time.sleep(8)
     m.shot('after')
-    return ok
+    return ok and has_boot_code(disk)
 
 
 def results_text(disk, name):
@@ -340,7 +380,7 @@ def main():
     ap.add_argument('--accel', default='tcg')
     ap.add_argument('--tests', default=os.path.join(here, '..', 'tests'))
     ap.add_argument('--disk', type=int, default=4096, help='size of the hard disk in MB')
-    ap.add_argument('--disk-bus', choices=('ide', 'sata'), default='ide')
+    ap.add_argument('--disk-bus', choices=('ide', 'sata', 'usb'), default='ide')
     ap.add_argument('--memory', type=int, default=2048)
     ap.add_argument('--nic', help='a network card on QEMU user networking, e.g. rtl8139')
     ap.add_argument('--extra-disk', help='with --run-on-disk: a disk image to attach as the fourth disk; made empty if missing')
@@ -418,6 +458,11 @@ def main():
         devices = stick(a.from_disk, a.stick_bus)
         source = 'installed system'
     else:
+        if a.disk_bus == 'usb':
+            live = []
+            devices = ['-device', 'piix3-usb-uhci,id=mouse', '-device', 'usb-tablet,bus=mouse.0',
+                       '-device', 'usb-ehci,id=usb', '-drive', f'if=none,id=new,format=raw,file={hd}',
+                       '-device', 'usb-storage,bus=usb.0,drive=new']
         live.append(drive(a, a.iso, 2, ',media=cdrom,readonly=on'))
         source = 'boot ISO'
     checks = []
@@ -435,14 +480,18 @@ def main():
             m.settle(limit=60)
             m.shot('welcome')
             m.proceed('drive')
+            if a.disk_bus == 'usb':
+                m.choose_usb()
             m.proceed('partitions-created')
             m.q.keys('p')                      # "Reboot AROS now"
             time.sleep(15)
+            if a.disk_bus == 'usb':
+                m.q.cmd('system_reset')        # the installer's own restart does not come here
             restarted = m.desktop()
             m.shot('desktop-after-partitioning')
             if not check(restarted and has_partition(hd), 'install: partitions created, system restarted'):
                 return
-            if not check(copy_system(m), 'install: installer went through its pages'):
+            if not check(copy_system(m, hd), 'install: installer went through its pages and wrote the boot loader'):
                 return
         finally:
             m.stop()
@@ -454,7 +503,7 @@ def main():
         try:
             if not check(m.desktop(), f'reinstall: desktop reached from the {source}'):
                 return
-            if not check(copy_system(m), 'reinstall: installer went through its pages'):
+            if not check(copy_system(m, hd), 'reinstall: installer went through its pages'):
                 return
         finally:
             m.stop()
