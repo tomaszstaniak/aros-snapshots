@@ -70,13 +70,13 @@ Download the kit, copy its `example/` drawer, edit `distribution.toml` and
 run `build-distribution.sh`. The kit brings the AROS builds of apkg and
 PkgManager, so you build neither AROS nor apkg. Its `README.md` walks
 through the first build and the next release. The kit is tested on Linux
-(Ubuntu 24.04); it does not run on macOS. Distribution Kit 1.0.0 is at:
-[aros-distribution-kit-1.0.0.tar.gz](https://github.com/tomaszstaniak/aros-snapshots/releases/download/kit-1.0.0/aros-distribution-kit-1.0.0.tar.gz)
-([checksum](https://github.com/tomaszstaniak/aros-snapshots/releases/download/kit-1.0.0/aros-distribution-kit-1.0.0.tar.gz.sha256),
-[release notes](https://github.com/tomaszstaniak/aros-snapshots/releases/tag/kit-1.0.0)).
+(Ubuntu 24.04); it does not run on macOS. Distribution Kit 1.0.1 is at:
+[aros-distribution-kit-1.0.1.tar.gz](https://github.com/tomaszstaniak/aros-snapshots/releases/download/kit-1.0.1/aros-distribution-kit-1.0.1.tar.gz)
+([checksum](https://github.com/tomaszstaniak/aros-snapshots/releases/download/kit-1.0.1/aros-distribution-kit-1.0.1.tar.gz.sha256),
+[release notes](https://github.com/tomaszstaniak/aros-snapshots/releases/tag/kit-1.0.1)).
 Check the archive against its checksum before you unpack it.
 
-Kit 1.0.0 carries apkg 1.0.0 with PkgManager, builds the ISO with the
+Kit 1.0.1 carries apkg 1.0.0-r4 with PkgManager, builds the ISO with the
 update and repair commands, the system policy and `SYS:S/Release`, and
 accepts a reference snapshot by its name. Systems made with the earlier
 kits 0.9.0-rc1 and 0.9.0-rc2 are updated from an ISO built with kit 1.0.0

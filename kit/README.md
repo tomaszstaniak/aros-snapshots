@@ -21,11 +21,11 @@ make and zlib (Debian or Ubuntu:
 **Do**
 
 ```sh
-curl -LO https://github.com/tomaszstaniak/aros-snapshots/releases/download/kit-1.0.0/aros-distribution-kit-1.0.0.tar.gz
-curl -LO https://github.com/tomaszstaniak/aros-snapshots/releases/download/kit-1.0.0/aros-distribution-kit-1.0.0.tar.gz.sha256
-sha256sum -c aros-distribution-kit-1.0.0.tar.gz.sha256
-tar xzf aros-distribution-kit-1.0.0.tar.gz
-cd aros-distribution-kit-1.0.0
+curl -LO https://github.com/tomaszstaniak/aros-snapshots/releases/download/kit-1.0.1/aros-distribution-kit-1.0.1.tar.gz
+curl -LO https://github.com/tomaszstaniak/aros-snapshots/releases/download/kit-1.0.1/aros-distribution-kit-1.0.1.tar.gz.sha256
+sha256sum -c aros-distribution-kit-1.0.1.tar.gz.sha256
+tar xzf aros-distribution-kit-1.0.1.tar.gz
+cd aros-distribution-kit-1.0.1
 cp -R example my-distribution
 ./make-keys.sh my-distribution/keys
 ./build-distribution.sh my-distribution out --test-build
@@ -53,14 +53,14 @@ the aros-snapshots commit of the scripts. `SHA256SUMS` covers every file.
 
 ## Getting the kit
 
-Distribution Kit 1.0.0 is at
+Distribution Kit 1.0.1 is at
 
-- https://github.com/tomaszstaniak/aros-snapshots/releases/download/kit-1.0.0/aros-distribution-kit-1.0.0.tar.gz
-- https://github.com/tomaszstaniak/aros-snapshots/releases/download/kit-1.0.0/aros-distribution-kit-1.0.0.tar.gz.sha256
+- https://github.com/tomaszstaniak/aros-snapshots/releases/download/kit-1.0.1/aros-distribution-kit-1.0.1.tar.gz
+- https://github.com/tomaszstaniak/aros-snapshots/releases/download/kit-1.0.1/aros-distribution-kit-1.0.1.tar.gz.sha256
 
-Check the archive against the `.sha256` file, then unpack it. Kit 1.0.0
+Check the archive against the `.sha256` file, then unpack it. Kit 1.0.1
 carries apkg 1.0.0 with PkgManager. Systems made with kits 0.9.0-rc1 and
-0.9.0-rc2 update from an ISO built with kit 1.0.0 the same way as any
+0.9.0-rc2 update from an ISO built with this kit the same way as any
 other system. The kit refuses an ISO whose apkg setup it does not know and
 tells you to use a newer kit.
 
