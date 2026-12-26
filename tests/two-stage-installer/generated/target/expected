@@ -1,0 +1,12 @@
+# The checks generated/target/run must report.
+installation-finished
+applications-listed
+applications-verify
+only-the-font-cache-differs
+the-font-cache-is-named
+no-false-alarm-about-damage
+fastfetch-runs
+eza-runs
+welcome-is-there
+limpet-runs
+pkgmanager-runs

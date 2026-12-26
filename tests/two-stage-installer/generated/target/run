@@ -1,0 +1,34 @@
+; The hard disk installed from the stick of generated/stick, on its own, no
+; network: AROS had rewritten Fonts/fontcache there and nobody edited anything.
+; All four applications are there, whole, and start; PkgManager opens.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Copy SYS:System/apkg/finish.log RESULTS:finish.log
+Echo "CONTAINS installation-finished finish.log Finished: apkg manages" >>RESULTS:results.txt
+List SYS:Packages LFORMAT "%n" >RESULTS:packages.txt
+C:apkg >RESULTS:list.txt *>RESULTS:list-errors.txt list SYS:Packages
+Echo "STATUS applications-listed list.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-all.txt *>RESULTS:verify-all-errors.txt verify SYS:Packages --all --strict
+Echo "STATUS applications-verify verify-all.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:verify-system.txt *>RESULTS:verify-system-errors.txt verify SYS: aros-base --strict
+Echo "TOTALS only-the-font-cache-differs verify-system.txt 1 0" >>RESULTS:results.txt
+Echo "CONTAINS the-font-cache-is-named finish.log changed Fonts/fontcache" >>RESULTS:results.txt
+If EXISTS SYS:System/apkg/differs
+  Echo "FAIL no-false-alarm-about-damage" >>RESULTS:results.txt
+Else
+  Echo "PASS no-false-alarm-about-damage" >>RESULTS:results.txt
+EndIf
+SYS:Packages/fastfetch/Fastfetch/fastfetch >RESULTS:fastfetch.txt --pipe --logo none
+Echo "CONTAINS fastfetch-runs fastfetch.txt AROS" >>RESULTS:results.txt
+SYS:Packages/eza/Eza/eza >RESULTS:eza.txt SYS:Packages
+Echo "CONTAINS eza-runs eza.txt limpet" >>RESULTS:results.txt
+Type >RESULTS:welcome.txt SYS:Packages/welcome/Welcome/Welcome.txt
+Echo "CONTAINS welcome-is-there welcome.txt Example AROS" >>RESULTS:results.txt
+Run >NIL: SYS:Packages/limpet/Limpet/Limpet
+Run >NIL: SYS:Utilities/PkgManager
+Wait 25
+Status >RESULTS:status.txt
+Echo "CONTAINS limpet-runs status.txt Limpet" >>RESULTS:results.txt
+Echo "CONTAINS pkgmanager-runs status.txt PkgManager" >>RESULTS:results.txt
+Echo "done" >RESULTS:done

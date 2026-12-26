@@ -1,0 +1,16 @@
+; A file AROS itself rewrites, delivered by the distribution: Fonts/fontcache,
+; copied into the overlay from a used system. diskfont.library writes it anew
+; when a program opens a font, so on the stick it no longer has the
+; package's bytes, and nobody edited anything.
+FailAt 21
+Echo "started" >RESULTS:started
+Copy SYS:System/apkg/finish.log RESULTS:finish.log
+Echo "CONTAINS stick-installation-finished finish.log Finished: apkg manages" >>RESULTS:results.txt
+Run >NIL: SYS:Packages/limpet/Limpet/Limpet
+Wait 15
+C:apkg >RESULTS:verify-system.txt *>RESULTS:verify-system-errors.txt verify SYS: aros-base --strict
+Echo "TOTALS only-the-font-cache-differs verify-system.txt 1 0" >>RESULTS:results.txt
+Echo "CONTAINS aros-rewrote-the-font-cache verify-system.txt changed Fonts/fontcache" >>RESULTS:results.txt
+Copy SYS:Fonts/fontcache RESULTS:fontcache
+C:apkg >NIL: flush SYS:
+Echo "done" >RESULTS:done
