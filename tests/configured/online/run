@@ -6,7 +6,28 @@ Stack 8388608
 Copy TESTINPUT:mine.config SYS:Packages/dockbar/docks.config CLONE
 Echo >SYS:Packages/MyTools/tools.prefs "my own settings"
 Echo >SYS:Packages/dockbar/my-notes.txt "private"
+; AROSTCP on QEMU's user network (rtl8139, DHCP), for this run only.
+If NOT EXISTS ENV:AROSTCP/db
+  MakeDir ENV:AROSTCP ENV:AROSTCP/db ALL >NIL:
+  Copy SYS:System/Network/AROSTCP/db ENV:AROSTCP/db ALL QUIET
+EndIf
+Echo "ENV:AROSTCP/db" >ENV:AROSTCP/Config
+Echo "eth0 DEV=DEVS:Networks/rtl8139.device UNIT=0 IP=DHCP NETMASK=255.255.255.0 UP" >ENV:AROSTCP/db/interfaces
+CD SYS:System/Network/AROSTCP
+Path C S ADD QUIET
+Execute S/startnet
+CD SYS:
+Set n 0
+Lab again
+Wait 10
 C:apkg >RESULTS:refresh.txt *>RESULTS:refresh-errors.txt source-refresh SYS:Packages
+Search >NIL: RESULTS:refresh.txt "HTTP channel refused" QUIET
+If NOT WARN
+  Set n `Eval $n + 1`
+  If NOT VAL $n GE 6
+    Skip again BACK
+  EndIf
+EndIf
 C:apkg >RESULTS:update.txt *>RESULTS:update-errors.txt source-install SYS:Packages dockbar --yes
 Echo "STATUS dockbar-updates update.txt ok" >>RESULTS:results.txt
 C:apkg >RESULTS:v3.txt *>RESULTS:v3-errors.txt verify SYS:Packages dockbar --strict

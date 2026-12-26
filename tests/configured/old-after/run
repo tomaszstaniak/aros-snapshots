@@ -2,18 +2,19 @@
 FailAt 21
 Echo "started" >RESULTS:started
 Stack 8388608
+; Before Dockbar starts: apkg does not repair a program that is running.
+C:apkg >RESULTS:repair.txt *>RESULTS:repair-errors.txt repair SYS:Packages dockbar --yes
+Echo "STATUS old-path-repairs repair.txt ok" >>RESULTS:results.txt
+If EXISTS "SYS:Packages/dockbar/Package.arospkg.toml"
+  Echo "FAIL repair-makes-no-second-copy" >>RESULTS:results.txt
+Else
+  Echo "PASS repair-makes-no-second-copy" >>RESULTS:results.txt
+EndIf
 Run >NIL: SYS:Packages/dockbar/Dockbar/Dockbar
 Wait 15
 Status >RESULTS:old-status.txt
 Echo "CONTAINS old-dockbar-runs old-status.txt Dockbar" >>RESULTS:results.txt
 C:apkg >RESULTS:system.txt *>RESULTS:system-errors.txt verify SYS: aros-base --strict
 Echo "STATUS system-verifies-after-a-start system.txt ok" >>RESULTS:results.txt
-C:apkg >RESULTS:repair.txt *>RESULTS:repair-errors.txt repair SYS:Packages dockbar --yes
-Echo "STATUS old-path-repairs repair.txt ok" >>RESULTS:results.txt
-If EXISTS "SYS:Packages/dockbar/Dockbar.info"
-  Echo "FAIL repair-makes-no-second-copy" >>RESULTS:results.txt
-Else
-  Echo "PASS repair-makes-no-second-copy" >>RESULTS:results.txt
-EndIf
 C:apkg >NIL: flush SYS:
 Echo "done" >RESULTS:done

@@ -21,6 +21,8 @@ Dockbar.
 8. install-test.py --run-on-disk hd.img --tests-input after
 
 stick/, online/ and old/ need mine.config beside run.
+With apkg of kit 1.0.1 as target/apkg10, step 5 also checks what apkg 1.0 does
+with the applications installed by 1.1.
 
 old/, old-update/ and old-after/ are the same for a system made with kit
 1.1.0-rc5, whose applications lie a drawer deeper and whose system package has
