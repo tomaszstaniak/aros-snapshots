@@ -28,6 +28,19 @@ another 8-bit set, add one line to `distribution.toml`:
 Without it the names keep the bytes they have. The README explains the rest
 under "File names beyond ASCII".
 
+**Settings for applications.** Files in `overlay/Packages/dockbar/` set up an
+application that apkg installs. The README explains it under "Settings and
+files for applications".
+
+**Shorter paths.** New installations have `SYS:Packages/dockbar/Dockbar`, as
+with apkg 0.8. Kit 1.0.0 and the first candidates of 1.1 installed
+`SYS:Packages/dockbar/Dockbar/Dockbar`. Look for the long paths in your
+overlay: in menus, docks, scripts and `S/User-Startup`. Installed systems keep
+the long ones when they are updated.
+
+**Leaving out parts of the snapshot** with `ISOREMOVE`, and no
+`Fonts/fontcache` in the system: AROS writes that file itself.
+
 **Systems above 2 GiB.** Kit 1.0.0 stopped with `apkg-build: authoring
 status=2` when the system's files came to 2 GiB or more. This kit divides such
 a system into several packages by itself. Your files, `distribution.toml` and
@@ -72,6 +85,10 @@ repository and from AROS Packages are not affected.
 
 If you want no such gap, first publish one release made with this kit without
 such names. A system that took it has apkg 1.1 and reads the later ones.
+
+apkg 1.0 also cannot manage applications that this kit's apkg installed: it
+refuses the drawer `SYS:Packages` and leaves it as it is. The programs still
+start, and a newer apkg manages them again.
 
 There is no way back from a system with such names to apkg 1.0: its records
 hold names the older program cannot read.

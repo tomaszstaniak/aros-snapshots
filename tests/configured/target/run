@@ -53,5 +53,16 @@ Wait 25
 Status >RESULTS:status2.txt
 Echo "CONTAINS pkgmanager-runs status2.txt PkgManager" >>RESULTS:results.txt
 Echo "CONTAINS limpet-runs status2.txt Limpet" >>RESULTS:results.txt
+; apkg 1.0 beside it (apkg10, from kit 1.0.1): the system is its business
+; still, the applications' drawer is refused as a whole and left alone.
+If EXISTS TESTINPUT:apkg10
+  Copy TESTINPUT:apkg10 RAM:apkg10
+  RAM:apkg10 >RESULTS:old-system.txt *>RESULTS:old-system-errors.txt --system verify SYS: aros-base --strict
+  Echo "STATUS apkg-1.0-verifies-the-system old-system.txt ok" >>RESULTS:results.txt
+  RAM:apkg10 >RESULTS:old-repair.txt *>RESULTS:old-repair-errors.txt --system repair SYS:Packages dockbar --yes
+  Echo "STATUS apkg-1.0-refuses-the-applications old-repair.txt failed" >>RESULTS:results.txt
+  C:apkg >RESULTS:apps2.txt *>RESULTS:apps2-errors.txt verify SYS:Packages --all --strict
+  Echo "STATUS applications-untouched-by-apkg-1.0 apps2.txt ok" >>RESULTS:results.txt
+EndIf
 C:apkg >NIL: flush SYS:
 Echo "done" >RESULTS:done
