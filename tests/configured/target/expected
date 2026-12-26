@@ -1,0 +1,16 @@
+# The checks target/run must report.
+disk-installed
+disk-no-extras
+users-file-in-demos-kept
+disk-has-the-distributions-dock
+disk-has-not-the-stick-users-dock
+stick-users-notes-stay-behind
+disk-has-the-distributions-tools
+disk-dockbar-icon
+disk-dockbar-drawer-icon
+disk-limpet
+disk-system-verifies
+disk-applications-verify
+disk-dockbar-runs
+pkgmanager-runs
+limpet-runs

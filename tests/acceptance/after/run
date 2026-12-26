@@ -30,7 +30,7 @@ Else
 EndIf
 Copy SYS:Prefs/Env-Archive/my-setting RESULTS:my-setting.txt
 Echo "CONTAINS own-setting-kept my-setting.txt changed by the user" >>RESULTS:results.txt
-If EXISTS SYS:Packages/hello/Hello/mine.txt
+If EXISTS SYS:Packages/hello/mine.txt
   Echo "PASS own-file-in-application-drawer-kept" >>RESULTS:results.txt
 Else
   Echo "FAIL own-file-in-application-drawer-kept" >>RESULTS:results.txt
@@ -56,7 +56,7 @@ C:apkg >RESULTS:app-update.txt *>RESULTS:app-update-errors.txt source-install SY
 Echo "STATUS new-apkg-updates-the-application app-update.txt ok" >>RESULTS:results.txt
 C:apkg >RESULTS:verify-app.txt *>RESULTS:verify-app-errors.txt verify SYS:Packages hello
 Echo "VERIFY application-is-the-next verify-app.txt hello $appnext" >>RESULTS:results.txt
-Execute SYS:Packages/hello/Hello/Hello
+Execute SYS:Packages/hello/Hello
 Copy RAM:hello-ran.txt RESULTS:hello-run.txt
 C:apkg >RESULTS:verify-system-strict.txt verify SYS: aros-base --strict
 Echo "STATUS system-verifies-strictly verify-system-strict.txt ok" >>RESULTS:results.txt
@@ -65,7 +65,7 @@ Echo "STATUS package-manager-verifies-strictly verify-apkg-strict.txt ok" >>RESU
 C:apkg >RESULTS:verify-app-strict.txt verify SYS:Packages hello --strict
 Echo "STATUS application-verifies-strictly verify-app-strict.txt ok" >>RESULTS:results.txt
 Echo "CONTAINS application-runs hello-run.txt Hello from version $appnext" >>RESULTS:results.txt
-If EXISTS SYS:Packages/hello/Hello/mine.txt
+If EXISTS SYS:Packages/hello/mine.txt
   Echo "PASS own-file-kept-through-the-second-update" >>RESULTS:results.txt
 Else
   Echo "FAIL own-file-kept-through-the-second-update" >>RESULTS:results.txt

@@ -17,6 +17,8 @@ system_source = "https://example.org/example-aros/system/pc-x86_64"
 # Your files over the snapshot's: a theme, a file of your own and a drawer
 # of your own at the top of SYS: (Documentation), which the installation
 # copies too.
+# overlay/Packages/dockbar holds settings for Dockbar, which is installed
+# below: the distribution's own dock instead of Dockbar's first one.
 overlay = "overlay"
 
 # The apkg engine (engine/ of github.com/tomaszstaniak/arospkg) for the
@@ -41,8 +43,8 @@ packages = ["packages/Welcome"]
 [aros_packages]
 enabled = true
 system_packages = false
-pin = "6a39b9c7e86804b06d17b29bddba716505b8cb62"
+pin = "81b8743ebe2b47d739df331e5fcd7d7f940b08db"
 
 # Installed into SYS:Packages, each at exactly this version.
 [packages]
-install = ["limpet=0.16.2-r1", "eza=0.23.5-r4", "fastfetch=2.70.0-r7", "welcome=1.0-r1"]
+install = ["limpet=0.16.2-r1", "eza=0.23.5-r4", "fastfetch=2.70.0-r7", "dockbar=0.7.2-r3", "welcome=1.0-r1"]

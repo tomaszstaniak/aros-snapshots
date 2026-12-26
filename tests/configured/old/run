@@ -1,0 +1,18 @@
+; A system of kit 1.1.0-rc5: the application a level deeper, the font cache
+; part of the system. AROS rewrites the cache, the user changes the dock.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+If EXISTS "SYS:Packages/dockbar/Dockbar/Dockbar"
+  Echo "PASS rc5-path" >>RESULTS:results.txt
+Else
+  Echo "FAIL rc5-path" >>RESULTS:results.txt
+EndIf
+Copy TESTINPUT:mine.config SYS:Packages/dockbar/Dockbar/docks.config CLONE
+Run >NIL: SYS:Packages/limpet/Limpet/Limpet
+Wait 15
+C:apkg >RESULTS:system.txt *>RESULTS:system-errors.txt verify SYS: aros-base --strict
+Echo "CONTAINS aros-rewrote-the-font-cache system.txt changed Fonts/fontcache" >>RESULTS:results.txt
+Copy SYS:Fonts/fontcache RESULTS:fontcache
+C:apkg >NIL: flush SYS:
+Echo "done" >RESULTS:done

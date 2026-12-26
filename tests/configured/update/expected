@@ -1,0 +1,15 @@
+# The checks update/run must report.
+update-returns-0
+release-2-is-installed
+update-keeps-the-users-dock
+update-keeps-the-users-settings
+an-untouched-file-follows-the-release
+update-brings-no-extras
+repair-returns-0
+repair-brings-the-distributions-file
+repair-keeps-the-users-dock
+repair-keeps-the-users-settings
+repair-brings-no-extras
+repair-keeps-the-users-file-in-demos
+system-verifies
+applications-verify

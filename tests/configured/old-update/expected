@@ -1,0 +1,10 @@
+# The checks old-update/run must report.
+update-returns-0
+release-2-is-installed
+font-cache-kept
+application-stays-where-it-was
+the-users-dock-stays
+system-verifies
+font-cache-no-longer-listed
+applications-verify
+demos-have-no-files

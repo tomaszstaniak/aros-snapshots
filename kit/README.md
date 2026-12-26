@@ -178,13 +178,82 @@ same list works with the next nightly. A path that leads out of the system
 The build also stops when the list takes away something the ISO needs to start
 or to install, unless your overlay has that file.
 
-InstallAROS stops with a question when a drawer it copies is missing, such as
-`Demos` or `Extras`. If you leave out the whole drawer, the kit keeps it as an
-empty one.
+InstallAROS stops with questions when a drawer it copies is missing. So a drawer
+you leave out whole, such as `Demos`, stays on the boot ISO as an empty one. The
+installed system does not have it: the last step of the installation deletes
+it, and only if it is empty. This is done for `Demos`, `Extras`, `Storage` and
+`Rexxc`. Other drawers, such as `Fonts`, stay as empty ones, because the start
+of AROS uses them. A drawer also stays while its icon does: list `Demos.info`
+together with `Demos`.
+
+People can install from such a system too, for example from a USB stick. The
+icon `Tools/InstallAROS` then starts a small script that makes the missing
+drawers, starts InstallAROS and deletes them again. InstallAROS itself is not
+changed; the program is called `Tools/InstallAROS-Program` in such a system.
+Start it with the icon, or in a Shell with `Execute SYS:Tools/InstallAROS`.
+
+A system installed from an earlier release keeps its empty drawer when it is
+updated. Nothing puts files back into it, and the user can delete it.
 
 Names beyond ASCII follow the rule for the overlay, described next: with
 `overlay_charset`, write `ISOREMOVE` in UTF-8 and the kit converts the names.
 Without it, each name must have the bytes the snapshot has.
+
+## Settings and files for applications
+
+Applications are installed in drawers of `SYS:Packages`, each under the name
+apkg knows it by, such as `SYS:Packages/dockbar`. Files for them go into the same place in your
+overlay:
+
+    overlay/Packages/dockbar/docks.config
+    overlay/Packages/dockbar/dock.pins
+    overlay/Packages/dockbar/WidgetState/...
+
+The application comes from its own package, with `[packages] install`. You do not
+change the package. `example/` does this with a dock of its own for Dockbar.
+
+The easiest way to make such files is to use the program: install your system
+in a virtual machine, set the application up, quit it and copy the files it
+wrote. A file that names a disk, such as `DH0:`, will not fit other
+computers; `SYS:` does.
+
+There are three sources of settings, and the later one wins:
+
+1. what the application's author ships in the package,
+2. your file from the overlay,
+3. what the user changes afterwards.
+
+An update of the application, an update of your distribution and a repair all
+keep a file the user has changed. A file the user has not changed follows your
+next release. If the user deletes your file, `apkg repair` of the system brings it back.
+
+The overlay can also replace an application's icon, for example
+`Packages/dockbar/Dockbar.info` with tool types of your own. It cannot replace a
+program or any other file the package is signed with: the build stops and names
+the file. To ship a changed program, make it a package of your `[repository]`.
+
+Drawers of your own are fine too:
+
+    overlay/Packages/MyTools/Tool
+    overlay/Packages/MyTools/Tool.info
+    overlay/Packages/MyTools/ReadMe
+
+They are part of your system package, not separate applications, so PkgManager
+does not list them. Programs in them always follow your release; for the other
+files the rules above hold. If something should be updated or removed on
+its own, make it a package.
+
+When someone installs from a USB stick onto a hard disk, the disk gets your
+settings as you made them, not what the user of the stick changed. Files over
+256 KB and programs are copied as they are on the stick.
+
+Applications installed with Kit 1.1.0-rc5 or older have one more drawer in
+their path (`SYS:Packages/dockbar/Dockbar/Dockbar`) and keep it when they are updated. Your
+settings in `Packages/dockbar` do not reach them; new installations have
+the short path, `SYS:Packages/dockbar/Dockbar`.
+
+The build leaves `Fonts/fontcache` out of the ISO, also when your overlay has one.
+AROS writes this file itself from the fonts it finds.
 
 ## File names beyond ASCII
 

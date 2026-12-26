@@ -1,0 +1,5 @@
+# The checks old-after/run must report.
+old-dockbar-runs
+system-verifies-after-a-start
+old-path-repairs
+repair-makes-no-second-copy

@@ -18,6 +18,12 @@ later versions: it holds the author key, the channel key and their
 identities. policy.json in the keys drawer is what a system has to trust to
 accept the package.
 
+An overlay's files in Packages are settings a distribution gives with an
+application, or programs of its own. Whatever is not a program there is marked
+as configuration too: a copy the user changed stays as it is, and one nobody
+changed follows the distribution. Fonts/fontcache is never in the package: AROS
+writes it again whenever the fonts it finds have changed.
+
 A kept keys drawer may name one channel per platform in identities.json
 ("channels": {"pc-x86_64": id, ...}), all signed with the same channel key;
 --platform picks one, and policy.json trusts them all.
@@ -28,12 +34,20 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import file_names
 
-INSTALLER_FILES = {'boot/grub/i386-pc/core.img'}
+# Written by AROS itself on every system that opens a font.
+REGENERATED_FILES = {'Fonts/fontcache'}
+INSTALLER_FILES = {'boot/grub/i386-pc/core.img'} | REGENERATED_FILES
 CONFIGURATION_FILES = {'boot/grub/grub.cfg', 'config.txt'}
 
 
-def is_configuration(name):
-    return name.startswith('Prefs/Env-Archive/') or name in CONFIGURATION_FILES
+def is_program(path):
+    with open(path, 'rb') as f:
+        return f.read(4) == b'\x7fELF'
+
+
+def is_configuration(name, tree):
+    return (name.startswith('Prefs/Env-Archive/') or name in CONFIGURATION_FILES
+            or name.startswith('Packages/') and not is_program(tree / name))
 
 
 def run(*cmd):
@@ -94,7 +108,7 @@ def main():
         names = [str(p.relative_to(a.tree)) for p in a.tree.rglob('*') if p.is_file()]
     names = sorted((n for n in names if n.split('/')[0] not in exclude and n not in INSTALLER_FILES
                     and n not in a.exclude_file), key=os.fsencode)
-    config = [n for n in names if is_configuration(n)]
+    config = [n for n in names if is_configuration(n, a.tree)]
 
     with tempfile.TemporaryDirectory(dir=a.channel.parent if a.channel.parent.exists() else None) as work:
         work = Path(work)

@@ -21,13 +21,13 @@ Else
 EndIf
 ; The comparison Finish makes, in a script with a key as Finish is.
 Execute TESTINPUT:compare RAM:
-SYS:Packages/fastfetch/Fastfetch/fastfetch >RESULTS:fastfetch.txt --pipe --logo none
+SYS:Packages/fastfetch/fastfetch >RESULTS:fastfetch.txt --pipe --logo none
 Echo "CONTAINS fastfetch-runs fastfetch.txt AROS" >>RESULTS:results.txt
-SYS:Packages/eza/Eza/eza >RESULTS:eza.txt SYS:Packages
+SYS:Packages/eza/eza >RESULTS:eza.txt SYS:Packages
 Echo "CONTAINS eza-runs eza.txt limpet" >>RESULTS:results.txt
-Type >RESULTS:welcome.txt SYS:Packages/welcome/Welcome/Welcome.txt
+Type >RESULTS:welcome.txt SYS:Packages/welcome/Welcome.txt
 Echo "CONTAINS welcome-is-there welcome.txt Example AROS" >>RESULTS:results.txt
-Run >NIL: SYS:Packages/limpet/Limpet/Limpet
+Run >NIL: SYS:Packages/limpet/Limpet
 Run >NIL: SYS:Utilities/PkgManager
 Wait 25
 Status >RESULTS:status.txt

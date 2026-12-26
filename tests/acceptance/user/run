@@ -40,7 +40,7 @@ Echo "STATUS user-turns-aros-packages-off disable.txt ok" >>RESULTS:results.txt
 
 Echo "own library" >SYS:Libs/my-own.library
 Echo "changed by the user" >SYS:Prefs/Env-Archive/my-setting
-Echo "my notes" >SYS:Packages/hello/Hello/mine.txt
+Echo "my notes" >SYS:Packages/hello/mine.txt
 
 C:apkg >RESULTS:remove-source.txt *>RESULTS:remove-source-errors.txt source-remove SYS:Packages "Test Apps" --yes
 C:apkg >RESULTS:add-source.txt *>RESULTS:add-source-errors.txt source-add SYS:Packages "Test Apps" testinput:apps-ab $appschannel --yes
@@ -49,9 +49,9 @@ C:apkg >RESULTS:search.txt *>RESULTS:search-errors.txt source-search SYS:Package
 Echo "CONTAINS newer-application-offered search.txt upgrade" >>RESULTS:results.txt
 C:apkg >RESULTS:app-update.txt *>RESULTS:app-update-errors.txt source-install SYS:Packages hello --yes
 Echo "STATUS application-updated app-update.txt ok" >>RESULTS:results.txt
-Copy SYS:Packages/hello/Hello/Hello RESULTS:hello-after.txt
+Copy SYS:Packages/hello/Hello RESULTS:hello-after.txt
 Echo "CONTAINS application-is-the-newer-build hello-after.txt version 1.1" >>RESULTS:results.txt
-If EXISTS SYS:Packages/hello/Hello/mine.txt
+If EXISTS SYS:Packages/hello/mine.txt
   Echo "PASS own-file-in-application-drawer-kept" >>RESULTS:results.txt
 Else
   Echo "FAIL own-file-in-application-drawer-kept" >>RESULTS:results.txt

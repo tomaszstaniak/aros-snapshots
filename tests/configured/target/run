@@ -1,0 +1,57 @@
+; The hard disk installed from that stick, alone, no network.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Copy SYS:System/apkg/finish.log RESULTS:finish.log
+Echo "CONTAINS disk-installed finish.log Finished: apkg manages" >>RESULTS:results.txt
+If EXISTS "SYS:Extras"
+  Echo "FAIL disk-no-extras" >>RESULTS:results.txt
+Else
+  Echo "PASS disk-no-extras" >>RESULTS:results.txt
+EndIf
+If EXISTS "SYS:Demos/mine.txt"
+  Echo "PASS users-file-in-demos-kept" >>RESULTS:results.txt
+Else
+  Echo "FAIL users-file-in-demos-kept" >>RESULTS:results.txt
+EndIf
+Copy "SYS:Packages/dockbar/docks.config" RESULTS:disk.config
+Echo "CONTAINS disk-has-the-distributions-dock disk.config Example AROS" >>RESULTS:results.txt
+Echo "LACKS disk-has-not-the-stick-users-dock disk.config My own dock" >>RESULTS:results.txt
+If EXISTS "SYS:Packages/dockbar/my-notes.txt"
+  Echo "FAIL stick-users-notes-stay-behind" >>RESULTS:results.txt
+Else
+  Echo "PASS stick-users-notes-stay-behind" >>RESULTS:results.txt
+EndIf
+Copy "SYS:Packages/MyTools/ReadMe" RESULTS:tools.txt
+Echo "CONTAINS disk-has-the-distributions-tools tools.txt release 1.0" >>RESULTS:results.txt
+If EXISTS "SYS:Packages/dockbar/Dockbar.info"
+  Echo "PASS disk-dockbar-icon" >>RESULTS:results.txt
+Else
+  Echo "FAIL disk-dockbar-icon" >>RESULTS:results.txt
+EndIf
+If EXISTS "SYS:Packages/dockbar.info"
+  Echo "PASS disk-dockbar-drawer-icon" >>RESULTS:results.txt
+Else
+  Echo "FAIL disk-dockbar-drawer-icon" >>RESULTS:results.txt
+EndIf
+If EXISTS "SYS:Packages/limpet/Limpet"
+  Echo "PASS disk-limpet" >>RESULTS:results.txt
+Else
+  Echo "FAIL disk-limpet" >>RESULTS:results.txt
+EndIf
+C:apkg >RESULTS:system.txt *>RESULTS:system-errors.txt verify SYS: aros-base --strict
+Echo "STATUS disk-system-verifies system.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:apps.txt *>RESULTS:apps-errors.txt verify SYS:Packages --all --strict
+Echo "STATUS disk-applications-verify apps.txt ok" >>RESULTS:results.txt
+Run >NIL: SYS:Packages/dockbar/Dockbar
+Wait 15
+Status >RESULTS:disk-status.txt
+Echo "CONTAINS disk-dockbar-runs disk-status.txt Dockbar" >>RESULTS:results.txt
+Run >NIL: SYS:Utilities/PkgManager
+Run >NIL: SYS:Packages/limpet/Limpet
+Wait 25
+Status >RESULTS:status2.txt
+Echo "CONTAINS pkgmanager-runs status2.txt PkgManager" >>RESULTS:results.txt
+Echo "CONTAINS limpet-runs status2.txt Limpet" >>RESULTS:results.txt
+C:apkg >NIL: flush SYS:
+Echo "done" >RESULTS:done

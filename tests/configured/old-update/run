@@ -1,0 +1,30 @@
+; Release 2.0, made with the new kit, over a system of kit 1.1.0-rc5.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Copy AROS:Fonts/fontcache RAM:cache-before
+Execute SYS:S/apkg-update-system AROS: CHANNEL=TESTINPUT:chan
+Set updrc $RC
+Echo "status=$updrc." >RESULTS:update-status.txt
+Echo "CONTAINS update-returns-0 update-status.txt status=0." >>RESULTS:results.txt
+C:apkg >RESULTS:list.txt *>RESULTS:list-errors.txt list AROS:
+Echo "CONTAINS release-2-is-installed list.txt aros-base 2.0" >>RESULTS:results.txt
+Copy RAM:cache-before RESULTS:cache-before
+Copy AROS:Fonts/fontcache RESULTS:cache-after
+Echo "SAME font-cache-kept cache-before cache-after" >>RESULTS:results.txt
+If EXISTS "AROS:Packages/dockbar/Dockbar/Dockbar"
+  Echo "PASS application-stays-where-it-was" >>RESULTS:results.txt
+Else
+  Echo "FAIL application-stays-where-it-was" >>RESULTS:results.txt
+EndIf
+Copy "AROS:Packages/dockbar/Dockbar/docks.config" RESULTS:dock.config
+Echo "CONTAINS the-users-dock-stays dock.config My own dock" >>RESULTS:results.txt
+C:apkg >RESULTS:system.txt *>RESULTS:system-errors.txt verify AROS: aros-base --strict
+Echo "STATUS system-verifies system.txt ok" >>RESULTS:results.txt
+Echo "LACKS font-cache-no-longer-listed system.txt fontcache" >>RESULTS:results.txt
+C:apkg >RESULTS:apps.txt *>RESULTS:apps-errors.txt verify AROS:Packages --all --strict
+Echo "STATUS applications-verify apps.txt ok" >>RESULTS:results.txt
+List >RESULTS:demos.txt AROS:Demos ALL FILES LFORMAT "file=%n"
+Echo "LACKS demos-have-no-files demos.txt file=" >>RESULTS:results.txt
+C:apkg >NIL: flush AROS:
+Echo "done" >RESULTS:done

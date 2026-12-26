@@ -370,12 +370,20 @@ which:
 Finish also copies the drawers and files your overlay puts at the top of
 `SYS:` that InstallAROS leaves out (in the example, `Documentation`): whole
 drawers from the boot medium, and file by file from the overlay's list
-(`SYS:System/apkg/Copy-Extras`) from an installed system, so files a user
+(`SYS:S/apkg-copy-extras`) from an installed system, so files a user
 added there are not taken along. InstallAROS copies `boot`, `C`, `Classes`, `Devs`, `Fonts`, `L`,
 `Libs`, `Locale`, `Prefs`, `Rexxc`, `S`, `Storage`, `System`, `Tools`,
 `Utilities`, `WBStartup` and `AROS.boot`, and `Extras` and `Demos` as its
 options say. These two belong to the system's packages, so Finish copies
-them when the user left them out.
+them when the user left them out. If ISOREMOVE emptied `Demos`, `Extras`,
+`Storage` or `Rexxc`, Finish deletes the empty drawer, without `ALL`, so a drawer
+with anything in it stays.
+
+Files your overlay has in `Packages` belong to `aros-base`. Those that are not
+programs are marked as configuration there: an update or a repair keeps a copy the
+user changed. The application is installed into the same drawer and leaves them
+alone. For the second stage `SYS:System/Defaults/Packages` holds them as you
+made them.
 
 
 InstallAROS runs it right after its last copy, through
@@ -406,7 +414,7 @@ gives both roots identities of their own.
 The hard disk gets the applications installed on the stick at that moment,
 including ones added or updated there, and not ones removed there. Files
 of the user in the applications' drawers, changed settings of applications
-(the disk gets each package's own), the stick's history of changes,
+(the disk gets each package's own, or yours from `overlay/Packages`), the stick's history of changes,
 PkgManager's cache and its identities stay on the stick, which is not
 changed and can install any number of disks. Files of the distribution
 itself, those in drawers of your own among them, reach the hard disk as they are on the stick, and ones deleted there are left out.

@@ -1,4 +1,4 @@
 # The checks generated/stick/run must report.
 stick-installation-finished
-only-the-font-cache-differs
-aros-rewrote-the-font-cache
+system-verifies-beside-the-font-cache
+aros-wrote-a-font-cache

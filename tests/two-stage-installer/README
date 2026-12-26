@@ -31,10 +31,10 @@ else: install the stick (steps 2 and 4), edit
 "SYS:Documentation/About Example AROS.txt" on it first, and run plain on the
 hard disk. It starts the four applications and PkgManager.
 
-generated/ is the case nobody has to edit anything for: the overlay delivers
+generated/ is the case nobody has to edit anything for: the overlay has
 Fonts/fontcache, copied from a system that was in use, and AROS writes that
 file anew as soon as a program opens a font. With kit 1.1.0-rc4 it left the
-hard disk without its applications. Put a Fonts/fontcache of a used AROS
+hard disk without its applications. From rc6 the kit leaves the file out. Put a Fonts/fontcache of a used AROS
 system into the project's overlay (step 1), run generated/stick on the stick
 in place of step 3, and generated/target on the hard disk.
 

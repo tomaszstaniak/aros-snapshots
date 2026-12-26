@@ -1,0 +1,16 @@
+# The checks stick/run must report.
+stick-installed
+stick-no-demos
+stick-no-extras
+stick-no-demos-icon
+installer-program-is-there
+dockbar-in-its-drawer
+no-second-drawer
+dockbar-icon
+dockbar-drawer-icon
+stick-has-the-distributions-dock
+stick-has-the-distributions-tools
+stick-system-verifies
+stick-applications-verify
+stick-dockbar-runs
+a-changed-setting-is-no-damage

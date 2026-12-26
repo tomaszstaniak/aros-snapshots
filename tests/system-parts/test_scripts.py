@@ -51,14 +51,13 @@ class Scripts(unittest.TestCase):
         self.assertLess(m.FINISH.index('{one_disk}'), m.FINISH.index('finished counts only'))
 
     def test_whole_drawers_from_the_medium_and_single_files_from_a_system(self):
-        drawer = self.tree / 'setup'
-        drawer.mkdir()
         extras = ['Games/', 'Games/A/'] + [f'Games/A/{i}' for i in range(500)] + ['Readme']
-        step = m.extras_step(self.tree, extras, drawer)
+        step = m.extras_step(self.tree, extras)
         self.assertLess(len(step.splitlines()), 40)
         self.assertIn('Copy "SYS:Games" "{target}Games" ALL CLONE QUIET', step)
         self.assertIn('Copy "SYS:Readme" "{target}Readme" CLONE QUIET', step)
-        listed = (drawer / 'Copy-Extras').read_text()
+        m.write_copy_extras(self.tree, extras)
+        listed = (self.tree / 'S/apkg-copy-extras').read_text()
         self.assertEqual(listed.count('CLONE QUIET'), 501)
         self.assertNotIn(' ALL ', listed)
         self.assertNotIn('{{', step + listed)
@@ -110,13 +109,68 @@ class Scripts(unittest.TestCase):
 
     def test_drawers_the_installer_may_leave_out(self):
         (self.tree / 'Extras').mkdir()
-        step = m.extras_step(self.tree, [], self.tree)
+        step = m.extras_step(self.tree, [])
         self.assertIn('If NOT EXISTS "{target}Extras"', step)
         self.assertIn('MakeDir >NIL: "{target}Extras"', step)       # empty: kept for the installer
         self.assertNotIn('Copy ', step)
         (self.tree / 'Extras/x').write_text('x')
-        self.assertIn('Copy "SYS:Extras" "{target}Extras" ALL', m.extras_step(self.tree, [], self.tree))
-        self.assertFalse((self.tree / 'Copy-Extras').exists())
+        self.assertIn('Copy "SYS:Extras" "{target}Extras" ALL', m.extras_step(self.tree, []))
+        m.write_copy_extras(self.tree, [])
+        self.assertFalse((self.tree / 'S/apkg-copy-extras').exists())
+
+    def test_a_drawer_that_was_only_there_for_the_installer(self):
+        (self.tree / 'Demos').mkdir()
+        self.assertNotIn('Demos', m.extras_step(self.tree, [], ['Demos']))
+        self.assertIn('MakeDir >NIL: "{target}Demos"', m.extras_step(self.tree, []))
+
+    def overlay(self, **files):
+        top = self.tree / 'overlay'
+        for name, data in files.items():
+            p = top / name.replace('__', '/').replace('_dot_', '.')
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(data)
+        return top
+
+    def test_files_for_an_application(self):
+        config, tool = 'Packages/dockbar/docks_dot_config', b'\x7fELF'
+        top = self.overlay(**{config: b'mine', 'Packages/own/tool': tool, 'Packages/own/readme': b'r'})
+        names = m.overlay_packages(top, ['dockbar'])
+        self.assertEqual(names, ['Packages/dockbar/docks.config', 'Packages/own/readme', 'Packages/own/tool'])
+        kind = m.make_system_channel.is_configuration
+        self.assertEqual([kind(n, top) for n in names], [True, True, False])
+        m.keep_defaults(top, names)
+        self.assertEqual((top / 'System/Defaults/Packages/dockbar/docks.config').read_bytes(), b'mine')
+        self.assertFalse((top / 'System/Defaults/Packages/own/tool').exists())
+        m.write_copy_extras(top, ['Packages/', 'Packages/dockbar/', *names])
+        script = (top / 'S/apkg-copy-extras').read_text()
+        self.assertIn('Copy "SYS:System/Defaults/Packages/dockbar/docks.config" "{target}Packages/dockbar/docks.config"', script)
+        self.assertIn('Copy "SYS:Packages/own/tool" "{target}Packages/own/tool"', script)
+        # With applications the drawer comes from the seed, without them from SYS:.
+        self.assertIn('Copy "SYS:Packages" "{target}Packages" ALL', m.extras_step(top, ['Packages/']))
+        (top / 'Packages/.apkg').mkdir()
+        self.assertNotIn('Copy "SYS:Packages"', m.extras_step(top, ['Packages/']))
+
+    def test_names_that_would_miss_their_application(self):
+        for files, said in (({'packages/dockbar/x': b''}, 'call it Packages'),
+                            ({'Packages/Dockbar/x': b''}, 'call it Packages/dockbar'),
+                            ({'Packages/_dot_apkg/state': b''}, 'take it out')):
+            with self.subTest(files=files), self.assertRaises(SystemExit) as stop:
+                m.overlay_packages(self.overlay(**files), ['dockbar'])
+            self.assertIn(said, str(stop.exception))
+            m.remove(self.tree / 'overlay')
+
+    def test_an_applications_programs_are_its_authors(self):
+        files = [{'path': 'Dockbar.info', 'type': 'file'}, {'path': 'Dockbar', 'type': 'directory'},
+                 {'path': 'Dockbar/Dockbar', 'type': 'file'}, {'path': 'Dockbar/Dockbar.info', 'type': 'file'},
+                 {'path': 'Dockbar/theme.config', 'type': 'file', 'config': 'preserve'}]
+        entry = {'placement': {'drawer': 'Dockbar'}, 'descriptor': {'body': {'name': 'dockbar', 'files': files}}}
+        (self.tree / '.apkg').mkdir()
+        (self.tree / '.apkg/state').write_text(m.json.dumps({'body': {'installed': [entry]}}))
+        m.check_application_files(self.tree, ['Packages/dockbar/docks.config', 'Packages/dockbar/Dockbar.info',
+                                              'Packages/dockbar/theme.config', 'Packages/other/Dockbar', 'Packages/dockbar.info'])
+        with self.assertRaises(SystemExit) as stop:
+            m.check_application_files(self.tree, ['Packages/dockbar/dockbar'])
+        self.assertIn('Packages/dockbar/dockbar: is a file of the package dockbar', str(stop.exception))
 
     def test_every_part_is_verified_and_repaired(self):
         (self.tree / 'S').mkdir()

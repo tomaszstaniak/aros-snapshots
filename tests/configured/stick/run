@@ -1,0 +1,67 @@
+; The stick: the distribution as installed from its ISO, then a user who
+; changes the dock and puts a file into a drawer the distribution left out.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Copy SYS:System/apkg/finish.log RESULTS:finish.log
+Echo "CONTAINS stick-installed finish.log Finished: apkg manages" >>RESULTS:results.txt
+If EXISTS "SYS:Demos"
+  Echo "FAIL stick-no-demos" >>RESULTS:results.txt
+Else
+  Echo "PASS stick-no-demos" >>RESULTS:results.txt
+EndIf
+If EXISTS "SYS:Extras"
+  Echo "FAIL stick-no-extras" >>RESULTS:results.txt
+Else
+  Echo "PASS stick-no-extras" >>RESULTS:results.txt
+EndIf
+If EXISTS "SYS:Demos.info"
+  Echo "FAIL stick-no-demos-icon" >>RESULTS:results.txt
+Else
+  Echo "PASS stick-no-demos-icon" >>RESULTS:results.txt
+EndIf
+If EXISTS "SYS:Tools/InstallAROS-Program"
+  Echo "PASS installer-program-is-there" >>RESULTS:results.txt
+Else
+  Echo "FAIL installer-program-is-there" >>RESULTS:results.txt
+EndIf
+If EXISTS "SYS:Packages/dockbar/Dockbar"
+  Echo "PASS dockbar-in-its-drawer" >>RESULTS:results.txt
+Else
+  Echo "FAIL dockbar-in-its-drawer" >>RESULTS:results.txt
+EndIf
+If EXISTS "SYS:Packages/dockbar/Dockbar/Dockbar"
+  Echo "FAIL no-second-drawer" >>RESULTS:results.txt
+Else
+  Echo "PASS no-second-drawer" >>RESULTS:results.txt
+EndIf
+If EXISTS "SYS:Packages/dockbar/Dockbar.info"
+  Echo "PASS dockbar-icon" >>RESULTS:results.txt
+Else
+  Echo "FAIL dockbar-icon" >>RESULTS:results.txt
+EndIf
+If EXISTS "SYS:Packages/dockbar.info"
+  Echo "PASS dockbar-drawer-icon" >>RESULTS:results.txt
+Else
+  Echo "FAIL dockbar-drawer-icon" >>RESULTS:results.txt
+EndIf
+Copy "SYS:Packages/dockbar/docks.config" RESULTS:stick.config
+Echo "CONTAINS stick-has-the-distributions-dock stick.config Example AROS" >>RESULTS:results.txt
+Copy "SYS:Packages/MyTools/ReadMe" RESULTS:tools.txt
+Echo "CONTAINS stick-has-the-distributions-tools tools.txt release 1.0" >>RESULTS:results.txt
+C:apkg >RESULTS:system.txt *>RESULTS:system-errors.txt verify SYS: aros-base --strict
+Echo "STATUS stick-system-verifies system.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:apps.txt *>RESULTS:apps-errors.txt verify SYS:Packages --all --strict
+Echo "STATUS stick-applications-verify apps.txt ok" >>RESULTS:results.txt
+Run >NIL: SYS:Packages/dockbar/Dockbar
+Wait 15
+Status >RESULTS:stick-status.txt
+Echo "CONTAINS stick-dockbar-runs stick-status.txt Dockbar" >>RESULTS:results.txt
+Copy TESTINPUT:mine.config SYS:Packages/dockbar/docks.config CLONE
+Echo >SYS:Packages/dockbar/my-notes.txt "private"
+MakeDir SYS:Demos
+Echo >SYS:Demos/mine.txt "the user's own file"
+C:apkg >RESULTS:system2.txt *>RESULTS:system2-errors.txt verify SYS: aros-base --strict
+Echo "STATUS a-changed-setting-is-no-damage system2.txt ok" >>RESULTS:results.txt
+C:apkg >NIL: flush SYS:
+Echo "done" >RESULTS:done

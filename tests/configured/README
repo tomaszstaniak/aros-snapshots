@@ -1,0 +1,28 @@
+Applications set up by the distribution's author, and the drawers ISOREMOVE
+leaves out. The whole way of a distribution: ISO, USB stick, hard disk, the
+user's changes, updates, repair and rollback.
+
+project/ and next/ go over a copy of the example: release 1.0 with project/,
+release 2.0 with project/ and next/. Release 1.0 pins the catalogue state of
+channel-20261222-080343 (Dockbar 0.7.2-r2), so that AROS Packages has a newer
+Dockbar.
+
+1. Build 1.0, and 2.0 with --previous.
+2. install-test.py --iso 1.0 --disk-bus usb --install-only --from-icon
+   --keep-disk stick.img
+3. install-test.py --run-on-disk stick.img --tests-input stick
+4. install-test.py --from-disk stick.img --stick-bus usb --install-only
+   --from-icon --install-quiet 240 --keep-disk hd.img. The installer must ask
+   nothing about Extras, which the stick does not have.
+5. install-test.py --run-on-disk hd.img --tests-input target
+6. install-test.py --run-on-disk hd.img --tests-input online --nic rtl8139
+7. guest-test.py --iso 2.0 --attach hd.img --tests update, with 2.0's
+   channel/ copied to update/chan
+8. install-test.py --run-on-disk hd.img --tests-input after
+
+stick/, online/ and old/ need mine.config beside run.
+
+old/, old-update/ and old-after/ are the same for a system made with kit
+1.1.0-rc5, whose applications lie a drawer deeper and whose system package has
+Fonts/fontcache (put one into the overlay of that release). Its release 2.0 is
+built with the new kit and --previous.

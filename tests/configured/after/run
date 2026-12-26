@@ -1,0 +1,18 @@
+; The updated disk on its own.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+C:apkg >RESULTS:list.txt *>RESULTS:list-errors.txt list SYS:
+Echo "CONTAINS release-2-is-installed list.txt aros-base 2.0" >>RESULTS:results.txt
+Copy "SYS:Packages/dockbar/docks.config" RESULTS:dock.config
+Echo "CONTAINS the-users-dock dock.config My own dock" >>RESULTS:results.txt
+C:apkg >RESULTS:system.txt *>RESULTS:system-errors.txt verify SYS: aros-base --strict
+Echo "STATUS system-verifies system.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:apps.txt *>RESULTS:apps-errors.txt verify SYS:Packages --all --strict
+Echo "STATUS applications-verify apps.txt ok" >>RESULTS:results.txt
+Run >NIL: SYS:Packages/dockbar/Dockbar
+Wait 15
+Status >RESULTS:after-status.txt
+Echo "CONTAINS after-dockbar-runs after-status.txt Dockbar" >>RESULTS:results.txt
+C:apkg >NIL: flush SYS:
+Echo "done" >RESULTS:done

@@ -1,0 +1,45 @@
+; The user of the hard disk changes the dock, and updates, repairs and rolls
+; back Dockbar. AROS Packages is read over the network.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Copy TESTINPUT:mine.config SYS:Packages/dockbar/docks.config CLONE
+Echo >SYS:Packages/MyTools/tools.prefs "my own settings"
+Echo >SYS:Packages/dockbar/my-notes.txt "private"
+C:apkg >RESULTS:refresh.txt *>RESULTS:refresh-errors.txt source-refresh SYS:Packages
+C:apkg >RESULTS:update.txt *>RESULTS:update-errors.txt source-install SYS:Packages dockbar --yes
+Echo "STATUS dockbar-updates update.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:v3.txt *>RESULTS:v3-errors.txt verify SYS:Packages dockbar --strict
+Echo "CONTAINS dockbar-is-r3 v3.txt dockbar 0.7.2 (revision 3)" >>RESULTS:results.txt
+Copy "SYS:Packages/dockbar/docks.config" RESULTS:updated.config
+Echo "CONTAINS update-keeps-the-users-dock updated.config My own dock" >>RESULTS:results.txt
+Echo >SYS:Packages/dockbar/ReadMe "damaged"
+Delete >NIL: SYS:Packages/dockbar/Dockbar.info QUIET
+C:apkg >RESULTS:repair.txt *>RESULTS:repair-errors.txt repair SYS:Packages dockbar --yes
+Echo "STATUS dockbar-repairs repair.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:v3r.txt *>RESULTS:v3r-errors.txt verify SYS:Packages dockbar --strict
+Echo "STATUS dockbar-whole-after-repair v3r.txt ok" >>RESULTS:results.txt
+If EXISTS "SYS:Packages/dockbar/Dockbar.info"
+  Echo "PASS repair-brings-the-icon" >>RESULTS:results.txt
+Else
+  Echo "FAIL repair-brings-the-icon" >>RESULTS:results.txt
+EndIf
+Copy "SYS:Packages/dockbar/docks.config" RESULTS:repaired.config
+Echo "CONTAINS repair-keeps-the-users-dock repaired.config My own dock" >>RESULTS:results.txt
+C:apkg >RESULTS:rollback.txt *>RESULTS:rollback-errors.txt rollback-package SYS:Packages dockbar --yes
+Echo "STATUS dockbar-rolls-back rollback.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:v2.txt *>RESULTS:v2-errors.txt verify SYS:Packages dockbar --strict
+Echo "CONTAINS dockbar-is-r2-again v2.txt dockbar 0.7.2 (revision 2)" >>RESULTS:results.txt
+Copy "SYS:Packages/dockbar/docks.config" RESULTS:rolled.config
+Echo "CONTAINS rollback-keeps-the-users-dock rolled.config My own dock" >>RESULTS:results.txt
+If EXISTS "SYS:Packages/dockbar/my-notes.txt"
+  Echo "PASS users-notes-kept" >>RESULTS:results.txt
+Else
+  Echo "FAIL users-notes-kept" >>RESULTS:results.txt
+EndIf
+Run >NIL: SYS:Packages/dockbar/Dockbar
+Wait 15
+Status >RESULTS:rolled-status.txt
+Echo "CONTAINS rolled-dockbar-runs rolled-status.txt Dockbar" >>RESULTS:results.txt
+C:apkg >NIL: flush SYS:
+Echo "done" >RESULTS:done

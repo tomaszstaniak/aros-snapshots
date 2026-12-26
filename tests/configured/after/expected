@@ -1,0 +1,6 @@
+# The checks after/run must report.
+release-2-is-installed
+the-users-dock
+system-verifies
+applications-verify
+after-dockbar-runs

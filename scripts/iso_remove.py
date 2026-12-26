@@ -26,6 +26,11 @@ NEEDED = ['AROS.boot', 'efi.img', 'boot/grub/i386-pc/eltorito.img', 'boot/pc/boo
 # InstallAROS stops with a question for each of these that is not there.
 INSTALLER_DRAWERS = ['boot', 'C', 'Classes', 'Devs', 'Fonts', 'L', 'Libs', 'Locale', 'Prefs', 'Rexxc', 'S', 'Storage',
                      'System', 'Tools', 'Utilities', 'WBStartup', 'Demos', 'Extras']
+# Of those, the ones a running system does without: Startup-Sequence looks
+# whether Demos, Extras and Rexxc are there, and nothing reads Storage. The
+# others get an assign or a place in the path at every start.
+OPTIONAL_DRAWERS = ['Rexxc', 'Storage', 'Demos', 'Extras']
+INSTALLER, PROGRAM = 'Tools/InstallAROS', 'Tools/InstallAROS-Program'
 
 
 def find_list(base):
@@ -173,7 +178,7 @@ def report(gone, notes):
 def finish_tree(tree, before):
     """After the overlay: refuses a system that cannot start or be installed,
     and keeps an empty drawer where InstallAROS expects one. BEFORE holds the
-    snapshot's files. Returns the drawers kept."""
+    snapshot's files. Returns the drawers that are empty now."""
     missing = [n for n in NEEDED if n in before and not (tree / n).exists()]
     if missing:
         file_names.stop(f'{NAME} removes files this ISO cannot start or be installed without, and the overlay does not '
@@ -183,5 +188,95 @@ def finish_tree(tree, before):
     for n in INSTALLER_DRAWERS:
         if n in tops and not (tree / n).exists():
             (tree / n).mkdir()
+        if n in tops and (tree / n).is_dir() and not any((tree / n).iterdir()):
             kept.append(n)
     return kept
+
+
+def project_icon(data, tool, tool_types):
+    """An icon (the format of AmigaOS) with its pictures, starting TOOL with the file
+    it belongs to instead of the file itself. None for any other icon."""
+    if len(data) < 78 or data[:4] != b'\xe3\x10\x00\x01':
+        return None
+    long = lambda at: int.from_bytes(data[at:at + 4], 'big')
+    at = 78 + (56 if long(0x42) else 0)
+    for picture in (long(0x16), long(0x1a)):
+        if picture:
+            width, height, depth = (int.from_bytes(data[at + n:at + n + 2], 'big') for n in (4, 6, 8))
+            at += 20 + ((width + 15) // 16 * 2 * height * depth if long(at + 10) else 0)
+    if long(0x32):
+        at += 4 + long(at)
+    if long(0x36):
+        count = long(at) // 4 - 1
+        at += 4
+        for _ in range(count):
+            at += 4 + long(at)
+    if long(0x46) or long(0x42) or at > len(data):
+        return None                     # a drawer's icon, or one cut short
+    text = lambda s: (len(s) + 1).to_bytes(4, 'big') + s.encode('latin-1') + b'\0'
+    head = bytearray(data[:78])
+    head[0x30] = 4                      # WBPROJECT
+    head[0x32:0x3a] = (1).to_bytes(4, 'big') * 2
+    end = 78
+    pictures = [p for p in (long(0x16), long(0x1a)) if p]
+    for _ in pictures:
+        width, height, depth = (int.from_bytes(data[end + n:end + n + 2], 'big') for n in (4, 6, 8))
+        end += 20 + ((width + 15) // 16 * 2 * height * depth if long(end + 10) else 0)
+    return (bytes(head) + data[78:end] + text(tool) + ((len(tool_types) + 1) * 4).to_bytes(4, 'big')
+            + b''.join(text(t) for t in tool_types) + data[at:])
+
+
+def start_script(drawers):
+    lines = ['; Starts InstallAROS (InstallAROS-Program in this drawer). It asks a question',
+             '; for every drawer it wants to copy and does not find; those this',
+             '; distribution does without are there, empty, while it runs.', 'FailAt 21', 'Stack 65536',
+             'If NOT EXISTS InstallAROS-Program', '  CD SYS:Tools', 'EndIf']
+    for n in drawers:
+        lines += [f'If NOT EXISTS "/{n}"', f'  MakeDir >NIL: "/{n}"', f'  Echo >"T:InstallAROS-{n}" "made"', 'EndIf']
+    lines += ['InstallAROS-Program']
+    for n in drawers:
+        lines += [f'If EXISTS "T:InstallAROS-{n}"', f'  Delete >NIL: "/{n}" "T:InstallAROS-{n}" QUIET', 'EndIf']
+    return '\n'.join(lines) + '\n'
+
+
+def only_for_the_installer(tree, kept):
+    """Which of the drawers KEPT for InstallAROS an installed system does
+    without, and what to say about the others. Such a system can be installed
+    from as well: there a script under InstallAROS's name and icon makes the
+    drawers for as long as InstallAROS runs."""
+    drawers = [n for n in kept if n in OPTIONAL_DRAWERS]
+    notes = [f'{n} also stays on the installed system, empty: the start of AROS uses it' for n in kept if n not in drawers]
+    for n in [n for n in drawers if (tree / f'{n}.info').exists()]:
+        drawers.remove(n)
+        notes.append(f'{n} also stays on the installed system, empty, because {n}.info is there; list {n}.info too')
+    if not drawers:
+        return [], notes
+    icon = tree / f'{INSTALLER}.info'
+    new = project_icon(icon.read_bytes(), 'C:IconX', ['WINDOW=NIL:', 'STACK=65536']) if icon.is_file() else None
+    if new is None or not (tree / 'C/IconX').is_file() or not (tree / INSTALLER).is_file():
+        return [], notes + [f"{', '.join(drawers)} also stay on the installed system, empty: InstallAROS could not be started "
+                            f'from there without them ({INSTALLER}.info cannot be made to start a script)']
+    (tree / INSTALLER).rename(tree / PROGRAM)
+    (tree / INSTALLER).write_text(start_script(drawers))
+    os.chmod(tree / INSTALLER, 0o755)
+    icon.unlink()
+    icon.write_bytes(new)
+    return drawers, notes + [f"{', '.join(drawers)}: empty on the boot ISO only; the installed system has none"]
+
+
+def leave_out(drawers, volume):
+    """Lines that delete each drawer from VOLUME if it is empty: without ALL,
+    Delete refuses one that holds anything."""
+    lines = []
+    for n in drawers:
+        lines += [f'If EXISTS "{volume}{n}"', f'  Delete >NIL: "{volume}{n}" QUIET', 'EndIf']
+    return '\n'.join(lines)
+
+
+def after_the_installer(drawers):
+    """For the end of the post-install script: the computer may be started anew
+    before start_script goes on."""
+    lines = []
+    for n in drawers:
+        lines += [f'If EXISTS "T:InstallAROS-{n}"', f'  Delete >NIL: "SYS:{n}" "T:InstallAROS-{n}" QUIET', 'EndIf']
+    return ('\n'.join(lines) + '\n').encode() if lines else b''

@@ -36,7 +36,7 @@ Else
   Echo "PASS users-file-not-taken-along" >>RESULTS:results.txt
 EndIf
 ; The applications run.
-Execute SYS:Packages/hello/Hello/Hello
+Execute SYS:Packages/hello/Hello
 Type RAM:hello-ran.txt >RESULTS:hello-ran.txt
 Echo "CONTAINS hello-runs hello-ran.txt Hello from version 1.1" >>RESULTS:results.txt
 Set apps `C:apkg root-data SYS:Packages`

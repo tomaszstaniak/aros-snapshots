@@ -56,6 +56,44 @@ class IsoRemove(unittest.TestCase):
         for text in said:
             self.assertIn(text, str(stop.exception))
 
+    def test_drawers_only_the_installer_asks_for(self):
+        self.put('Tools/InstallAROS', 'program')
+        self.put('C/IconX', 'x')
+        picture = bytes(4) + bytes([0, 8, 0, 2, 0, 1]) + bytes([0, 0, 0, 1]) + bytes(6)
+        head = bytearray(78)
+        head[:4] = b'\xe3\x10\0\1'
+        head[0x16:0x1a] = head[0x36:0x3a] = bytes([0, 0, 0, 1])
+        head[0x30] = 3
+        icon = bytes(head) + picture + b'PIXL' + (8).to_bytes(4, 'big') + (4).to_bytes(4, 'big') + b'A=B\0' + b'FORMrest'
+        (self.tree / 'Tools/InstallAROS.info').write_bytes(icon)
+        for n in ('Demos', 'Extras', 'Fonts'):
+            (self.tree / n).mkdir(exist_ok=True)
+        (self.tree / 'Extras.info').write_text('i')
+        (self.tree / 'Demos.info').unlink()
+        drawers, notes = r.only_for_the_installer(self.tree, ['Fonts', 'Demos', 'Extras'])
+        self.assertEqual(drawers, ['Demos'])
+        self.assertIn('Fonts also stays', notes[0])
+        self.assertIn('list Extras.info too', notes[1])
+        self.assertEqual((self.tree / 'Tools/InstallAROS-Program').read_text(), 'program')
+        script = (self.tree / 'Tools/InstallAROS').read_text()
+        self.assertLess(script.index('MakeDir >NIL: "/Demos"'), script.index('\nInstallAROS-Program\n'))
+        self.assertNotIn('ALL', script + r.leave_out(drawers, 'DH0:') + r.after_the_installer(drawers).decode())
+        new = (self.tree / 'Tools/InstallAROS.info').read_bytes()
+        self.assertEqual((new[0x30], new[78:98 + 4]), (4, picture + b'PIXL'))
+        self.assertTrue(new.endswith(b'FORMrest'))
+        self.assertIn(b'C:IconX\0', new)
+        self.assertNotIn(b'A=B', new)
+
+    def test_an_icon_that_cannot_start_a_script_keeps_the_drawers(self):
+        self.put('Tools/InstallAROS', 'program')
+        self.put('Tools/InstallAROS.info', 'not an icon')
+        self.put('C/IconX', 'x')
+        (self.tree / 'Demos.info').unlink()
+        drawers, notes = r.only_for_the_installer(self.tree, ['Demos'])
+        self.assertEqual(drawers, [])
+        self.assertIn('also stay on the installed system', notes[-1])
+        self.assertEqual((self.tree / 'Tools/InstallAROS').read_text(), 'program')
+
     def test_a_list_in_use(self):
         wanted = self.list(LIST)
         self.assertEqual(wanted[0], (5, 'Extras/GNU'))

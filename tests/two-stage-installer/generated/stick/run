@@ -1,16 +1,20 @@
-; A file AROS itself rewrites, delivered by the distribution: Fonts/fontcache,
-; copied into the overlay from a used system. diskfont.library writes it anew
-; when a program opens a font, so on the stick it no longer has the
-; package's bytes, and nobody edited anything.
+; A file AROS itself rewrites, put into the overlay by the distribution's
+; author: Fonts/fontcache, copied from a used system. The kit leaves it out,
+; diskfont.library writes one when a program opens a font, and no package owns
+; it, so the system verifies.
 FailAt 21
 Echo "started" >RESULTS:started
 Copy SYS:System/apkg/finish.log RESULTS:finish.log
 Echo "CONTAINS stick-installation-finished finish.log Finished: apkg manages" >>RESULTS:results.txt
-Run >NIL: SYS:Packages/limpet/Limpet/Limpet
+Run >NIL: SYS:Packages/limpet/Limpet
 Wait 15
 C:apkg >RESULTS:verify-system.txt *>RESULTS:verify-system-errors.txt verify SYS: aros-base --strict
-Echo "TOTALS only-the-font-cache-differs verify-system.txt 1 0" >>RESULTS:results.txt
-Echo "CONTAINS aros-rewrote-the-font-cache verify-system.txt changed Fonts/fontcache" >>RESULTS:results.txt
+Echo "TOTALS system-verifies-beside-the-font-cache verify-system.txt 0 0" >>RESULTS:results.txt
+If EXISTS SYS:Fonts/fontcache
+  Echo "PASS aros-wrote-a-font-cache" >>RESULTS:results.txt
+Else
+  Echo "FAIL aros-wrote-a-font-cache" >>RESULTS:results.txt
+EndIf
 Copy SYS:Fonts/fontcache RESULTS:fontcache
 C:apkg >NIL: flush SYS:
 Echo "done" >RESULTS:done

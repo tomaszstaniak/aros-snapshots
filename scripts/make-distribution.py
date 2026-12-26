@@ -327,6 +327,7 @@ Else
   @FLUSH@
 EndIf
 
+{emptied}
 @RESET:system@
 If EXISTS @S@/system
   Rename @S@/system @T@.apkg QUIET
@@ -1018,52 +1019,138 @@ def overlay_extras(overlay):
     return found
 
 
+# The overlay's files in SYS:Packages, as the distribution has them. A user
+# changes the ones in Packages; a system installed from an installed one (a
+# USB stick) begins with these. Part of aros-base, so an update renews them.
+DEFAULTS = 'System/Defaults'
+DEFAULTS_LIMIT = 256 << 10
+COPY_EXTRAS = 'S/apkg-copy-extras'
+
+
+def overlay_packages(overlay, wanted=()):
+    """The overlay's files in SYS:Packages, as paths below SYS:. Refuses names
+    that would miss their application or meet apkg's own records."""
+    others = [p.name for p in overlay.iterdir() if p.name != 'Packages' and file_names.fold(p.name) == b'packages']
+    if others:
+        file_names.stop("the overlay's drawer for SYS:Packages has another spelling:", [(others[0], 'call it Packages')])
+    top = overlay / 'Packages'
+    own = [p.name for p in overlay.iterdir() if p.name.lower().startswith(('packages.apkg-', '.apkg'))]
+    own += [f'Packages/{p.name}' for p in top.iterdir() if p.name.lower().startswith('.apkg')] if top.is_dir() else []
+    if own:
+        file_names.stop("the overlay brings files with the names of apkg's own records:", [(n, 'take it out') for n in own])
+    if not top.is_dir():
+        return []
+    named = {file_names.fold(w): w for w in wanted}
+    wrong = [(f'Packages/{p.name}', f'call it Packages/{named[file_names.fold(p.name)]}') for p in sorted(top.iterdir())
+             if p.is_dir() and named.get(file_names.fold(p.name), p.name) != p.name]
+    if wrong:
+        file_names.stop("an application's drawer in SYS:Packages has the name apkg knows it by:", wrong)
+    return sorted((p.relative_to(overlay).as_posix() for p in top.rglob('*') if not p.is_dir()), key=os.fsencode)
+
+
+def keep_defaults(tree, names):
+    """Copies of the files a user may change, for systems installed from an
+    installed one."""
+    for name in names:
+        source = tree / name
+        if not make_system_channel.is_program(source) and source.stat().st_size <= DEFAULTS_LIMIT:
+            copy = tree / DEFAULTS / name
+            copy.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, copy)
+
+
+def signed_files(entry):
+    """{path below the application's drawer: is it a setting} of one installed
+    application."""
+    drawer = entry.get('placement', {}).get('drawer')
+    found = {}
+    for f in entry['descriptor']['body']['files']:
+        path = f['path']
+        if f['type'] != 'file' or not isinstance(path, str):
+            continue
+        if drawer:
+            if not path.startswith(drawer + '/'):
+                continue
+            path = path[len(drawer) + 1:]
+        found[file_names.fold(path)] = f.get('config') == 'preserve' or path.lower().endswith('.info')
+    return found
+
+
+def check_application_files(apps, names):
+    """An application's signed files are its author's: the overlay may bring
+    settings and icons in their place, nothing else."""
+    signed = {e['descriptor']['body']['name']: signed_files(e) for e in state_of(apps)['body']['installed']}
+    wrong = []
+    for name in names:
+        _, app, *rest = name.split('/', 2)
+        if rest and signed.get(app, {}).get(file_names.fold(rest[0]), True) is False:
+            wrong.append((name, f'is a file of the package {app}'))
+    if wrong:
+        file_names.stop('the overlay has files of its own under the names of files an application is made of. Only its '
+                        'settings and icons can be the distribution\'s; take these out:', wrong)
+
+
 COPY_FAILED = ('    Echo >>"{{target}}System/apkg/finish.log" "The distribution\'s {what} SYS:{rel} could not be copied to '
                '{{target}}{rel}. Check that the disk has free space."')
 
 
-def copy_lines(rel, what, options, on_fail):
-    return ([f'  Echo "Copying {rel}"'] if ' ALL ' in f' {options} ' else []) + [f'  Copy "SYS:{rel}" "{{target}}{rel}" {options}', '  If WARN', COPY_FAILED.format(what=what, rel=rel),
+def copy_lines(rel, what, options, on_fail, source=None):
+    return ([f'  Echo "Copying {rel}"'] if ' ALL ' in f' {options} ' else []) + [f'  Copy "SYS:{source or rel}" "{{target}}{rel}" {options}', '  If WARN', COPY_FAILED.format(what=what, rel=rel),
             f'    Skip {on_fail}', '  EndIf']
 
 
-def extras_step(tree, extras, drawer):
+def write_copy_extras(tree, extras):
+    """The script that brings the distribution's own files from an installed
+    system to another disk, file by file: what the user added there stays."""
+    if not extras:
+        return
+    script = ['; Copies the distribution\'s own drawers and files at the top of SYS:, and its',
+              '; files in SYS:Packages as it made them, to TARGET (run by',
+              '; SYS:System/apkg/Finish).', '.KEY target/A', '.BRA {', '.KET }', 'FailAt 21']
+    for rel in extras:
+        given = f'{DEFAULTS}/{rel}'
+        source = given if rel.startswith('Packages/') and (tree / given).exists() else rel
+        # What the user deleted there is not there to be copied.
+        script += [f'If EXISTS "SYS:{source.rstrip("/")}"']
+        script += ([f'  If NOT EXISTS "{{target}}{rel[:-1]}"', f'    MakeDir >NIL: "{{target}}{rel[:-1]}"', '  EndIf']
+                   if rel.endswith('/') else copy_lines(rel, 'file', 'CLONE QUIET', 'end', source))
+        script += ['EndIf']
+    script += ['Echo >"{target}System/apkg/progress/extras-copied" "yes"', 'Lab end', '']
+    (tree / COPY_EXTRAS).parent.mkdir(exist_ok=True)
+    (tree / COPY_EXTRAS).write_bytes(os.fsencode('\n'.join(script)))
+
+
+def extras_step(tree, extras, emptied=()):
     """Finish's step for the drawers and files InstallAROS does not copy (a
     value put into the template as it is: {target} is the script's own key).
     From the boot medium whole drawers are copied: all that is there is the
     distribution's. From an installed system the files are copied one by one,
-    from the list in SYS:System/apkg/Copy-Extras."""
-    lines = []
-    if extras:
-        lines += ['; The distribution\'s own drawers and files at the top of SYS:, which',
-                  '; InstallAROS does not copy. An installed system has files of the',
-                  '; user\'s there too, which are not taken along.',
-                  'If NOT "{target}" EQ "SYS:"',
-                  '  If EXISTS "{target}System/apkg/progress/had-from-system"',
-                  '    Execute SYS:System/apkg/Copy-Extras {target}',
-                  '    If NOT EXISTS "{target}System/apkg/progress/extras-copied"',
-                  '      Skip undo',
-                  '    EndIf',
-                  '  Else']
-        for rel in extras:
-            if '/' in rel.rstrip('/'):
-                continue                   # with its drawer
-            lines += ['  ' + line for line in (copy_lines(rel[:-1], 'drawer', 'ALL CLONE QUIET', 'undo') if rel.endswith('/')
-                                               else copy_lines(rel, 'file', 'CLONE QUIET', 'undo'))]
-        lines += ['  EndIf', 'EndIf']
-        script = ['; Copies the distribution\'s own drawers and files at the top of SYS: to',
-                  '; TARGET, file by file (run by SYS:System/apkg/Finish).', '.KEY target/A', '.BRA {', '.KET }', 'FailAt 21']
-        for rel in extras:
-            # What the user deleted there is not there to be copied.
-            script += [f'If EXISTS "SYS:{rel.rstrip("/")}"']
-            script += ([f'  If NOT EXISTS "{{target}}{rel[:-1]}"', f'    MakeDir >NIL: "{{target}}{rel[:-1]}"', '  EndIf']
-                       if rel.endswith('/') else copy_lines(rel, 'file', 'CLONE QUIET', 'end'))
-            script += ['EndIf']
-        script += ['Echo >"{target}System/apkg/progress/extras-copied" "yes"', 'Lab end', '']
-        (drawer / 'Copy-Extras').write_bytes(os.fsencode('\n'.join(script)))
+    from the list in SYS:S/apkg-copy-extras. EMPTIED: drawers that are only
+    there for InstallAROS (iso_remove.py)."""
+    lines = ['; The distribution\'s own drawers and files at the top of SYS:, which',
+             '; InstallAROS does not copy. An installed system has files of the',
+             '; user\'s there too, which are not taken along.',
+             'If NOT "{target}" EQ "SYS:"',
+             '  If EXISTS "{target}System/apkg/progress/had-from-system"',
+             f'    If EXISTS SYS:{COPY_EXTRAS}',
+             f'      Execute SYS:{COPY_EXTRAS} {{target}}',
+             '      If NOT EXISTS "{target}System/apkg/progress/extras-copied"',
+             '        Skip undo',
+             '      EndIf',
+             '    EndIf']
+    # With applications SYS:Packages comes whole from the seed.
+    seeded = (tree / 'Packages/.apkg').exists()
+    tops = [rel for rel in extras if '/' not in rel.rstrip('/') and not (seeded and rel == 'Packages/')]
+    if tops:
+        lines += ['  Else']
+    for rel in tops:
+        lines += ['  ' + line for line in (copy_lines(rel[:-1], 'drawer', 'ALL CLONE QUIET', 'undo') if rel.endswith('/')
+                                           else copy_lines(rel, 'file', 'CLONE QUIET', 'undo'))]
+    lines += ['  EndIf', 'EndIf']
     # InstallAROS leaves these out when the user says so there. They are the
     # system's files here: without them it would not match its packages.
-    for name in sorted(p.name for p in tree.iterdir() if p.name.lower() in ('extras', 'demos', 'extras.info', 'demos.info')):
+    for name in sorted(p.name for p in tree.iterdir() if p.name not in emptied
+                       and p.name.lower() in ('extras', 'demos', 'extras.info', 'demos.info')):
         whole = (tree / name).is_dir()
         lines += [f'If NOT EXISTS "{{target}}{name}"', f'  If EXISTS "SYS:{name}"']
         if whole and not any((tree / name).iterdir()):
@@ -1072,7 +1159,7 @@ def extras_step(tree, extras, drawer):
             lines += ['  ' + line for line in copy_lines(name, 'drawer' if whole else 'file',
                                                          'ALL CLONE QUIET' if whole else 'CLONE QUIET', 'undo')]
         lines += ['  EndIf', 'EndIf']
-    return '\n'.join(lines) or '; (nothing of the distribution is left out by InstallAROS)'
+    return '\n'.join(lines)
 
 
 # The same from the boot ISO by hand, for another installer; not needed
@@ -1666,7 +1753,7 @@ def divide_system(tree, channel, present):
     if len(parts) > 1:
         for p, files in parts.items():
             if p != system_parts.BASE and p in last and {
-                    n: (sha256(tree / n), stat.S_IMODE((tree / n).stat().st_mode) & 0o777, make_system_channel.is_configuration(n))
+                    n: (sha256(tree / n), stat.S_IMODE((tree / n).stat().st_mode) & 0o777, make_system_channel.is_configuration(n, tree))
                     for n in files} == last[p]:
                 kept[p] = str(last_part_version(channel, p))
         say(f'the system is {sum(sizes.values()) >> 20} MiB; it is divided into {len(parts)} packages')
@@ -1760,7 +1847,8 @@ def make_seed(tree, c, apkg_src, has_apkg_package):
     # The overlay's names go into the script with the bytes they have.
     (drawer / 'Finish').write_bytes(os.fsencode(FINISH.format(
         identity=identity, verify_system=verify_system, verify_apps=verify_apps,
-        extras=extras_step(tree, c.get('_overlay_extras', []), drawer), **fill)))
+        extras=extras_step(tree, c.get('_overlay_extras', []), c.get('_emptied', [])),
+        emptied=iso_remove.leave_out(c.get('_emptied', []), '{target}'), **fill)))
     (drawer / PREPARE_TARGET_FILE).write_text(PREPARE_TARGET.format(**fill))
     (drawer / 'Report').write_text(REPORT.format(**fill))
     (drawer / 'S/Package-Startup').write_text(PACKAGE_STARTUP.format(**fill))
@@ -1881,6 +1969,7 @@ def main():
         remove(overlay)
         work.mkdir(parents=True, exist_ok=True)
         overlay_names = file_names.prepare_overlay(path('overlay'), c.get('overlay_charset'), overlay, script_unsafe)
+        c['_overlay_packages'] = overlay_packages(overlay, [name for name, _ in wanted])
         run(apkg, 'source-inventory', overlay, quiet=True)
         check_overlay_size(overlay, overlay_names, work, path('channel'), a.repository_only)
         said = file_names.report(overlay_names, c.get('overlay_charset'))
@@ -1954,10 +2043,21 @@ def main():
         kept = iso_remove.finish_tree(tree, pristine)
         if kept:
             print(f"kept as empty drawers, which InstallAROS asks for: {', '.join(kept)}")
+        c['_emptied'], notes = iso_remove.only_for_the_installer(tree, kept)
+        for note in notes:
+            print(note)
         back = [i['path'] for i in removed if os.path.lexists(tree / i['path']) and i['path'] not in kept]
         if back:
             print(f"brought back by the overlay: {', '.join(file_names.show(n) for n in back)}")
 
+    # AROS writes this file itself; one that came with the snapshot or the
+    # overlay is another system's.
+    for name in sorted(make_system_channel.REGENERATED_FILES):
+        if (tree / name).exists():
+            remove(tree / name)
+            print(f'{name} is left out: AROS makes it again from the fonts it finds')
+    keep_defaults(tree, c.get('_overlay_packages', []))
+    write_copy_extras(tree, c.get('_overlay_extras', []))
     (tree / 'S/apkg-finish-install').write_text(FINISH_INSTALL)
     # The system's own record of what it is (part of aros-base).
     identity_record = release_identity(c, snap, engine_identity(apkg, apkg_src), channel_id)
@@ -1985,7 +2085,8 @@ def main():
         for note in own_post_install(before):
             print(f'warning: {POST_INSTALL_FILE}: {note}')
         fill = dict(name=c['name'], version=c['version'], in_window=in_window(tree), drawer=SETUP_DRAWER)
-        post.write_bytes(POST_INSTALL_FIRST.format(**fill).encode() + before + POST_INSTALL.format(**fill).encode())
+        post.write_bytes(POST_INSTALL_FIRST.format(**fill).encode() + before + POST_INSTALL.format(**fill).encode()
+                         + iso_remove.after_the_installer(c.get('_emptied', [])))
 
     say('checking the names of the finished system')
     file_names.check_tree(tree, overlay_names)
@@ -2093,7 +2194,12 @@ def main():
         run(apkg, 'source-add', apps, s['name'], s['endpoint'], s['channel'], '--yes', quiet=True)
     for name, version in wanted:
         say(f'installing {name}')
-        run(apkg, 'source-install', apps, name, '--yes', quiet=True)
+        done = subprocess.run([str(apkg), 'source-install', str(apps), name, '--yes'], capture_output=True, text=True)
+        if done.returncode:
+            sys.exit(f'{name} could not be installed into the distribution (apkg status {done.returncode}):\n{done.stdout}{done.stderr}'
+                     + ("The overlay's files in SYS:Packages are there first. Take the one named above out of the overlay: only "
+                        'settings and icons of an application can be the distribution\'s.'
+                        if done.returncode == 14 and c.get('_overlay_packages') else ''))
         have = installed(apps).get(name)
         if not have:
             sys.exit(f'{name}: not installed after source-install')
@@ -2103,6 +2209,8 @@ def main():
                 sys.exit(f'{name}: the sources offer {have[0]}-r{have[1]}, not {version}; '
                          'aros_packages.pin chooses the state of the catalogue that has it')
         print(f'{name} {have[0]}-r{have[1]}')
+    if c.get('_overlay_packages') and (apps / '.apkg/state').exists():
+        check_application_files(apps, c['_overlay_packages'])
     # A source read from a pinned state is listed with its permanent address.
     for s in sources:
         if s.get('final') and s['final'] != s['endpoint']:

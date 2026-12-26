@@ -1,0 +1,13 @@
+# The checks online/run must report.
+dockbar-updates
+dockbar-is-r3
+update-keeps-the-users-dock
+dockbar-repairs
+dockbar-whole-after-repair
+repair-brings-the-icon
+repair-keeps-the-users-dock
+dockbar-rolls-back
+dockbar-is-r2-again
+rollback-keeps-the-users-dock
+users-notes-kept
+rolled-dockbar-runs
