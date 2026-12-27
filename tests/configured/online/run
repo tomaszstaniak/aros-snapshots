@@ -6,6 +6,8 @@ Stack 8388608
 Copy TESTINPUT:mine.config SYS:Packages/dockbar/docks.config CLONE
 Echo >SYS:Packages/MyTools/tools.prefs "my own settings"
 Echo >SYS:Packages/dockbar/my-notes.txt "private"
+; An icon of the user's own for the hard disk.
+Copy SYS:Prefs/Env-Archive/SYS/def_Drawer.info SYS:Disk.info
 ; AROSTCP on QEMU's user network (rtl8139, DHCP), for this run only.
 If NOT EXISTS ENV:AROSTCP/db
   MakeDir ENV:AROSTCP ENV:AROSTCP/db ALL >NIL:

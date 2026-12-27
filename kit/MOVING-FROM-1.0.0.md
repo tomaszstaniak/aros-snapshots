@@ -32,6 +32,17 @@ under "File names beyond ASCII".
 application that apkg installs. The README explains it under "Settings and
 files for applications".
 
+**The icon of the ISO stays on the ISO.** `overlay/disk.info` and
+`overlay/.backdrop` used to be copied to every system installed from the disc.
+Now an installed system has the icon AROS gives such a disk. On systems that
+have your disc's icon already, an update leaves it, because apkg cannot know that
+the user did not choose it. `Delete SYS:disk.info` brings back the one of AROS.
+If the file was called `Disk.info` in your overlay, it was part of the
+system's package, and the update removes it unless the user has changed it.
+
+**Your logo in Fastfetch.** The README shows it under "Customising your
+distribution", and `example/` has it.
+
 **Shorter paths.** New installations have `SYS:Packages/dockbar/Dockbar`, as
 with apkg 0.8. Kit 1.0.0 and the first candidates of 1.1 installed
 `SYS:Packages/dockbar/Dockbar/Dockbar`. Look for the long paths in your

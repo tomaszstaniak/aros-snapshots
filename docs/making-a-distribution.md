@@ -379,6 +379,13 @@ them when the user left them out. If ISOREMOVE emptied `Demos`, `Extras`,
 `Storage` or `Rexxc`, Finish deletes the empty drawer, without `ALL`, so a drawer
 with anything in it stays.
 
+What belongs to the boot medium stays on it, also when your overlay brings it:
+`disk.info` (the disc's icon), `.backdrop` (the icons on its desktop),
+`mach_kernel`, `efi.img`, `boot.catalog` and the drawers `efi` and `.disk`. Finish
+does not copy them, and they are in no package, so an update cannot replace the
+icon a user gave the hard disk. The spelling does not matter: `Disk.info` in the
+overlay replaces the snapshot's `disk.info`.
+
 Files your overlay has in `Packages` belong to `aros-base`. Those that are not
 programs are marked as configuration there: an update or a repair keeps a copy the
 user changed. The application is installed into the same drawer and leaves them

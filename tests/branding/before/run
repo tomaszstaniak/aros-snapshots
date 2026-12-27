@@ -1,0 +1,33 @@
+; The large distribution as installed.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Copy SYS:System/apkg/finish.log RESULTS:finish.log
+Echo "CONTAINS large-system-installed finish.log Finished: apkg manages" >>RESULTS:results.txt
+C:apkg >RESULTS:parts.txt list SYS:
+Echo "CONTAINS large-system-is-divided parts.txt aros-base-" >>RESULTS:results.txt
+If EXISTS "SYS:disk.info"
+  Echo "FAIL aros-icon-for-the-disk" >>RESULTS:results.txt
+Else
+  Echo "PASS aros-icon-for-the-disk" >>RESULTS:results.txt
+EndIf
+Copy SYS:.backdrop RESULTS:backdrop.txt
+Echo "CONTAINS the-authors-desktop-icons backdrop.txt :Documentation" >>RESULTS:results.txt
+Echo "LACKS not-the-discs-desktop-icons backdrop.txt InstallAROS" >>RESULTS:results.txt
+C:apkg >RESULTS:ff.txt verify SYS:Packages fastfetch --strict
+Echo "CONTAINS fastfetch-is-r6 ff.txt fastfetch 2.70.0 (revision 6)" >>RESULTS:results.txt
+Copy SYS:Prefs/Env-Archive/fastfetch/config.jsonc RESULTS:settings.txt
+Echo "CONTAINS before-settings settings.txt ExampleAROS.png" >>RESULTS:results.txt
+C:apkg >RESULTS:apps.txt *>RESULTS:apps-errors.txt verify SYS:Packages --all --strict
+Echo "STATUS before-applications-verify apps.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:system.txt *>RESULTS:system-errors.txt verify SYS: --all --strict
+Echo "STATUS before-system-verifies system.txt ok" >>RESULTS:results.txt
+SYS:Packages/fastfetch/fastfetch >RESULTS:text.txt --logo-type file --logo SYS:Prefs/Presets/Logos/ExampleAROS.txt
+Echo "CONTAINS before-text-logo text.txt Example logo" >>RESULTS:results.txt
+Echo "CONTAINS before-lines-of-the-settings text.txt Memory and disks" >>RESULTS:results.txt
+Run >NIL: SYS:Packages/limpet/Limpet
+Wait 25
+Status >RESULTS:status.txt
+Echo "CONTAINS before-limpet-runs status.txt Limpet" >>RESULTS:results.txt
+C:apkg >NIL: flush SYS:
+Echo "done" >RESULTS:done

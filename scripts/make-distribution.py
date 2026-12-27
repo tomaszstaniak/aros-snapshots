@@ -1000,6 +1000,37 @@ INSTALLAROS_COPIES = {'boot', 'c', 'classes', 'devs', 'fonts', 'l', 'libs', 'loc
                       'developer', 'extras.info', 'demos.info', 'developer.info'}
 
 
+# Files of the ISO medium, not of a system.
+MEDIUM_FILES = ['boot.catalog', 'efi.img', '.backdrop', 'disk.info', 'mach_kernel',
+                'boot/grub/i386-pc/eltorito.img',   # patched when the ISO is written
+                'Developer.info', 'Prefs/Env-Archive/SYS/Packages/Developer']  # only with the SDK
+MEDIUM_DRAWERS = ['Developer', 'efi', '.disk']
+
+
+def on_medium(name):
+    """Whether NAME, a path below SYS:, is the boot medium's own and never an
+    installed system's, in any spelling: AROS does not tell Disk.info from
+    disk.info."""
+    folded = file_names.fold(name)
+    return folded in {file_names.fold(f) for f in MEDIUM_FILES} \
+        or folded.split(b'/')[0] in {file_names.fold(d) for d in MEDIUM_DRAWERS}
+
+
+def name_medium_files(overlay):
+    """Gives the overlay's files for the boot medium the spelling the snapshot
+    has, so that they replace its files. Returns their names."""
+    tops = {file_names.fold(n): n for n in MEDIUM_FILES + MEDIUM_DRAWERS if '/' not in n}
+    found = []
+    for top in sorted(overlay.iterdir()):
+        name = tops.get(file_names.fold(top.name))
+        if name is None or name.lower() in INSTALLAROS_COPIES:
+            continue
+        if name != top.name:
+            top.rename(overlay / name)
+        found.append(name)
+    return found
+
+
 def script_unsafe(name):
     """Whether Finish would have to copy NAME and cannot name it."""
     return name.split('/')[0].lower() not in INSTALLAROS_COPIES and any(ch in name for ch in '{}"*`')
@@ -1007,10 +1038,11 @@ def script_unsafe(name):
 
 def overlay_extras(overlay):
     """The overlay's files and drawers at the top of SYS: that InstallAROS
-    does not copy, as paths below SYS: (drawers end in /)."""
+    does not copy, as paths below SYS: (drawers end in /). What belongs to the
+    boot medium, such as its disk icon, stays there."""
     found = []
     for top in sorted(overlay.iterdir(), key=lambda p: p.name.lower()):
-        if top.name.lower() in INSTALLAROS_COPIES:
+        if top.name.lower() in INSTALLAROS_COPIES or on_medium(top.name):
             continue
         items = [top] + (sorted(top.rglob('*'), key=os.fsencode) if top.is_dir() else [])
         for item in items:
@@ -1216,11 +1248,6 @@ def write_system_commands(tree, c, channel_id, parts, separate):
         (tree / 'S' / script).write_text(text)
 
 
-# Files of the ISO medium, not of a system.
-MEDIUM_FILES = ['boot.catalog', 'efi.img', '.backdrop', 'disk.info', 'mach_kernel',
-                'boot/grub/i386-pc/eltorito.img',   # patched when the ISO is written
-                'Developer.info', 'Prefs/Env-Archive/SYS/Packages/Developer']  # only with the SDK
-MEDIUM_DRAWERS = ['Developer', 'efi', '.disk']
 # Disk space a build takes beside the overlay's staged copy.
 ROOM_FACTOR, ROOM_BASE = 6, 2 << 30
 
@@ -1725,9 +1752,8 @@ def divide_system(tree, channel, present):
     """The files of the system by package ({package: [names]}, aros-base and
     what it needs) and the packages the channel already has as they are now
     ({package: version}). See system_parts.py."""
-    left_out = set(MEDIUM_FILES + present) | make_system_channel.INSTALLER_FILES
-    names = [n for n in file_names.walk(tree)
-             if n.split('/')[0] not in MEDIUM_DRAWERS and n not in left_out and (tree / n).is_file()]
+    left_out = set(present) | make_system_channel.INSTALLER_FILES
+    names = [n for n in file_names.walk(tree) if not on_medium(n) and n not in left_out and (tree / n).is_file()]
     sizes = {n: (tree / n).stat().st_size for n in names}
     error, warning = system_parts.check_lists(names)
     if error:
@@ -1969,6 +1995,11 @@ def main():
         remove(overlay)
         work.mkdir(parents=True, exist_ok=True)
         overlay_names = file_names.prepare_overlay(path('overlay'), c.get('overlay_charset'), overlay, script_unsafe)
+        medium = name_medium_files(overlay)
+        if medium:
+            overlay_names = file_names.walk(overlay)
+            if not a.repository_only:
+                print(f"only on the ISO, not on the systems installed from it: {', '.join(medium)}")
         c['_overlay_packages'] = overlay_packages(overlay, [name for name, _ in wanted])
         run(apkg, 'source-inventory', overlay, quiet=True)
         check_overlay_size(overlay, overlay_names, work, path('channel'), a.repository_only)

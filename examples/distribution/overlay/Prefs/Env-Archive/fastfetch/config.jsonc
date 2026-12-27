@@ -1,0 +1,79 @@
+// Fastfetch in Example AROS: the distribution's own logo.
+//
+// "source" is the picture, in any format a picture datatype of the system
+// reads; "width" is its width in columns. The picture is shown in Limpet
+// 0.8.0 or later. The Shell's own window shows Fastfetch's small AROS logo
+// instead.
+{
+    "$schema": "https://github.com/fastfetch-cli/fastfetch/raw/dev/doc/json_schema.json",
+    "logo": {
+        "type": "kitty-direct",
+        "source": "SYS:Prefs/Presets/Logos/ExampleAROS.png",
+        "width": 26,
+        "position": "auto",
+        "padding": {
+            "top": 1,
+            "left": 1,
+            "right": 3
+        }
+    },
+    "display": {
+        "disableLinewrap": true,
+        "separator": "  ",
+        "key": {
+            "width": 11
+        },
+        "percent": {
+            "type": ["num", "bar"]
+        },
+        "bar": {
+            "width": 12,
+            "border": null,
+            "char": {
+                "elapsed": "■",
+                "total": "·"
+            }
+        },
+        "color": {
+            "keys": "cyan"
+        }
+    },
+    "modules": [
+        "title",
+        { "type": "custom", "group": "system", "format": "{#cyan}System" },
+        { "type": "os", "group": "system" },
+        { "type": "kernel", "group": "system" },
+        { "type": "uptime", "group": "system" },
+        { "type": "de", "group": "system", "key": "Desktop" },
+        { "type": "wm", "group": "system", "key": "WM" },
+        { "type": "shell", "group": "system" },
+        { "type": "terminal", "group": "system" },
+        { "type": "break", "group": "system" },
+        { "type": "custom", "group": "hardware", "format": "{#cyan}Hardware" },
+        { "type": "cpu", "group": "hardware" },
+        {
+            "type": "display",
+            "group": "hardware",
+            "key": "Display",
+            "format": "{width}x{height}, {bit-depth}-bit"
+        },
+        { "type": "break", "group": "hardware" },
+        { "type": "custom", "group": "memory-disks", "format": "{#cyan}Memory and disks" },
+        {
+            "type": "memory",
+            "group": "memory-disks",
+            "format": "{percentage-bar} {used} / {total}"
+        },
+        {
+            "type": "disk",
+            "group": "memory-disks",
+            "key": "{mountpoint}",
+            "format": "{size-percentage-bar} {size-used} / {size-total}"
+        },
+        { "type": "break", "group": "memory-disks" },
+        { "type": "custom", "group": "network", "format": "{#cyan}Network" },
+        { "type": "localip", "group": "network", "key": "IP {ifname}" },
+        { "type": "break", "group": "network" },
+        "colors"
+    ]
+}

@@ -6,6 +6,9 @@ Execute SYS:S/apkg-update-system AROS: CHANNEL=TESTINPUT:chan
 Set updrc $RC
 Echo "status=$updrc." >RESULTS:update-status.txt
 Echo "CONTAINS update-returns-0 update-status.txt status=0." >>RESULTS:results.txt
+Copy AROS:disk.info RESULTS:icon-update.info
+Copy AROS:Prefs/Env-Archive/SYS/def_Drawer.info RESULTS:drawer.info
+Echo "SAME update-keeps-the-users-disk-icon icon-update.info drawer.info" >>RESULTS:results.txt
 C:apkg >RESULTS:list.txt *>RESULTS:list-errors.txt list AROS:
 Echo "CONTAINS release-2-is-installed list.txt aros-base 2.0" >>RESULTS:results.txt
 Copy "AROS:Packages/dockbar/docks.config" RESULTS:updated.config
@@ -25,6 +28,9 @@ Execute SYS:S/apkg-repair-system AROS: CHANNEL=TESTINPUT:chan
 Set reprc $RC
 Echo "status=$reprc." >RESULTS:repair-status.txt
 Echo "CONTAINS repair-returns-0 repair-status.txt status=0." >>RESULTS:results.txt
+Copy AROS:disk.info RESULTS:icon-repair.info
+Copy AROS:Prefs/Env-Archive/SYS/def_Drawer.info RESULTS:drawer.info
+Echo "SAME repair-keeps-the-users-disk-icon icon-repair.info drawer.info" >>RESULTS:results.txt
 If EXISTS "AROS:Packages/MyTools/ReadMe"
   Echo "PASS repair-brings-the-distributions-file" >>RESULTS:results.txt
 Else

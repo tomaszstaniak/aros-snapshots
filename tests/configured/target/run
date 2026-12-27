@@ -39,6 +39,26 @@ If EXISTS "SYS:Packages/limpet/Limpet"
 Else
   Echo "FAIL disk-limpet" >>RESULTS:results.txt
 EndIf
+; The disc's icon and the list of its desktop stay on the disc.
+If EXISTS "SYS:disk.info"
+  Echo "FAIL disk-has-aros-icon-for-the-disk" >>RESULTS:results.txt
+Else
+  Echo "PASS disk-has-aros-icon-for-the-disk" >>RESULTS:results.txt
+EndIf
+If EXISTS "SYS:.backdrop"
+  Echo "FAIL disk-has-not-the-discs-desktop" >>RESULTS:results.txt
+Else
+  Echo "PASS disk-has-not-the-discs-desktop" >>RESULTS:results.txt
+EndIf
+Copy SYS:S/apkg-copy-extras RESULTS:copy-extras.txt
+Echo "LACKS disk-passes-no-icon-on copy-extras.txt .info" >>RESULTS:results.txt
+If EXISTS "SYS:Prefs/Presets/Logos/ExampleAROS.png"
+  Echo "PASS disk-has-the-logo" >>RESULTS:results.txt
+Else
+  Echo "FAIL disk-has-the-logo" >>RESULTS:results.txt
+EndIf
+Copy SYS:Prefs/Env-Archive/fastfetch/config.jsonc RESULTS:fastfetch.txt
+Echo "CONTAINS disk-has-the-fastfetch-settings fastfetch.txt ExampleAROS.png" >>RESULTS:results.txt
 C:apkg >RESULTS:system.txt *>RESULTS:system-errors.txt verify SYS: aros-base --strict
 Echo "STATUS disk-system-verifies system.txt ok" >>RESULTS:results.txt
 C:apkg >RESULTS:apps.txt *>RESULTS:apps-errors.txt verify SYS:Packages --all --strict

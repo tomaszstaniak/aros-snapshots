@@ -1,0 +1,27 @@
+; Fastfetch r6 to r7 from the distribution's repository.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute testinput:settings
+C:apkg >RESULTS:source.txt *>RESULTS:source-errors.txt source-add SYS:Packages Local TESTINPUT:repo $repochannel --yes
+Echo "STATUS takes-the-source source.txt ok" >>RESULTS:results.txt
+C:apkg >NIL: source-disable SYS:Packages "Example AROS"
+C:apkg >RESULTS:update.txt *>RESULTS:update-errors.txt source-install SYS:Packages fastfetch --yes
+Echo "STATUS fastfetch-updates update.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:ff.txt verify SYS:Packages fastfetch --strict
+Echo "CONTAINS fastfetch-is-r7 ff.txt fastfetch 2.70.0 (revision 7)" >>RESULTS:results.txt
+Copy SYS:Prefs/Env-Archive/fastfetch/config.jsonc RESULTS:settings.txt
+Echo "CONTAINS updated-settings settings.txt ExampleAROS.png" >>RESULTS:results.txt
+C:apkg >RESULTS:apps.txt *>RESULTS:apps-errors.txt verify SYS:Packages --all --strict
+Echo "STATUS updated-applications-verify apps.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:system.txt *>RESULTS:system-errors.txt verify SYS: --all --strict
+Echo "STATUS updated-system-verifies system.txt ok" >>RESULTS:results.txt
+SYS:Packages/fastfetch/fastfetch >RESULTS:text.txt --logo-type file --logo SYS:Prefs/Presets/Logos/ExampleAROS.txt
+Echo "CONTAINS updated-text-logo text.txt Example logo" >>RESULTS:results.txt
+Echo "CONTAINS updated-lines-of-the-settings text.txt Memory and disks" >>RESULTS:results.txt
+Run >NIL: SYS:Packages/limpet/Limpet
+Wait 25
+Status >RESULTS:status.txt
+Echo "CONTAINS updated-limpet-runs status.txt Limpet" >>RESULTS:results.txt
+C:apkg >NIL: flush SYS:
+Echo "done" >RESULTS:done

@@ -1,0 +1,1 @@
+Copy "SYS:Documentation/desktop-icons" "${INSTALLEDSYS}.backdrop"

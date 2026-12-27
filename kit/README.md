@@ -199,6 +199,74 @@ Names beyond ASCII follow the rule for the overlay, described next: with
 `overlay_charset`, write `ISOREMOVE` in UTF-8 and the kit converts the names.
 Without it, each name must have the bytes the snapshot has.
 
+## Customising your distribution
+
+Your own look is a matter of files in the overlay. These three are the ones
+most distributions begin with. The last two are in `example/`, ready to change.
+
+### The icon of the ISO
+
+    overlay/disk.info
+
+This is the icon AROS shows for the boot disc. It stays on the disc. A USB
+stick or a hard disk installed from it gets the icon AROS has for that kind of
+disk, and if its user chooses another one, updates leave it alone. `Disk.info`
+means the same file.
+
+`overlay/.backdrop` stays on the disc too. It lists the icons that lie on the
+desktop, and the one of the snapshot puts InstallAROS there. For icons on the
+desktop of the installed system, keep the list under another name in a drawer
+of yours and copy it in [your own post-install script](#your-own-post-install-script):
+
+    Copy "SYS:Documentation/desktop-icons" "${INSTALLEDSYS}.backdrop"
+
+### Your dock
+
+Install Dockbar with `[packages] install` and give it your settings:
+
+    overlay/Packages/dockbar/docks.config
+
+Set up the dock in a running system, quit Dockbar and copy the file from
+`SYS:Packages/dockbar`. The next section says how such files behave when the user
+changes them or the program is updated.
+
+### Your logo in Fastfetch
+
+Fastfetch reads its settings from `ENVARC:fastfetch/config.jsonc`. Put that file
+and your picture into the overlay:
+
+    overlay/Prefs/Env-Archive/fastfetch/config.jsonc
+    overlay/Prefs/Presets/Logos/ExampleAROS.png
+
+The file names the picture:
+
+    "logo": {
+        "type": "kitty-direct",
+        "source": "SYS:Prefs/Presets/Logos/ExampleAROS.png",
+        "width": 26
+    }
+
+Any format works for which the system has a picture datatype. `width` is in
+columns of text. Take the whole file from `example/`: it also lists the lines
+Fastfetch prints, and you can change them. Nothing in
+`SYS:Packages/fastfetch` is replaced, so Fastfetch updates as usual and your
+logo stays.
+
+Pictures need Limpet. In the ordinary Shell window Fastfetch shows its small AROS
+logo in their place. A logo made of text is shown in both:
+
+    "logo": { "type": "file", "source": "SYS:Prefs/Presets/Logos/ExampleAROS.txt" }
+
+To greet the user with it in every new Limpet window, add
+`overlay/Prefs/Env-Archive/Limpet/Session.conf`:
+
+    session_start=fastfetch
+    fastfetch_look=file
+    fastfetch_config=ENVARC:fastfetch/config.jsonc
+
+`fastfetch -c aros-logo` still shows the AROS logo, because it asks for a preset of
+the package.
+
 ## Settings and files for applications
 
 Applications are installed in drawers of `SYS:Packages`, each under the name

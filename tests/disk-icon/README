@@ -1,0 +1,11 @@
+A hard disk installed from a disc of Kit 1.0.1 whose overlay had Disk.info, and
+the update to a release made with this kit. Kit 1.0.1 put the file into the
+system's package.
+
+1. Build 1.0 with Kit 1.0.1 (its example, configured/project's Disk.info in the
+   overlay), and 2.0 with this kit, the same overlay and --previous.
+2. install-test.py --iso 1.0 --install-only --from-icon --keep-disk hd.img
+3. install-test.py --run-on-disk hd.img --tests-input before: the user chooses
+   another icon.
+4. guest-test.py --iso 2.0 --attach hd.img --tests update, with 2.0's channel/
+   copied to update/chan

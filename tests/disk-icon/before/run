@@ -1,0 +1,14 @@
+; Installed with Kit 1.0.1: the disc's icon came along. The user replaces it.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+If EXISTS "SYS:Disk.info"
+  Echo "PASS kit-1.0-installed-the-discs-icon" >>RESULTS:results.txt
+Else
+  Echo "FAIL kit-1.0-installed-the-discs-icon" >>RESULTS:results.txt
+EndIf
+Copy SYS:Prefs/Env-Archive/SYS/def_Drawer.info SYS:Disk.info
+C:apkg >RESULTS:list.txt list SYS:
+Echo "CONTAINS release-1-is-installed list.txt aros-base 1.0" >>RESULTS:results.txt
+Wait 5
+Echo "done" >RESULTS:done

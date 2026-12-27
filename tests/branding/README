@@ -1,0 +1,16 @@
+The distribution's own logo in Fastfetch, over an update of Fastfetch, on a
+system large enough to be divided into several packages.
+
+project/ goes over a copy of the example, after system-parts/make-overlay.py
+--mib 1700 has filled its overlay. Fastfetch and Limpet come from the
+distribution's own repository ([aros_packages] enabled = false, no Dockbar), so
+that a newer Fastfetch can be given to the guest: packages/ has the drawers of
+the archives Fastfetch 2.70.0-r6 and Limpet 0.16.2, each with its .arospkg.toml.
+repo/ of step 3 is that repository with r7 added.
+
+1. install-test.py --iso ISO --install-only --from-icon --install-quiet 240
+   --disk 6144 --keep-disk hd.img
+2. install-test.py --run-on-disk hd.img --tests-input before. Look at the
+   picture "end": Limpet shows the logo.
+3. install-test.py --run-on-disk hd.img --tests-input updated, with repo/ (the
+   repository with r7) and settings (SetEnv repochannel ID). Look at "end" again.

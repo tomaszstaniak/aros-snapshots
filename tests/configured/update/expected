@@ -13,3 +13,5 @@ repair-brings-no-extras
 repair-keeps-the-users-file-in-demos
 system-verifies
 applications-verify
+update-keeps-the-users-disk-icon
+repair-keeps-the-users-disk-icon
