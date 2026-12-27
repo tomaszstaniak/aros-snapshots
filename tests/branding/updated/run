@@ -19,6 +19,8 @@ Echo "STATUS updated-system-verifies system.txt ok" >>RESULTS:results.txt
 SYS:Packages/fastfetch/fastfetch >RESULTS:text.txt --logo-type file --logo SYS:Prefs/Presets/Logos/ExampleAROS.txt
 Echo "CONTAINS updated-text-logo text.txt Example logo" >>RESULTS:results.txt
 Echo "CONTAINS updated-lines-of-the-settings text.txt Memory and disks" >>RESULTS:results.txt
+C:apkg >RESULTS:run.txt run fastfetch
+Echo "CONTAINS updated-apkg-run-shows-the-settings run.txt Memory and disks" >>RESULTS:results.txt
 Run >NIL: SYS:Packages/limpet/Limpet
 Wait 25
 Status >RESULTS:status.txt

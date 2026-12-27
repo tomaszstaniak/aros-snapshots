@@ -11,6 +11,7 @@ repo/ of step 3 is that repository with r7 added.
 1. install-test.py --iso ISO --install-only --from-icon --install-quiet 240
    --disk 6144 --keep-disk hd.img
 2. install-test.py --run-on-disk hd.img --tests-input before. Look at the
-   picture "end": Limpet shows the logo.
+   picture "end": Limpet shows the logo. No script can see that; "Fastfetch is
+   not installed" in the window passes every other check.
 3. install-test.py --run-on-disk hd.img --tests-input updated, with repo/ (the
    repository with r7) and settings (SetEnv repochannel ID). Look at "end" again.

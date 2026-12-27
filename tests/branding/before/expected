@@ -10,3 +10,4 @@ before-system-verifies
 before-text-logo
 before-lines-of-the-settings
 before-limpet-runs
+before-apkg-run-shows-the-settings

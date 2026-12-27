@@ -261,8 +261,12 @@ To greet the user with it in every new Limpet window, add
 `overlay/Prefs/Env-Archive/Limpet/Session.conf`:
 
     session_start=fastfetch
+    fastfetch=SYS:Packages/fastfetch/fastfetch
     fastfetch_look=file
     fastfetch_config=ENVARC:fastfetch/config.jsonc
+
+The second line is needed because programs in `SYS:Packages` are not in the
+Shell's path. In a Shell, `apkg run fastfetch` starts it.
 
 `fastfetch -c aros-logo` still shows the AROS logo, because it asks for a preset of
 the package.

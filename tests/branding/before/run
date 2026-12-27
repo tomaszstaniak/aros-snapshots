@@ -25,6 +25,8 @@ Echo "STATUS before-system-verifies system.txt ok" >>RESULTS:results.txt
 SYS:Packages/fastfetch/fastfetch >RESULTS:text.txt --logo-type file --logo SYS:Prefs/Presets/Logos/ExampleAROS.txt
 Echo "CONTAINS before-text-logo text.txt Example logo" >>RESULTS:results.txt
 Echo "CONTAINS before-lines-of-the-settings text.txt Memory and disks" >>RESULTS:results.txt
+C:apkg >RESULTS:run.txt run fastfetch
+Echo "CONTAINS before-apkg-run-shows-the-settings run.txt Memory and disks" >>RESULTS:results.txt
 Run >NIL: SYS:Packages/limpet/Limpet
 Wait 25
 Status >RESULTS:status.txt
