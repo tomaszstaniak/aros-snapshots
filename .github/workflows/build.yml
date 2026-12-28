@@ -188,7 +188,7 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update -y
-          sudo apt-get install -y $APT_PACKAGES qemu-system-x86
+          sudo apt-get install -y $APT_PACKAGES qemu-system-x86 glslang-tools
 
       # Archives of the ports, kept between runs: a download server that is
       # down for a night (savannah, libssh.org) does not stop the build.
