@@ -46,9 +46,10 @@ def main():
     published = {r['name'] for r in index.get('references', [])}
     workflows = {re.search(r'^name: (.*)$', p.read_text(), re.M).group(1).strip()
                  for p in (TOP / '.github/workflows').glob('*.yml')}
-    help_text = subprocess.run([a.apkg, '--help'], capture_output=True, text=True).stdout + \
-        subprocess.run([a.apkg, '--help'], capture_output=True, text=True).stderr if a.apkg else ''
+    # Since apkg 1.1 the short help omits the system and authoring commands.
+    help_text = subprocess.check_output([a.apkg, '--help-all'], stderr=subprocess.STDOUT, text=True) if a.apkg else ''
     commands = set(re.findall(r'(?:^|[\s|:(])([a-z][a-z-]+)(?= ROOT| PATH| FOLDER| URL| KEYFILE| PROFILE| JSONFILE| PUBLIC-KEY| descriptor| \[|\s*$|\s*\|)', help_text, re.M))
+    commands.update(re.findall(r'^  ([a-z][a-z-]+)(?= )', help_text, re.M))
     commands |= {'--version', '--help', 'keygen', 'key-public'}
     urls = set()
     for path in DOCS:
