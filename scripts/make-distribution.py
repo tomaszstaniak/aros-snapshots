@@ -482,6 +482,7 @@ Else
 EndIf
 
 Delete >NIL: RAM:apkg-check QUIET
+Delete >NIL: RAM:apkg-faults QUIET
 
 ; Everything is in place and verifies. The record of that goes to the disk
 ; before anything is cleaned up: until it is there, the next start takes
@@ -713,7 +714,9 @@ Echo >>@LOG@ "Root identity: the boot ISO's is kept (this apkg has no root-renew
 # by digest, of one file name so that the output holds nothing else), the
 # installation is finished and Report tells the user to look. The digest goes
 # through a file: the Shell does not replace a script's key in backquotes, so
-# `C:Sha256Sum {target}...` looked for a file of that name. The list of files,
+# `C:Sha256Sum {target}...` looked for a file of that name. Only the lines of
+# missing and changed files count: InstallAROS copies no protection bits, and
+# apkg names the bits of every file in the list. The list of files,
 # a line for each, is kept in memory; it goes into finish.log, on the disk
 # that is being installed, only when something in it does not match.
 VERIFY_PART = """C:apkg >RAM:apkg-check verify {{target}} {part}{strict}{progress}
@@ -728,7 +731,9 @@ Else
   EndIf
   If NOT "{{target}}" EQ "SYS:"
     If EXISTS C:Sha256Sum
-      C:Sha256Sum >@P@/sum RAM:apkg-check
+      Search >RAM:apkg-faults RAM:apkg-check "missing "
+      Search >>RAM:apkg-faults RAM:apkg-check "changed "
+      C:Sha256Sum >@P@/sum RAM:apkg-faults
       Set >NIL: apkgthere <@P@/sum ?
     EndIf
     Echo >>@LOG@ "The same check of the system this one was installed from:"
@@ -740,7 +745,9 @@ Else
       Skip undo
     EndIf
     If EXISTS C:Sha256Sum
-      C:Sha256Sum >@P@/sum RAM:apkg-check
+      Search >RAM:apkg-faults RAM:apkg-check "missing "
+      Search >>RAM:apkg-faults RAM:apkg-check "changed "
+      C:Sha256Sum >@P@/sum RAM:apkg-faults
       Set >NIL: apkghere <@P@/sum ?
       If NOT "$apkgthere" EQ "$apkghere"
         Echo >>@LOG@ "The two lists are not the same."

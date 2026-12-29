@@ -1,0 +1,23 @@
+; A stick with one changed and one deleted system file, and the hard disk
+; installed from it (two-stage-installer, after stick and target): Finish's
+; comparison of the two. The same differences are no fault of the copy, though
+; the hard disk lacks the protection bits; one difference more is named.
+; guest-test.py --iso ISO --attach stick.img --attach-too hd.img, with step
+; from prepare.py.
+FailAt 21
+Stack 8388608
+Echo "started" >RESULTS:started
+Assign SYS: "AROS Live Drive:"
+MakeDir >NIL: AROS:System/apkg/progress
+Echo >AROS:System/apkg/progress/had-from-system "yes"
+Delete >NIL: AROS:System/apkg/differs QUIET
+Delete >NIL: AROS:System/apkg/finish.log QUIET
+Execute TESTINPUT:step AROS:
+Copy AROS:System/apkg/finish.log RESULTS:same.log
+Echo "CONTAINS there-are-differences same.log The new system has them the same way" >>RESULTS:results.txt
+Echo "LACKS the-same-differences-are-no-alarm same.log The two lists are not the same" >>RESULTS:results.txt
+Rename AROS:C/Which AROS:C/Which-aside
+Execute TESTINPUT:step AROS:
+Copy AROS:System/apkg/finish.log RESULTS:more.log
+Echo "CONTAINS one-more-is-named more.log The two lists are not the same" >>RESULTS:results.txt
+Echo "done" >RESULTS:done
