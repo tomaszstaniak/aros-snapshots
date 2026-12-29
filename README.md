@@ -50,7 +50,7 @@ Each distribution is independent. Its maintainer decides which snapshot to use a
 There are two ways to build a distribution:
 
 - [by hand](docs/distribution-by-hand.md), with apkg's public tools, curl and xorriso;
-- with the [distribution kit](kit/README.md) (Distribution Kit 1.0.0, at `https://github.com/tomaszstaniak/aros-snapshots/releases/download/kit-1.0.0/aros-distribution-kit-1.0.0.tar.gz`, with a `.sha256` file beside it), which does the same steps and checks from one configuration file. It is optional.
+- with the [distribution kit](kit/README.md) (Distribution Kit 1.0.1, at `https://github.com/tomaszstaniak/aros-snapshots/releases/download/kit-1.0.1/aros-distribution-kit-1.0.1.tar.gz`, with a `.sha256` file beside it), which does the same steps and checks from one configuration file. It is optional.
 
 Both are tested on Linux. See [making a distribution](docs/making-a-distribution.md) for the ten decisions of a first release.
 
@@ -63,7 +63,7 @@ Both are tested on Linux. See [making a distribution](docs/making-a-distribution
 | Revisions of a snapshot (`-r2`, `-r3`, ...) | A newer build of the snapshot's own part on the same AROS commit, which apkg takes as a newer system; the first one is r2 above |
 | Raspberry Pi AArch64 nightly snapshots (plain and SMP) | Built, tested in QEMU and published automatically every night when mainline has a new commit, after their tests passed; nobody has tried them on a real Pi |
 | Updating an installed PC distribution to a release on a newer snapshot | Tested in QEMU, including an update that skips a release: every changed, removed and new mainline file checked by SHA-256, the user's files, settings and applications kept |
-| Distribution Kit 1.0.0 | Published: builds the ISO, system channel and repository from one configuration file; the ISO has the update and repair commands and `SYS:S/Release`, and reference snapshots can be named. Systems made with kits 0.9.0-rc1 and 0.9.0-rc2 update from an ISO built with kit 1.0.0 the same way. The kit refuses an ISO whose apkg setup it does not know, with a message to use a newer kit |
+| Distribution Kit 1.0.1 | Published (1.0.1 fixes updates with two disks of one name and the installation from a USB stick whose system files were changed): builds the ISO, system channel and repository from one configuration file; the ISO has the update and repair commands and `SYS:S/Release`, and reference snapshots can be named. Systems made with kits 0.9.0-rc1 and 0.9.0-rc2 update from an ISO built with kit 1.0.0 the same way. The kit refuses an ISO whose apkg setup it does not know, with a message to use a newer kit |
 | Reference snapshots | Tooling ready; none published yet ([list](references/README.md)) |
 | apkg 1.0.0 (with PkgManager) | Published, from [arospkg](https://github.com/tomaszstaniak/arospkg) (its `engine/` drawer); the kit and the managed snapshot carry it. Nightlies 20261210 to 20261213 carry an earlier engine commit (20406a6). Users of arospkg 0.8.x keep using it: apkg 1.0 does not take over an arospkg 0.8 installation (`SYS:Packages/db`) |
 | Automatic system update through an update partition | Experimental prototype, tested in QEMU only |

@@ -11,6 +11,8 @@ current at it, with the next sequence number; nothing happens when no
 package has more than --keep builds. The archives stay where they are:
 the server removes them once no recent snapshot names them. Prints the
 digests of the snapshots before and after, as JSON.
+
+--without VERSION-REVISION also drops that build of aros-base.
 """
 import argparse, datetime, hashlib, importlib.machinery, importlib.util, json
 from pathlib import Path
@@ -37,6 +39,7 @@ def main():
     ap.add_argument('--id', required=True)
     ap.add_argument('--sign', required=True, type=Path)
     ap.add_argument('--apkg-source', required=True, type=Path)
+    ap.add_argument('--without', metavar='VERSION-REVISION')
     a = ap.parse_args()
     tool = load_channel_tool(a.apkg_source)
     engine = a.apkg_source / 'build/apkg'
@@ -65,6 +68,11 @@ def main():
         for group in groups.values():
             group.sort(key=version_key)
             dropped += group[:-a.keep] if len(group) > a.keep else []
+        for e in entries:
+            body = e['descriptor']['body']
+            if (body['name'] == 'aros-base' and f"{body['version']}-{body['revision']}" == a.without
+                    and not any(e is d for d in dropped)):
+                dropped.append(e)
         if not dropped:
             print(json.dumps({'before': old_digest, 'after': old_digest}))
             return

@@ -9,6 +9,7 @@ on:
   push:
     paths:
       - scripts/channel-publish.sh
+      - scripts/next-channel.sh
       - scripts/prune-channel.py
       - scripts/make-system-channel.py
       - scripts/make-channel-keys.sh
