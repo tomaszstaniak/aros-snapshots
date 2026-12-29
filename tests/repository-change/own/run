@@ -1,0 +1,27 @@
+; A system updated from 2.0 to 2.2 whose user accepted a key of their own and
+; added a repository (TESTINPUT:mine, copied to SYS:Mine).
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Set >NIL: repo <TESTINPUT:id ?
+Set >NIL: mine <TESTINPUT:mine-id ?
+Copy TESTINPUT:mine SYS:Mine ALL QUIET
+Execute TESTINPUT:capture mine-policy Execute TESTINPUT:trust TESTINPUT:mine-policy.json
+C:apkg >RESULTS:mine-add.txt *>RESULTS:mine-add-errors.txt source-add SYS:Packages Mine SYS:Mine $mine --yes
+C:apkg >RESULTS:sources-0.txt *>NIL: source-list SYS:Packages
+Echo "CONTAINS the-users-repository-is-listed sources-0.txt SYS:Mine" >>RESULTS:results.txt
+Copy SYS:Packages/.apkg/state RESULTS:state-0.txt
+Execute TESTINPUT:network
+Execute TESTINPUT:capture refused Execute S:apkg-approve-changes SYS: YES
+Echo "CONTAINS the-users-key-is-not-replaced refused.txt so nothing is changed" >>RESULTS:results.txt
+C:apkg >RESULTS:sources-1.txt *>NIL: source-list SYS:Packages
+Echo "CONTAINS the-users-repository-stays sources-1.txt SYS:Mine" >>RESULTS:results.txt
+Echo "LACKS nothing-was-added sources-1.txt $repo" >>RESULTS:results.txt
+; The way by hand: a list with all keys, then the command again.
+Execute TESTINPUT:capture all-policy Execute TESTINPUT:trust TESTINPUT:all-policy.json
+Execute TESTINPUT:capture accepted Execute S:apkg-approve-changes SYS: YES
+C:apkg >RESULTS:sources-2.txt *>NIL: source-list SYS:Packages
+Echo "CONTAINS both-1 sources-2.txt SYS:Mine" >>RESULTS:results.txt
+Echo "CONTAINS both-2 sources-2.txt repo.test:8123/b" >>RESULTS:results.txt
+C:apkg >NIL: flush SYS:
+Echo "done" >RESULTS:done

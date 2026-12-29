@@ -149,6 +149,7 @@ jobs:
           print(f"### The kit\n- {kit.name}: apkg {k['apkg_release']} (arospkg {k['apkg_commit'][:12]}), aros-snapshots {k['aros_snapshots'][:12]}")
           PY
           cp -R "$kit/example" my-distribution
+          "$GITHUB_WORKSPACE/tests/tools/example-with-addresses" my-distribution/distribution.toml
           keys=$("$kit/make-keys.sh" "$ROOT/offline-keys" | tail -n 1)
           echo "::add-mask::$keys"
           echo "DISTRIBUTION_KEYS=$keys" >> "$GITHUB_ENV"
@@ -253,6 +254,7 @@ jobs:
           # The snapshot's apkg setup: left out, the distribution's own made.
           setup = ('.apkg/', '.apkg-sources/', '.apkg-identity', 'Packages/', 'Packages.apkg-', 'System/apkg/',
                    'S/Release', 'S/SystemPolicy', 'S/apkg-update-system', 'S/apkg-repair-system', 'S/apkg-finish-install',
+                   'S/apkg-approve-changes', 'S/apkg-update-confirm', 'S/ApplicationsPolicy', 'Tools/UpdateSystem',
                    'Prefs/Env-Archive/SYS/Packages/apkg-setup', 'Tools/InstallAROS-Post-Install')
           # What distribution.toml puts in instead of the snapshot's (apkg_aros, pkgmanager_aros).
           replaced = {'C/apkg', 'Utilities/PkgManager'}
@@ -285,6 +287,7 @@ jobs:
         run: |
           m="$ROOT/maintainer"; cd "$m"
           cp -R "$KIT/example" minimal
+          "$GITHUB_WORKSPACE/tests/tools/example-with-addresses" minimal/distribution.toml
           python3 - minimal/distribution.toml <<'PY'
           import re, sys
           p = sys.argv[1]; s = open(p).read()

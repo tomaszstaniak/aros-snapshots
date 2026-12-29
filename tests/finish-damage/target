@@ -1,0 +1,6 @@
+; TGT: names the installed disk beside the boot ISO. InstallAROS names its
+; system volume AROS (the acceptance test reaches it the same way); the
+; boot ISO's own volume has another name. A device name that does not
+; exist would stop the script with a requester, so none is tried.
+Assign TGT: DISMOUNT >NIL:
+Assign TGT: AROS:

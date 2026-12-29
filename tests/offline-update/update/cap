@@ -1,0 +1,11 @@
+; The part of capture that runs in the background. What Execute runs may have
+; keys of its own; this script's are gone after it, so the name is kept.
+.KEY name/A,line/A/F
+.BRA {
+.KET }
+FailAt 21
+Set capname {name}
+{line}
+Set result $RC
+Echo "status=$result."
+Echo >RAM:cap-$capname "done"

@@ -95,7 +95,10 @@ fetched from it and checked, and fetches it again next time.
 
 The system itself, together with apkg and PkgManager, is updated from the
 boot ISO of the distribution's newer version. Start it with your installed
-disk attached (here `DH0:`) and type in a Shell
+disk attached and open `Tools/UpdateSystem` (on ISOs built with kit 1.1.0 or
+later). It asks where the release is and which disk to update, and *Repair*
+puts back damaged system files. No network is needed when the ISO holds the
+release. The same in a Shell, for the disk `DH0:`:
 
 ```text
 Execute S:apkg-update-system DH0:
@@ -109,6 +112,10 @@ full disk, and run it again. If the machine stops in the middle, run the
 same command again; apkg finishes or undoes the change it had started.
 Your settings, your software sources, your own files and libraries, and
 the applications you installed stay.
+
+If the distribution has a new software repository, or moved it, the updated
+system takes that over when you say so: `Execute S:apkg-approve-changes SYS:`
+shows each change and asks.
 
 **Settings > System Updates...** in PkgManager (also **Preferences >
 System Updates**) shows the system's distribution, version, AROS build and

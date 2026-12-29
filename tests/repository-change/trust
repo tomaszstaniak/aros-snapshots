@@ -1,0 +1,11 @@
+; Accepts the trust policy FILE for SYS:Packages, as its user would after
+; reading it.
+.KEY file/A
+.BRA {
+.KET }
+FailAt 21
+C:apkg >NIL: *>T:trust policy SYS:Packages {file}
+Set >NIL: digest <T:trust ?
+Cut >T:trust "$digest" WORD 8-8
+Set >NIL: digest <T:trust ?
+C:apkg policy SYS:Packages {file} --confirm $digest

@@ -70,6 +70,7 @@ jobs:
         run: |
           d="$ROOT/example"
           cp -R examples/distribution "$d"
+          tests/tools/example-with-addresses "$d/distribution.toml"
           "$GITHUB_WORKSPACE/scripts/fetch-apkg.sh" "$d/apkg" "${{ inputs.apkg_ref }}" >/dev/null && cd "$d/apkg"
           echo "apkg $(git rev-parse --short HEAD)" >> "$GITHUB_STEP_SUMMARY"
           make -s build/apkg

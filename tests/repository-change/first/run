@@ -1,0 +1,36 @@
+; The system updated to 2.1, started from its disk. TESTINPUT:id is the
+; repository's channel.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Set >NIL: repo <TESTINPUT:id ?
+C:apkg >RESULTS:sources-0.txt *>NIL: source-list SYS:Packages
+Echo "LACKS update-adds-nothing-by-itself sources-0.txt $repo" >>RESULTS:results.txt
+Echo "CONTAINS aros-packages-is-there sources-0.txt apkg.cc" >>RESULTS:results.txt
+Copy SYS:Packages/.apkg/state RESULTS:state-0.txt
+; Nobody answers.
+Execute TESTINPUT:capture refused Execute S:apkg-approve-changes SYS:
+Echo "CONTAINS new-publisher-is-shown refused.txt Grant " >>RESULTS:results.txt
+Echo "CONTAINS no-answer-is-no refused.txt Not approved; nothing was changed." >>RESULTS:results.txt
+C:apkg >RESULTS:sources-1.txt *>NIL: source-list SYS:Packages
+Echo "LACKS refused-adds-nothing sources-1.txt $repo" >>RESULTS:results.txt
+; Approved, but the repository cannot be reached.
+Execute TESTINPUT:capture offline Execute S:apkg-approve-changes SYS: YES
+Echo "CONTAINS offline-is-explained offline.txt cannot be read" >>RESULTS:results.txt
+C:apkg >RESULTS:sources-2.txt *>NIL: source-list SYS:Packages
+Echo "LACKS offline-adds-nothing sources-2.txt $repo" >>RESULTS:results.txt
+Execute TESTINPUT:network
+Execute TESTINPUT:capture accepted Execute S:apkg-approve-changes SYS: YES
+Echo "CONTAINS key-is-not-asked-twice accepted.txt no new publisher" >>RESULTS:results.txt
+C:apkg >RESULTS:sources-3.txt *>NIL: source-list SYS:Packages
+Echo "CONTAINS repository-is-added sources-3.txt repo.test:8123/a" >>RESULTS:results.txt
+Echo "CONTAINS aros-packages-stays sources-3.txt apkg.cc" >>RESULTS:results.txt
+C:apkg >RESULTS:install.txt *>RESULTS:install-errors.txt source-install SYS:Packages welcome --yes
+C:apkg >RESULTS:welcome.txt *>NIL: verify SYS:Packages welcome --strict
+Echo "STATUS its-application-is-installed welcome.txt ok" >>RESULTS:results.txt
+Execute TESTINPUT:capture again Execute S:apkg-approve-changes SYS: YES
+Echo "CONTAINS second-run-has-nothing-to-do again.txt is there with the address of this release" >>RESULTS:results.txt
+C:apkg >RESULTS:apps.txt *>NIL: verify SYS:Packages --all --strict
+Echo "STATUS applications-verify apps.txt ok" >>RESULTS:results.txt
+C:apkg >NIL: flush SYS:
+Echo "done" >RESULTS:done

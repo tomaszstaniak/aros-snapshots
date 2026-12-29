@@ -43,6 +43,24 @@ system's package, and the update removes it unless the user has changed it.
 **Your logo in Fastfetch.** The README shows it under "Customising your
 distribution", and `example/` has it.
 
+**Updates without a server.** A distribution without `system_source` now has its
+release on the boot ISO, and `Tools/UpdateSystem` on the ISO updates or repairs an
+installed system in windows. If your `system_source` was never a real address,
+take the line out. The README explains it under "How installed systems are
+updated".
+
+**Your repository can change.** A new `[repository]`, or a new address for it, no
+longer stops system updates. The README explains it under "Adding or changing
+your repository".
+
+**Versions are checked first.** A version apkg cannot order, such as `2.0 RC1`,
+stops the build with a proposal (`2.0-rc1`). `display_version` is for people.
+
+**Sample addresses are refused** in a release build. `--test-build` accepts them.
+
+**A quicker end of the installation.** The applications are checked in one pass,
+and `finish.log` lists the files only when something does not match.
+
 **Shorter paths.** New installations have `SYS:Packages/dockbar/Dockbar`, as
 with apkg 0.8. Kit 1.0.0 and the first candidates of 1.1 installed
 `SYS:Packages/dockbar/Dockbar/Dockbar`. Look for the long paths in your

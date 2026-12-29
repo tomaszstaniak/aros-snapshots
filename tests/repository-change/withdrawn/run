@@ -1,0 +1,22 @@
+; The system updated to 2.3, which has no repository. No network.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute TESTINPUT:capture refused Execute S:apkg-approve-changes SYS:
+C:apkg >RESULTS:sources-0.txt *>NIL: source-list SYS:Packages
+Echo "CONTAINS no-answer-keeps-it sources-0.txt repo.test:8123/b" >>RESULTS:results.txt
+Execute TESTINPUT:capture accepted Execute S:apkg-approve-changes SYS: YES
+C:apkg >RESULTS:sources-1.txt *>NIL: source-list SYS:Packages
+Echo "LACKS repository-is-off-the-list sources-1.txt repo.test" >>RESULTS:results.txt
+Echo "CONTAINS aros-packages-stays sources-1.txt apkg.cc" >>RESULTS:results.txt
+Echo "damaged" >SYS:Packages/welcome/Welcome.txt
+C:apkg >RESULTS:repair.txt *>RESULTS:repair-errors.txt repair SYS:Packages welcome --yes
+C:apkg >RESULTS:welcome.txt *>NIL: verify SYS:Packages welcome --strict
+Echo "STATUS its-application-can-be-repaired welcome.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:remove.txt *>RESULTS:remove-errors.txt remove SYS:Packages welcome --yes
+C:apkg >RESULTS:list.txt *>NIL: list SYS:Packages
+Echo "LACKS its-application-can-be-removed list.txt welcome" >>RESULTS:results.txt
+C:apkg >RESULTS:apps.txt *>NIL: verify SYS:Packages --all --strict
+Echo "STATUS applications-verify apps.txt ok" >>RESULTS:results.txt
+C:apkg >NIL: flush SYS:
+Echo "done" >RESULTS:done

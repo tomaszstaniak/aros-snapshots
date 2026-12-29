@@ -1,0 +1,18 @@
+; Puts apkg's records on TARGET back into its seed, as InstallAROS leaves
+; them when no post-install step ran, and makes the first start finish
+; them again. What a user put beside them stays.
+.KEY target/A
+.BRA {
+.KET }
+; {target}.apkg is the volume's whole apkg home: both roots' data drawers
+; (roots/) go with it into seed/system.
+Rename {target}Packages/.apkg {target}System/apkg/seed/apps QUIET
+Rename {target}Packages {target}System/apkg/seed/Packages QUIET
+Rename {target}.apkg {target}System/apkg/seed/system QUIET
+If EXISTS {target}System/apkg/finished
+  Delete {target}System/apkg/finished QUIET
+EndIf
+If EXISTS {target}System/apkg/finish.log
+  Delete {target}System/apkg/finish.log QUIET
+EndIf
+Echo "SYS:System/apkg" >{target}Prefs/Env-Archive/SYS/Packages/apkg-setup

@@ -3,22 +3,34 @@
 # scripts/make-distribution.py (docs/making-a-distribution.md).
 
 name = "Example AROS"
+# Numbers with dots; before a final version -test1, -preview1 or -rc1 after
+# them (2.0-rc1, then 2.0). The same version again needs revision = 2.
+# display_version is only shown to people.
 version = "1.0"
+# display_version = "1.0 Aurora"
 # The system it is made from: a release of github.com/tomaszstaniak/aros-snapshots.
 snapshot = "snapshot-20261213-ac8f8469"
 
 # Made once with scripts/make-channel-keys.sh; never in git (.gitignore).
 keys = "keys"
-# Your system channel (aros-base and apkg), written here. Publish it at
-# system_source; installed systems update from there.
+# Your system channel (aros-base and apkg), written here. Keep it: the next
+# release is added to it.
 channel = "channel"
-system_source = "https://example.org/example-aros/system/pc-x86_64"
+# How installed systems get your next release. Without the line below: from
+# its boot ISO, which then holds the release (start the ISO, then Tools/
+# UpdateSystem); no server is needed. To offer it over the network, publish
+# `channel` and write its address here; with local_updates = true as well,
+# the ISO holds the release too.
+# system_source = "https://your-server/system/pc-x86_64"
+# local_updates = true
 
 # Your files over the snapshot's: a theme, a file of your own and a drawer
 # of your own at the top of SYS: (Documentation), which the installation
 # copies too.
 # overlay/Packages/dockbar holds settings for Dockbar, which is installed
 # below: the distribution's own dock instead of Dockbar's first one.
+# overlay/Prefs/Env-Archive holds the settings with which Limpet shows the
+# distribution's logo with Fastfetch in every new window.
 overlay = "overlay"
 
 # The apkg engine (engine/ of github.com/tomaszstaniak/arospkg) for the
@@ -29,7 +41,9 @@ apkg_aros = "bin/apkg"
 pkgmanager_aros = "bin/PkgManager"
 
 # Your own software repository: your packages, signed with your keys.
-# Publish `directory` at `endpoint` before you build the ISO.
+# Publish `directory` at `endpoint` before you build the ISO. The address
+# below is a sample: only a --test-build accepts it. Without a repository of
+# your own take this section and "welcome" at the end out.
 [repository]
 name = "Example AROS"
 # publisher = "Example team"   # optional: shown to people who add the repository

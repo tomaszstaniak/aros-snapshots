@@ -135,6 +135,7 @@ jobs:
           fi
           tar -xzf kit.tar.gz; kit=$(echo "$m"/kit/aros-distribution-kit-*/ | sed 's#/$##'); (cd "$kit" && sha256sum -c --quiet SHA256SUMS)
           cd "$m"; cp -R "$kit/example" my-distribution; d=my-distribution
+          "$GITHUB_WORKSPACE/tests/tools/example-with-addresses" $d/distribution.toml
           sed -i "s/^snapshot = .*/snapshot = \"${{ inputs.first }}\"/" $d/distribution.toml
           printf 'Notes that release 1.1 drops.\n' > $d/overlay/S/Example-Notes
           mkdir -p $d/packages/Hello

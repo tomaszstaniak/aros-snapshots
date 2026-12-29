@@ -1,0 +1,10 @@
+#!/bin/bash
+# example-with-addresses DISTRIBUTION.TOML: the example for a test that plays
+# example.org itself. Its system channel is published there too, and
+# test_build allows the sample addresses, which a release build refuses.
+set -e
+f=$1
+grep -q '^test_build' "$f" || { printf 'test_build = true\n'; cat "$f"; } > "$f.new" && mv "$f.new" "$f"
+sed -i.old 's|^# system_source = .*|system_source = "https://example.org/example-aros/system/pc-x86_64"|' "$f"
+rm -f "$f.old"
+grep -q '^system_source = ' "$f"

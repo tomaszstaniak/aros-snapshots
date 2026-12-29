@@ -36,7 +36,7 @@ start the new ISO with that installed disk attached and type in a Shell
 Execute S:apkg-update-system DH0:
 ```
 
-It ends with status 0. After a restart, `Type SYS:S/Release` shows the new
+or open `Tools/UpdateSystem`. It ends with status 0. After a restart, `Type SYS:S/Release` shows the new
 version. That is what your users do.
 
 ## What users get
@@ -51,8 +51,10 @@ version. That is what your users do.
 
 ## Rules that keep updates working
 
-- Build with the same keys every time. Installed systems trust only the
-  keys and the trust policy they were built with.
+- Build with the same keys every time, and with `--previous`. Installed
+  systems trust only the keys they know.
+- A new repository, or a new address of yours, reaches installed systems when
+  their users run `Execute S:apkg-approve-changes SYS:` after the update.
 - `publish.sh` adds files and never deletes any, and publishes `current`
   last. The kit calls it in that order.
 - The system is updated from the boot medium, not while it runs.

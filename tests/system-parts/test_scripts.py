@@ -175,13 +175,13 @@ class Scripts(unittest.TestCase):
     def test_every_part_is_verified_and_repaired(self):
         (self.tree / 'S').mkdir()
         c = {'name': 'Example', 'system_source': 'https://example.org/x'}
-        m.write_system_commands(self.tree, c, '0' * 32, ['aros-base-games'], True)
+        m.write_system_commands(self.tree, c, '0' * 32, ['aros-base-games'], True, [])
         update, repair = ((self.tree / f'S/apkg-{n}-system').read_text() for n in ('update', 'repair'))
-        self.assertEqual(update.count('channel-update'), 1)
+        self.assertEqual([l.split()[5] for l in update.splitlines() if l.startswith('C:apkg channel-update')], ['apkg', 'aros-base'])
         self.assertEqual([l.split()[5] for l in repair.splitlines() if l.startswith('C:apkg channel-update')],
                          ['aros-base', 'aros-base-games', 'apkg'])
-        self.assertTrue(repair.rstrip().endswith('verify {target} --all --strict'))
-        self.assertIn('{target}System/apkg/progress/check verify {target} aros-base-games',
+        self.assertTrue(repair.rstrip().endswith('verify "$apkgto" --all --strict'))
+        self.assertIn('C:apkg >RAM:apkg-check verify {target} aros-base-games',
                       m.VERIFY_PART.format(part='aros-base-games', drawer=m.SETUP_DRAWER, strict=' --strict', progress=''))
 
     def test_long_steps_say_what_they_do_when_apkg_can(self):
@@ -190,10 +190,10 @@ class Scripts(unittest.TestCase):
         c = {'name': 'Example', 'system_source': 'https://example.org/x'}
         for usage, option in ((b'usage\n', False), (b'usage\n  --progress    say what is done\n', True)):
             (self.tree / 'C/apkg').write_bytes(usage)
-            m.write_system_commands(self.tree, c, '0' * 32, ['aros-base-games'], True)
+            m.write_system_commands(self.tree, c, '0' * 32, ['aros-base-games'], True, [])
             for name in ('update', 'repair'):
                 lines = [l for l in (self.tree / f'S/apkg-{name}-system').read_text().splitlines()
-                         if l.startswith('C:apkg ')]
+                         if l.startswith(('C:apkg channel-update ', 'C:apkg verify '))]
                 self.assertTrue(lines)
                 self.assertEqual([l.endswith(' --progress') for l in lines], [option] * len(lines))
 

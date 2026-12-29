@@ -1,0 +1,12 @@
+; On the boot ISO of a newer release, the installed disk attached. The update
+; must not depend on the repository of the release.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute TESTINPUT:capture update Execute S:apkg-update-system AROS:
+Echo "CONTAINS update-returns-0 update.txt status=0." >>RESULTS:results.txt
+C:apkg >RESULTS:verify.txt *>RESULTS:verify-errors.txt verify AROS: --all --strict
+Echo "STATUS system-verifies verify.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:sources.txt *>NIL: source-list AROS:Packages
+C:apkg >NIL: flush AROS:
+Echo "done" >RESULTS:done

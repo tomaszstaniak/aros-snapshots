@@ -1,0 +1,69 @@
+; On the boot ISO, with a disk installed from it beside it (TGT:): Finish
+; after different kinds of damage. A system file that is missing or was
+; written badly stops it with the file named and everything put back; an
+; application's bad file is repaired; AROS's own font cache is no fault.
+; guest-test.py --iso ISO --attach hd.img --tests tests/finish-damage
+FailAt 21
+Stack 8388608
+Echo "started" >RESULTS:started
+Execute TESTINPUT:target
+; Nothing is wrong. The log then has no line for every file.
+Execute TESTINPUT:putback TGT:
+Execute SYS:System/apkg/Finish TGT:
+Copy TGT:System/apkg/finish.log RESULTS:clean.log
+Echo "CONTAINS clean-finishes clean.log Finished: apkg manages TGT:" >>RESULTS:results.txt
+Echo "CONTAINS clean-system-is-checked clean.log The system: every file matches its package." >>RESULTS:results.txt
+Echo "CONTAINS clean-applications-are-checked clean.log The applications: every file matches its package." >>RESULTS:results.txt
+Echo "LACKS clean-log-is-short clean.log ok C/Which" >>RESULTS:results.txt
+; Another font cache, then none.
+Execute TESTINPUT:putback TGT:
+Echo "changed" >TGT:Fonts/fontcache
+Execute SYS:System/apkg/Finish TGT:
+Copy TGT:System/apkg/finish.log RESULTS:fontcache.log
+Echo "CONTAINS fontcache-is-no-fault fontcache.log Finished: apkg manages TGT:" >>RESULTS:results.txt
+If EXISTS TGT:Packages/limpet
+  Echo "PASS fontcache-keeps-the-applications" >>RESULTS:results.txt
+Else
+  Echo "FAIL fontcache-keeps-the-applications" >>RESULTS:results.txt
+EndIf
+; A system file is missing.
+Execute TESTINPUT:putback TGT:
+Rename TGT:C/Which TGT:C/Which-aside
+Execute SYS:System/apkg/Finish TGT:
+Copy TGT:System/apkg/finish.log RESULTS:missing.log
+Echo "CONTAINS missing-is-named missing.log missing C/Which" >>RESULTS:results.txt
+Echo "CONTAINS missing-stops-it missing.log Not finished; the seed is kept" >>RESULTS:results.txt
+If EXISTS TGT:System/apkg/seed/Packages/limpet
+  Echo "PASS missing-puts-everything-back" >>RESULTS:results.txt
+Else
+  Echo "FAIL missing-puts-everything-back" >>RESULTS:results.txt
+EndIf
+; The file is back: the same command finishes.
+Rename TGT:C/Which-aside TGT:C/Which
+Delete TGT:System/apkg/finish.log QUIET
+Execute SYS:System/apkg/Finish TGT:
+Copy TGT:System/apkg/finish.log RESULTS:restored.log
+Echo "CONTAINS restored-finishes restored.log Finished: apkg manages TGT:" >>RESULTS:results.txt
+; A system file was written badly.
+Execute TESTINPUT:putback TGT:
+Protect TGT:C/Which +rwed QUIET
+Echo "bad" >TGT:C/Which
+Execute SYS:System/apkg/Finish TGT:
+Copy TGT:System/apkg/finish.log RESULTS:bad.log
+Echo "CONTAINS bad-write-is-named bad.log changed C/Which" >>RESULTS:results.txt
+Echo "CONTAINS bad-write-stops-it bad.log Not finished; the seed is kept" >>RESULTS:results.txt
+Copy SYS:C/Which TGT:C/Which CLONE QUIET
+Delete TGT:System/apkg/finish.log QUIET
+; An application's file is damaged after the copy: found and repaired.
+Echo >ENV:apkgfinishreset-hook "Echo >TGT:Packages/welcome/Welcome.txt damaged"
+SetEnv apkgfinishreset renew
+Execute SYS:System/apkg/Finish TGT:
+UnSetEnv apkgfinishreset
+Copy TGT:System/apkg/finish.log RESULTS:app.log
+Echo "CONTAINS bad-application-is-named app.log The files of welcome do not match its package" >>RESULTS:results.txt
+Echo "CONTAINS bad-application-is-repaired app.log Finished: apkg manages TGT:" >>RESULTS:results.txt
+C:apkg >RESULTS:apps.txt *>NIL: verify TGT:Packages --all --strict
+Echo "STATUS applications-verify apps.txt ok" >>RESULTS:results.txt
+C:apkg >NIL: flush AROS:
+Assign TGT: DISMOUNT >NIL:
+Echo "done" >RESULTS:done

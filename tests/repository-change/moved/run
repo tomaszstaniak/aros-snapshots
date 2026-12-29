@@ -1,0 +1,28 @@
+; The system updated to 2.2: the repository has the same keys and another
+; address.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute TESTINPUT:capture offline Execute S:apkg-approve-changes SYS: YES
+Echo "CONTAINS offline-is-explained offline.txt so the old one stays" >>RESULTS:results.txt
+C:apkg >RESULTS:sources-0.txt *>NIL: source-list SYS:Packages
+Echo "CONTAINS offline-keeps-the-old-address sources-0.txt repo.test:8123/a" >>RESULTS:results.txt
+Execute TESTINPUT:network
+Execute TESTINPUT:capture refused Execute S:apkg-approve-changes SYS:
+C:apkg >RESULTS:sources-1.txt *>NIL: source-list SYS:Packages
+Echo "CONTAINS no-answer-keeps-the-old-address sources-1.txt repo.test:8123/a" >>RESULTS:results.txt
+Execute TESTINPUT:capture accepted Execute S:apkg-approve-changes SYS: YES
+C:apkg >RESULTS:sources-2.txt *>NIL: source-list SYS:Packages
+Echo "CONTAINS new-address-is-listed sources-2.txt repo.test:8123/b" >>RESULTS:results.txt
+Echo "LACKS old-address-is-gone sources-2.txt repo.test:8123/a" >>RESULTS:results.txt
+Echo "CONTAINS aros-packages-stays sources-2.txt apkg.cc" >>RESULTS:results.txt
+; Cut off between taking the old address off and adding the new one.
+C:apkg >NIL: source-remove SYS:Packages "Example AROS" --yes
+Execute TESTINPUT:capture resumed Execute S:apkg-approve-changes SYS: YES
+C:apkg >RESULTS:sources-3.txt *>NIL: source-list SYS:Packages
+Echo "CONTAINS second-run-finishes-it sources-3.txt repo.test:8123/b" >>RESULTS:results.txt
+C:apkg >RESULTS:refresh.txt *>RESULTS:refresh-errors.txt source-refresh SYS:Packages
+C:apkg >RESULTS:apps.txt *>NIL: verify SYS:Packages --all --strict
+Echo "STATUS applications-verify apps.txt ok" >>RESULTS:results.txt
+C:apkg >NIL: flush SYS:
+Echo "done" >RESULTS:done

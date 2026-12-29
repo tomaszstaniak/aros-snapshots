@@ -1,0 +1,16 @@
+A distribution that gets a repository after its first release, moves it to
+another address and takes it out: 2.0 without [repository], 2.1 with one, 2.2
+with another endpoint, 2.3 with [[withdrawn_sources]]. 2.0 may be built with an
+earlier kit (1.1.0-rc7 was used); its system does not know the commands of 1.1.
+
+The addresses are http://repo.test:8123/a and /b. The network step maps
+repo.test to 10.0.2.2, the machine QEMU runs on, where a web server on port
+8123 serves the published drawers. The build needs the same name.
+
+1. Build and publish the four releases, each with --previous; install 2.0.
+2. prepare.py OUT21 OUT22 KIT KEYS DIR writes the media of the steps to DIR.
+3. For each release: guest-test.py --iso ISO --attach hd.img --tests DIR/update,
+   then install-test.py --run-on-disk hd.img --tests-input DIR/STEP
+   --nic rtl8139 with first (2.1), moved (2.2) and withdrawn (2.3).
+4. A second copy of the installed 2.0: update it to 2.2 and run DIR/own. Its
+   user has a repository and a key of their own.

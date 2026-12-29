@@ -1,0 +1,58 @@
+; On the boot ISO of release 1.1, the installed disk (AROS:) attached.
+; TESTINPUT: is the tests' medium.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Copy SYS:S/Release RESULTS:release-iso.txt
+Echo "LACKS no-sample-address-in-the-release release-iso.txt example.org" >>RESULTS:results.txt
+Echo "CONTAINS the-release-names-the-iso release-iso.txt the boot ISO of a newer release" >>RESULTS:results.txt
+; Another distribution's keys: refused, with a word on what to do.
+MakeDir RAM:medium RAM:medium/S
+Copy TESTINPUT:foreign-policy.json RAM:medium/S/SystemPolicy
+Assign SYS: RAM:medium
+Execute TESTINPUT:capture foreign Execute S:apkg-update-system AROS: CHANNEL=TESTINPUT:damaged
+Assign SYS: CD0:
+Echo "CONTAINS other-keys-are-refused foreign.txt status=17." >>RESULTS:results.txt
+Echo "CONTAINS other-keys-are-explained foreign.txt apkg-approve-changes AROS:" >>RESULTS:results.txt
+; Damaged media.
+Execute TESTINPUT:capture damaged Execute S:apkg-update-system AROS: CHANNEL=TESTINPUT:damaged
+Echo "LACKS a-damaged-archive-is-refused damaged.txt status=0." >>RESULTS:results.txt
+Execute TESTINPUT:capture changed Execute S:apkg-update-system AROS: CHANNEL=TESTINPUT:changed
+Echo "LACKS a-changed-list-is-refused changed.txt status=0." >>RESULTS:results.txt
+; Not an installed system, the running one, a disk that is not there.
+Execute TESTINPUT:capture other Execute S:apkg-update-system RESULTS:
+Echo "LACKS another-disk-is-refused other.txt status=0." >>RESULTS:results.txt
+If EXISTS RESULTS:.apkg
+  Echo "FAIL another-disk-is-left-alone" >>RESULTS:results.txt
+Else
+  Echo "PASS another-disk-is-left-alone" >>RESULTS:results.txt
+EndIf
+Execute TESTINPUT:capture running Execute S:apkg-update-system SYS:
+Echo "LACKS the-running-system-is-refused running.txt status=0." >>RESULTS:results.txt
+Echo "CONTAINS the-running-system-is-explained running.txt is the system that is running" >>RESULTS:results.txt
+C:apkg >RESULTS:before.txt *>RESULTS:before-errors.txt verify AROS: aros-base --strict
+Echo "VERIFY nothing-was-changed-until-now before.txt aros-base 1.0" >>RESULTS:results.txt
+; The release on this ISO. No network is up.
+Date >RESULTS:dates.txt
+Execute TESTINPUT:capture update Execute S:apkg-update-system AROS:
+Date >>RESULTS:dates.txt
+Echo "CONTAINS update-returns-0 update.txt status=0." >>RESULTS:results.txt
+Echo "CONTAINS update-comes-from-the-iso update.txt from SYS:SystemUpdate" >>RESULTS:results.txt
+C:apkg >RESULTS:verify.txt *>RESULTS:verify-errors.txt verify AROS: aros-base --strict
+Echo "VERIFY release-1.1-is-there verify.txt aros-base 1.1" >>RESULTS:results.txt
+; Damage, then the repair from the ISO.
+Protect AROS:C/Which +rwed QUIET
+Protect AROS:C/Version +rwed QUIET
+Delete >NIL: AROS:C/Which QUIET
+Echo >AROS:C/Version "damaged"
+Execute TESTINPUT:capture repair Execute S:apkg-repair-system AROS:
+Date >>RESULTS:dates.txt
+Echo "CONTAINS repair-returns-0 repair.txt status=0." >>RESULTS:results.txt
+C:apkg >RESULTS:repaired.txt *>RESULTS:repaired-errors.txt verify AROS: --all --strict
+Echo "STATUS repaired-system-verifies repaired.txt ok" >>RESULTS:results.txt
+; Nothing here changes the repositories, and there is nothing to approve.
+Execute TESTINPUT:capture changes Execute S:apkg-approve-changes AROS: YES
+Echo "CONTAINS no-keys-to-approve changes.txt nothing to approve" >>RESULTS:results.txt
+Echo "CONTAINS no-publisher-to-approve changes.txt no new publisher" >>RESULTS:results.txt
+C:apkg >NIL: flush AROS:
+Echo "done" >RESULTS:done

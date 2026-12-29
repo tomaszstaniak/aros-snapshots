@@ -102,7 +102,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import channel_parts, file_names, iso_remove, system_parts
+import channel_parts, file_names, iso_remove, system_parts, updates
 make_system_channel = importlib.import_module('make-system-channel')
 # Where snapshots and reference snapshots are published, and the index of
 # reference snapshots. The environment can name other places (tests).
@@ -140,6 +140,8 @@ NOT_INSTALLABLE = {'arospkg': 'it is the apkg 0.8 client, and this system has ap
                               'as C:apkg and Utilities/PkgManager'}
 # Addresses that do not stay: never written into an image.
 TEMPORARY_HOSTS = ('on-forge.com',)
+# Addresses for documentation (RFC 2606), as the kit's example has them.
+SAMPLE_HOSTS = ('example.org', 'example.com', 'example.net', 'example')
 # The form of the apkg setup an ISO comes with, as SYS:System/apkg/format
 # names it (none: 1, the first snapshots with apkg set up). An ISO with a
 # higher one was made by newer scripts than these.
@@ -469,14 +471,17 @@ If EXISTS @P@/had-from-system
     Echo >>@LOG@ "The applications could not be set up again from their files (see above)."
     Skip undo
   EndIf
-  C:apkg >>@LOG@ verify {{target}}Packages --all{strict}{progress}
+  C:apkg >RAM:apkg-check verify {{target}}Packages --all{strict}{progress}
   If $RC GT 0 VAL
+    Type >>@LOG@ RAM:apkg-check
     Echo >>@LOG@ "The files of the applications do not match their packages (see above)."
     Skip undo
   EndIf
 Else
 {verify_apps}
 EndIf
+
+Delete >NIL: RAM:apkg-check QUIET
 
 ; Everything is in place and verifies. The record of that goes to the disk
 ; before anything is cleaned up: until it is there, the next start takes
@@ -708,30 +713,34 @@ Echo >>@LOG@ "Root identity: the boot ISO's is kept (this apkg has no root-renew
 # by digest, of one file name so that the output holds nothing else), the
 # installation is finished and Report tells the user to look. The digest goes
 # through a file: the Shell does not replace a script's key in backquotes, so
-# `C:Sha256Sum {target}...` looked for a file of that name.
-VERIFY_PART = """C:apkg >@P@/check verify {{target}} {part}{strict}{progress}
+# `C:Sha256Sum {target}...` looked for a file of that name. The list of files,
+# a line for each, is kept in memory; it goes into finish.log, on the disk
+# that is being installed, only when something in it does not match.
+VERIFY_PART = """C:apkg >RAM:apkg-check verify {{target}} {part}{strict}{progress}
 Set apkgcheck $RC
-Type >>@LOG@ @P@/check
-If $apkgcheck GT 0 VAL
+If NOT $apkgcheck GT 0 VAL
+  Echo >>@LOG@ "{part}: every file matches its package."
+Else
+  Type >>@LOG@ RAM:apkg-check
   If NOT EXISTS @P@/had-from-system
     Echo >>@LOG@ "The system files do not match the package {part} (see the lines above)."
     Skip undo
   EndIf
   If NOT "{{target}}" EQ "SYS:"
     If EXISTS C:Sha256Sum
-      C:Sha256Sum >@P@/sum @P@/check
+      C:Sha256Sum >@P@/sum RAM:apkg-check
       Set >NIL: apkgthere <@P@/sum ?
     EndIf
     Echo >>@LOG@ "The same check of the system this one was installed from:"
-    C:apkg >@P@/check verify SYS: {part}{strict}{progress}
+    C:apkg >RAM:apkg-check verify SYS: {part}{strict}{progress}
     Set apkgcheck $RC
-    Type >>@LOG@ @P@/check
+    Type >>@LOG@ RAM:apkg-check
     If NOT $apkgcheck GT 0 VAL
       Echo >>@LOG@ "The system files do not match the package {part}, but they do on SYS: (see the lines above): they were not copied whole."
       Skip undo
     EndIf
     If EXISTS C:Sha256Sum
-      C:Sha256Sum >@P@/sum @P@/check
+      C:Sha256Sum >@P@/sum RAM:apkg-check
       Set >NIL: apkghere <@P@/sum ?
       If NOT "$apkgthere" EQ "$apkghere"
         Echo >>@LOG@ "The two lists are not the same."
@@ -742,13 +751,29 @@ If $apkgcheck GT 0 VAL
   Echo "Some system files are not as the package {part} has them; finish.log names them"
   Echo >>@LOG@ "Files of {part} were changed or deleted on the system this one was installed from. The new system has them the same way."
 EndIf"""
+# From the boot medium the whole system is checked by one run of apkg, which
+# reads its records once. Only when that finds something is each package looked
+# at on its own. A system installed from a used one is always checked by
+# package: its user may have changed files, and that is no fault.
+VERIFY_SYSTEM = """Set apkgcheck 1
+If NOT EXISTS @P@/had-from-system
+  C:apkg >RAM:apkg-check verify {{target}} --all{strict}{progress}
+  Set apkgcheck $RC
+  If NOT $apkgcheck GT 0 VAL
+    Echo >>@LOG@ "The system: every file matches its package."
+  EndIf
+EndIf
+If $apkgcheck GT 0 VAL
+{each}
+EndIf"""
 # Every preinstalled application is verified; one that does not verify
 # (InstallAROS left out its protection bits) is repaired from what its
 # root keeps, offline, and verified again. Repair replaces only files of
 # the package's signed list; configuration a user changed and files of
 # their own stay.
-VERIFY_APP = """C:apkg >>@LOG@ verify {{target}}Packages {app}{strict}{progress}
+VERIFY_APP = """C:apkg >RAM:apkg-check verify {{target}}Packages {app}{strict}{progress}
 If $RC GT 0 VAL
+  Type >>@LOG@ RAM:apkg-check
   Echo >>@LOG@ "The files of {app} do not match its package (see above). Repairing it."
   @RESET:repair@
   C:apkg >>@LOG@ repair {{target}}Packages {app} --yes{progress}
@@ -760,6 +785,23 @@ If $RC GT 0 VAL
     Echo >>@LOG@ "The files of {app} still do not match its package after the repair (see above)."
     Skip undo
   EndIf
+Else
+  Echo >>@LOG@ "{app}: every file matches its package."
+EndIf"""
+# Copied from the boot medium with their protection bits (progress/copy-named)
+# the applications are as they should be, and one run of apkg reads them all.
+# Only when that finds something, or when they are InstallAROS's own copy, is
+# each looked at on its own.
+VERIFY_APPS = """Set apkgcheck 1
+If EXISTS @P@/copy-named
+  C:apkg >RAM:apkg-check verify {{target}}Packages --all{strict}{progress}
+  Set apkgcheck $RC
+  If NOT $apkgcheck GT 0 VAL
+    Echo >>@LOG@ "The applications: every file matches its package."
+  EndIf
+EndIf
+If $apkgcheck GT 0 VAL
+{each}
 EndIf"""
 # What was written reaches the disk before the next step, with an apkg
 # that can ask the filesystem for it (apkg flush).
@@ -823,8 +865,8 @@ def expand(template):
     return template
 
 
-FINISH, IDENTITY_STEP, NO_IDENTITY_STEP, VERIFY_PART, VERIFY_APP, FLUSH_STEP = map(
-    expand, (FINISH, IDENTITY_STEP, NO_IDENTITY_STEP, VERIFY_PART, VERIFY_APP, FLUSH_STEP))
+FINISH, IDENTITY_STEP, NO_IDENTITY_STEP, VERIFY_PART, VERIFY_SYSTEM, VERIFY_APP, VERIFY_APPS, FLUSH_STEP = map(
+    expand, (FINISH, IDENTITY_STEP, NO_IDENTITY_STEP, VERIFY_PART, VERIFY_SYSTEM, VERIFY_APP, VERIFY_APPS, FLUSH_STEP))
 
 # InstallAROS runs PROGDIR:InstallAROS-Post-Install (SYS:Tools) once it has
 # copied the system, with $INSTALLEDSYS naming the new system's volume. The
@@ -1004,7 +1046,7 @@ INSTALLAROS_COPIES = {'boot', 'c', 'classes', 'devs', 'fonts', 'l', 'libs', 'loc
 MEDIUM_FILES = ['boot.catalog', 'efi.img', '.backdrop', 'disk.info', 'mach_kernel',
                 'boot/grub/i386-pc/eltorito.img',   # patched when the ISO is written
                 'Developer.info', 'Prefs/Env-Archive/SYS/Packages/Developer']  # only with the SDK
-MEDIUM_DRAWERS = ['Developer', 'efi', '.disk']
+MEDIUM_DRAWERS = ['Developer', 'efi', '.disk', updates.DRAWER]
 
 
 def on_medium(name):
@@ -1207,45 +1249,33 @@ FINISH_INSTALL = """; Finishes an installation made with InstallAROS from this b
 Execute SYS:System/apkg/Finish {target}
 Stack 40960
 """
-# Started from this distribution's boot ISO (or another medium with SYS:S/
-# SystemPolicy), with the installed system's volume as the argument.
-SYSTEM_COMMAND = """; {name}: {what} the installed system on TARGET from the distribution's
-; system channel. Run it from the boot ISO, not from the system on TARGET:
-;
-;   Execute S:apkg-update-system DH0:     (or S:apkg-repair-system)
-;
-; The channel can also be a drawer holding a copy of it (CHANNEL=...),
-; for a machine without a network. apkg runs last, so its status is this
-; command's return code (0: done). On AROS (tested): If/EndIf after it
-; would reset the code to 0, Quit would also end a script that called this
-; one, and .DEF is not read; the default is given in the key's brackets.
-.KEY target/A,channel/K
-.BRA {{
-.KET }}
-FailAt 21
-Stack 8388608
-Echo "If apkg stops with a status other than 0, run this command again: it finishes or undoes what was started."
-C:apkg channel-update {{target}} {{channel${source}}} {channel} aros-base --policy SYS:S/SystemPolicy{extra} --yes{progress}
-"""
-# The repair of a system divided into several packages: first aros-base, which
-# brings a newer release whole if there is one, then each of the others. The
-# last command says whether everything is as it should be.
-REPAIR_PART = """C:apkg channel-update {{target}} {{channel${source}}} {channel} {part} --policy SYS:S/SystemPolicy --repair --yes{progress}
-"""
-REPAIR_CHECK = """C:apkg verify {{target}} --all --strict{progress}
-"""
 
 
-def write_system_commands(tree, c, channel_id, parts, separate):
-    progress = progress_option(tree)
-    for script, extra, what in (('apkg-update-system', '', 'updates'), ('apkg-repair-system', ' --repair', 'repairs')):
-        text = SYSTEM_COMMAND.format(name=c['name'], what=what, source=c['system_source'], channel=channel_id, extra=extra,
-                                     progress=progress)
-        if extra and parts:
-            for part in parts + (['apkg'] if separate else []):
-                text += REPAIR_PART.format(source=c['system_source'], channel=channel_id, part=part, progress=progress)
-            text += REPAIR_CHECK.format(progress=progress)
-        (tree / 'S' / script).write_text(text)
+def listed_sources(c, repo, catalogue):
+    """The repositories an installed system lists: name, channel and the
+    address it keeps."""
+    found = [{'name': repo['name'], 'channel': repo['channel'], 'endpoint': repo['endpoint']}] if repo else []
+    found += [{k: s[k] for k in ('name', 'channel', 'endpoint')} for s in c.get('sources', [])]
+    if catalogue and not any(s['name'] == catalogue['name'] for s in found):
+        found.append({k: catalogue[k] for k in ('name', 'channel', 'endpoint')})
+    return found
+
+
+def write_system_commands(tree, c, channel_id, parts, separate, sources):
+    """The commands that bring a release to an installed system (updates.py),
+    and the program with windows for the same."""
+    files = updates.commands(c['name'], channel_id, c.get('system_source'), parts, separate, progress_option(tree))
+    files[updates.CHANGES] = updates.changes(c['name'], sources, c.get('withdrawn_sources', []), bool(sources or c.get('packages')),
+                                             c.get('system_source'), channel_id)
+    icon = tree / f'{iso_remove.INSTALLER}.info'
+    icon = iso_remove.project_icon(icon.read_bytes(), 'C:IconX', ['WINDOW=CON:40/40/640/320/System update/AUTO/CLOSE', 'STACK=65536']) \
+        if icon.is_file() else None
+    files.update(updates.window(c['name'], c.get('system_source')))
+    for name, text in files.items():
+        (tree / name).parent.mkdir(exist_ok=True)
+        (tree / name).write_text(text)
+    if icon:
+        (tree / f'{updates.WINDOW}.info').write_bytes(icon)
 
 
 # Disk space a build takes beside the overlay's staged copy.
@@ -1454,8 +1484,7 @@ def public_key(apkg, key):
 # the build makes its own.
 INTEGRATION_TOP = ['.apkg', '.apkg-sources', 'Packages', 'Packages.apkg-sources', 'Packages.apkg-objects',
                    SETUP_DRAWER, f'Prefs/Env-Archive/SYS/Packages/{SETUP_VARIABLE}',
-                   'S/Release', 'S/SystemPolicy', 'S/apkg-update-system', 'S/apkg-repair-system',
-                   'S/apkg-finish-install']
+                   'S/Release', 'S/SystemPolicy', 'S/apkg-finish-install', updates.DRAWER, *updates.FILES]
 POST_INSTALL_BLOCKS = [re.compile(r) for r in (
     # Kit 1.1.0-rc5 on: one block before the distribution's own steps, one after.
     r'\A; [^\n]*: prepares the new system for the package manager apkg\.\n(?:; [^\n]*\n)+FailAt 21\n'
@@ -1527,6 +1556,10 @@ def check_address(what, address, test_build=False):
     if any(host == t or host.endswith('.' + t) or (not host and t in address) for t in TEMPORARY_HOSTS):
         sys.exit(f'{what}: {address} is a temporary address, and temporary addresses are never '
                  'written into an image meant for users')
+    if any(host == t or host.endswith('.' + t) for t in SAMPLE_HOSTS) and not test_build:
+        sys.exit(f'{what}: {address} is a sample address. Systems installed from your ISO would look there: write your own, or '
+                 'take the line out. A distribution without system_source is updated from its boot ISO. (--test-build and '
+                 'test_build = true allow it in an image that is never published)')
     if host.endswith('.invalid') and not test_build:
         sys.exit(f'{what}: {address} resolves nowhere (.invalid); give the published address '
                  '(test_build = true allows it in an image that is never published)')
@@ -1570,7 +1603,7 @@ def build_repository(c, base, apkg, apkg_src, keys, ids):
     for k in ('name', 'endpoint', 'directory'):
         if k not in r:
             sys.exit(f'repository: "{k}" is missing')
-    check_address('repository', r['endpoint'])
+    # its address was checked with the others, in main
     key = keys / 'repository.key'
     if 'repository' not in ids:
         if not key.exists():
@@ -1687,7 +1720,8 @@ def release_identity(c, snap, engine, channel_id):
             'snapshot': snap['snapshot'], 'reference_snapshot': snap['reference'],
             'aros_commit': snap['commit'], 'platform': PLATFORM, 'arch': 'x86_64', 'abi': 'ABIv1',
             'apkg': engine['version'], 'apkg_commit': engine['commit'], 'apkg_repo': engine.get('repo'),
-            'system_channel': channel_id, 'system_source': c.get('system_source')}
+            'system_channel': channel_id, 'system_source': c.get('system_source'),
+            'local_updates': c['_local_updates'], 'display_version': c.get('display_version')}
 
 
 def repo_name(repo):
@@ -1696,9 +1730,20 @@ def repo_name(repo):
     return (repo or 'apkg').rstrip('/').rsplit('/', 1)[-1].removesuffix('.git')
 
 
+def update_route(ident):
+    """How the next release reaches a system installed from this one."""
+    ways = [ident['system_source']] if ident['system_source'] else []
+    if ident.get('local_updates') or not ways:
+        ways.append(f'the boot ISO of a newer release (start it, then SYS:{updates.WINDOW})')
+    if not ident.get('local_updates') and not ident['system_source']:
+        ways[0] += ' with a copy of its system channel'
+    return ', or '.join(ways)
+
+
 def release_text(ident):
     rows = [('Distribution', ident['distribution']),
-            ('Version', f"{ident['version']} revision {ident.get('revision', 1)}"),
+            ('Version', f"{ident.get('display_version') or ident['version']} revision {ident.get('revision', 1)}"),
+            *([('Package version', f"{ident['version']}-r{ident.get('revision', 1)}")] if ident.get('display_version') else []),
             ('Base snapshot', ident['snapshot'] or 'not recorded (built from a local ISO)'),
             ('Reference snapshot', ident['reference_snapshot'] or 'none (a nightly)'),
             ('AROS commit', ident['aros_commit'] or 'not recorded'),
@@ -1706,7 +1751,7 @@ def release_text(ident):
             ('apkg', ident['apkg'] + (f" ({repo_name(ident.get('apkg_repo'))} commit {ident['apkg_commit']})"
                                       if ident['apkg_commit'] else '')),
             ('System channel', ident['system_channel']),
-            ('System updates from', ident['system_source'] or 'not set')]
+            ('System updates from', update_route(ident))]
     if ident.get('built_from'):
         rows.append(('Image made by', ident['built_from']))
     return ''.join(f'{k}: {v}\n' for k, v in rows) + \
@@ -1867,8 +1912,12 @@ def make_seed(tree, c, apkg_src, has_apkg_package):
     identity = (IDENTITY_STEP if renew else NO_IDENTITY_STEP).format(**fill)
     verify_system = '\n'.join(VERIFY_PART.format(part=part, **fill) for part in
                               ['aros-base', *c.get('_parts', []), *(['apkg'] if has_apkg_package else [])])
+    if c.get('_parts') or has_apkg_package:
+        verify_system = VERIFY_SYSTEM.format(each=verify_system, **fill)
     apps = sorted(installed(tree / 'Packages')) if (tree / 'Packages/.apkg').exists() else []
     verify_apps = '\n'.join(VERIFY_APP.format(app=app, **fill) for app in apps)
+    if verify_apps:
+        verify_apps = VERIFY_APPS.format(each=verify_apps, **fill)
     (drawer / 'S').mkdir(parents=True)
     # The overlay's names go into the script with the bytes they have.
     (drawer / 'Finish').write_bytes(os.fsencode(FINISH.format(
@@ -1884,6 +1933,16 @@ def make_seed(tree, c, apkg_src, has_apkg_package):
     env.mkdir(parents=True, exist_ok=True)
     (env / SETUP_VARIABLE).write_text(f'SYS:{SETUP_DRAWER}\n')
     return 'renewed at the first start' if renew else "kept from the ISO (this apkg has no root-renew)"
+
+
+def add_system_update(tree, c, channel, names):
+    """The release itself on the boot ISO, for installed systems without a
+    network. Returns whether it is there."""
+    if not c['_local_updates']:
+        return False
+    size = updates.local_channel(channel, TARGET, names, tree / updates.DRAWER)
+    say(f'this release for installed systems without a network: {size >> 20} MiB in {updates.DRAWER} on the ISO')
+    return True
 
 
 def check_iso(iso, tree):
@@ -1967,6 +2026,30 @@ def main():
         check_address(f"source {s.get('name')}", s.get('endpoint', ''), test_build)
     if 'system_source' in c:
         check_address('system_source', c['system_source'], test_build)
+    if 'repository' in c:
+        check_address('[repository] endpoint', c['repository'].get('endpoint', ''), test_build)
+    problem = updates.version_problem(c['version'], c.get('revision', 1))
+    if not problem and updates.quoted('display_version', c.get('display_version', 'x')) is None:
+        problem = 'display_version: a name such as "2.0 RC1", without quotes, *, `, $, < or >'
+    problem = problem or updates.release_problem(channel_parts.newest(channel, TARGET).get(system_parts.BASE), c['version'],
+                                                 c.get('revision', 1))
+    if problem:
+        sys.exit(problem)
+    # The boot ISO brings its own release for systems installed earlier:
+    # always when the network does not, and with an address when asked to.
+    c['_local_updates'] = c.get('local_updates', None if 'system_source' not in c else False)
+    if c['_local_updates'] not in (True, False, None):
+        sys.exit('local_updates is true or false')
+    if c['_local_updates'] is False and 'system_source' not in c and 'local_updates' in c:
+        print('warning: with local_updates = false and no system_source, installed systems get a new release only from a copy '
+              'of the channel drawer (S:apkg-update-system DH0: CHANNEL=drawer)')
+    for s in c.get('withdrawn_sources', []):
+        if not re.fullmatch(r'[0-9a-f]{32}', s.get('channel', '')) or not s.get('name'):
+            sys.exit('[[withdrawn_sources]] needs the name and the channel (32 hex digits) the repository had')
+    for s in [c.get('repository', {})] + c.get('sources', []) + c.get('withdrawn_sources', []):
+        for k in ('name', 'endpoint'):
+            if k in s and updates.quoted(k, s[k]) is None:
+                sys.exit(f'the {k} of a repository goes into scripts and cannot hold quotes, *, `, $, <, >, braces: {s[k]}')
     wanted = []
     for spec in c.get('packages', {}).get('install', []):
         name, _, version = spec.partition('=')
@@ -1996,6 +2079,9 @@ def main():
         work.mkdir(parents=True, exist_ok=True)
         overlay_names = file_names.prepare_overlay(path('overlay'), c.get('overlay_charset'), overlay, script_unsafe)
         medium = name_medium_files(overlay)
+        if (overlay / updates.DRAWER).exists():
+            sys.exit(f'overlay: the drawer {updates.DRAWER} on the ISO is where the kit puts the release for installed systems; '
+                     'give yours another name')
         if medium:
             overlay_names = file_names.walk(overlay)
             if not a.repository_only:
@@ -2091,6 +2177,14 @@ def main():
     write_copy_extras(tree, c.get('_overlay_extras', []))
     (tree / 'S/apkg-finish-install').write_text(FINISH_INSTALL)
     # The system's own record of what it is (part of aros-base).
+    if c['_local_updates'] is None:
+        # The system's files once more, as archives, beside the applications.
+        estimate = 2 * sum(f.stat().st_size for f in tree.rglob('*') if f.is_file() and not f.is_symlink())
+        c['_local_updates'] = estimate <= updates.ISO_LIMIT
+        if not c['_local_updates']:
+            print(f'warning: the ISO will not hold its own release for installed systems without a network: it would have about '
+                  f'{estimate >> 20} MiB, and {updates.ISO_LIMIT >> 20} MiB is what fits everywhere. Give your users a copy of '
+                  'the channel drawer beside the ISO (CHANNEL=drawer), or set local_updates = true to put it on the ISO all the same')
     identity_record = release_identity(c, snap, engine_identity(apkg, apkg_src), channel_id)
     (tree / 'S/Release').write_text(release_text(identity_record))
     # What a boot medium of this distribution needs to update or repair an
@@ -2103,10 +2197,20 @@ def main():
     policies += [repo['policy']] if repo else []
     policies += [catalogue['policy']] if catalogue else []
     policies += [json.loads((base / t).read_text()) for t in c.get('trust', [])]
-    root_policy = merge_policy(policies)
+    apps_policy = merge_policy(policies)
+    # The system's own policy holds the keys of its channel and stays what
+    # the last release had: then a change of the repositories, which are
+    # the applications' matter, does not stand in the way of an update.
+    needed = [policies[0]] + ([catalogue['policy']] if catalogue and catalogue['system'] else [])
+    needed += [p for p in policies[1:] if any(a.get('permissions') for a in p['body']['authorities']) and p not in needed]
+    root_policy, approve = updates.system_policy(channel, TARGET, merge_policy(needed))
+    if approve:
+        print('warning: the keys of the system channel are not those of its last release. Installed systems refuse this one until '
+              'their users approve the new keys, from its boot ISO: Execute S:apkg-approve-changes DH0:')
     (tree / 'S/SystemPolicy').write_text(root_policy)
-    if 'system_source' in c:
-        write_system_commands(tree, c, channel_id, [], False)
+    (tree / updates.APPS_POLICY).write_text(apps_policy)
+    listed_repositories = listed_sources(c, repo, catalogue)
+    write_system_commands(tree, c, channel_id, [], False, listed_repositories)
     if not a.without_post_install:
         post = tree / POST_INSTALL_FILE      # after any the snapshot or overlay has
         # Added around whatever is there, which keeps its bytes: the script is
@@ -2124,17 +2228,14 @@ def main():
     separate = c.get('apkg_package', True)
     say('packing apkg and aros-base into your channel' if separate else 'packing aros-base (with apkg) into your channel')
     present = [f for f in APKG_FILES if (tree / f).is_file()] if separate else []
-    revision = int(c.get('revision', 1))
-    if revision < 1:
-        sys.exit('revision is a whole number from 1')
+    revision = c.get('revision', 1)
     common = [sys.executable, HERE / 'make-system-channel.py', '--tree', tree, '--version', c['version'],
               '--revision', str(revision),
               '--apkg-source', apkg_src, '--keys', keys, '--channel', channel, '--platform', PLATFORM]
     files = work / 'apkg-files.txt'
     files.write_text('\n'.join(present) + '\n')
     parts, kept = divide_system(tree, channel, present)
-    if 'system_source' in c:
-        write_system_commands(tree, c, channel_id, [p for p in parts if p != system_parts.BASE], separate)
+    write_system_commands(tree, c, channel_id, [p for p in parts if p != system_parts.BASE], separate, listed_repositories)
     c['_parts'] = [p for p in parts if p != system_parts.BASE]
     need = sum(system_parts.record_bytes(names) + 4096 for p, names in parts.items() if p not in kept) + 8192
     problem = channel_parts.full(channel, need)
@@ -2219,7 +2320,9 @@ def main():
     apps = tree / 'Packages'
     if sources or wanted:
         apps.mkdir(exist_ok=True)
-        run(apkg, 'init', apps, TARGET, policy, '--yes', quiet=True)
+        apps_file = work / 'policy-apps.json'
+        apps_file.write_text(apps_policy)
+        run(apkg, 'init', apps, TARGET, apps_file, '--yes', quiet=True)
     for s in sources:
         say(f"adding the repository {s['name']} ({s['endpoint']})")
         run(apkg, 'source-add', apps, s['name'], s['endpoint'], s['channel'], '--yes', quiet=True)
@@ -2274,6 +2377,8 @@ def main():
     say(f'putting the first-start step into SYS:{SETUP_DRAWER}')
     identity = make_seed(tree, c, apkg_src, bool(tool_pkg))
 
+    local_updates = add_system_update(tree, c, channel, [*parts, *(['apkg'] if tool_pkg else [])])
+
     say(f'writing {out.name}')
     # Only what changed goes into the new image; the boot images and the
     # rest of the medium stay as the snapshot has them.
@@ -2302,7 +2407,7 @@ def main():
               'apkg_package': bool(tool_pkg), 'left_out_of_the_iso': stripped,
               'channel': str(channel), 'channel_id': channel_id,
               'root_id': state_of(tree)['body']['root_id'], 'root_identity': identity,
-              'release': identity_record,
+              'release': identity_record, 'local_updates': local_updates, 'system_policy_needs_approval': approve,
               'left_out_of_the_snapshot': {'list': [i['path'] for i in removed], 'files': sum(i['files'] for i in removed),
                                            'bytes': sum(i['bytes'] for i in removed)},
               'names_beyond_ascii': len(file_names.others(overlay_names))}

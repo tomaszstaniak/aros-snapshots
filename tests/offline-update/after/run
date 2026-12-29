@@ -1,0 +1,25 @@
+; The updated disk on its own.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+C:apkg >RESULTS:list.txt list SYS:
+Echo "CONTAINS release-1.1-runs list.txt aros-base 1.1" >>RESULTS:results.txt
+C:apkg >RESULTS:system.txt *>RESULTS:system-errors.txt verify SYS: --all --strict
+Echo "STATUS system-verifies system.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:apps.txt *>RESULTS:apps-errors.txt verify SYS:Packages --all --strict
+Echo "STATUS applications-verify apps.txt ok" >>RESULTS:results.txt
+Type SYS:my-data >RESULTS:data.txt
+Type SYS:Prefs/Env-Archive/my-setting >>RESULTS:data.txt
+Type SYS:S/User-Startup >>RESULTS:data.txt
+Echo "CONTAINS users-data data.txt my data" >>RESULTS:results.txt
+Echo "CONTAINS users-setting data.txt my setting" >>RESULTS:results.txt
+Echo "CONTAINS users-startup data.txt my own line" >>RESULTS:results.txt
+Copy SYS:S/Release RESULTS:release.txt
+Echo "CONTAINS the-real-update-route release.txt Tools/UpdateSystem" >>RESULTS:results.txt
+If EXISTS SYS:SystemUpdate
+  Echo "FAIL the-iso's-drawer-stays-on-the-iso" >>RESULTS:results.txt
+Else
+  Echo "PASS the-iso's-drawer-stays-on-the-iso" >>RESULTS:results.txt
+EndIf
+C:apkg >NIL: flush SYS:
+Echo "done" >RESULTS:done

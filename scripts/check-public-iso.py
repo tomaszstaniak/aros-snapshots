@@ -28,7 +28,8 @@ HERE = Path(__file__).resolve().parent
 SETUP = ['.apkg', '.apkg-sources', '.apkg-identity', 'Packages/.apkg', 'Packages.apkg-sources',
          'Packages.apkg-identity', 'System/apkg', 'Prefs/Env-Archive/SYS/Packages',
          'S/Release', 'S/SystemPolicy', 'S/apkg-update-system', 'S/apkg-repair-system',
-         'S/apkg-finish-install', 'Tools/InstallAROS-Post-Install']
+         'S/apkg-finish-install', 'S/apkg-approve-changes', 'S/ApplicationsPolicy',
+         'Tools/InstallAROS-Post-Install']
 APP_FILES = ('System/apkg/seed/Packages/', 'System/apkg/seed/apps-objects/', 'Packages.apkg-objects/')
 LOCAL = [r'file:', r'\blocalhost\b', r'127\.0\.0\.1', r'/home/', r'/tmp/', r'/private/', r'/Users/']
 

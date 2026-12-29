@@ -145,7 +145,8 @@ Applications: PkgManager's **Update all**, from the running system, as soon
 as your repository or AROS Packages offers them.
 
 The system: from the boot ISO of the new release, with the installed disk
-attached (here `DH0:`):
+attached. `Tools/UpdateSystem` asks for the disk and does it. In a Shell (the
+disk is `DH0:` here):
 
 ```text
 Execute S:apkg-update-system DH0:
@@ -170,7 +171,7 @@ version = "1.0"
 snapshot = "snapshot-20261213-ac8f8469"
 keys = "keys"
 channel = "channel"
-system_source = "https://example.org/example-aros/system/pc-x86_64"
+# system_source = "https://your-server/system/pc-x86_64"
 overlay = "overlay"
 apkg = "apkg"
 apkg_aros = "bin/apkg"
@@ -209,7 +210,13 @@ Paths are relative to the file.
   `apkg`.
 - `system_source` is the address where you publish `channel`. Installed
   systems keep it as their update source (`apkg system-source SYS:` shows
-  it). Leave it out and your systems have none.
+  it). Leave it out and they are updated from the boot ISO, which then holds
+  its release in `SystemUpdate`; `local_updates = true` puts it there with an
+  address as well, `false` leaves it out. See "How installed systems are
+  updated" in the kit's README.
+- `display_version` (optional): the version people see, such as `"2.0 RC1"`.
+- `[[withdrawn_sources]]` (optional): `name` and `channel` of a repository your
+  distribution no longer has.
 - `overlay` is copied over the system: branding, settings, your own files.
 - `overlay_charset` (optional, from kit 1.1.0) names the character set AROS is
   to have the overlay's file names in, for example `"iso-8859-1"`. The
@@ -273,7 +280,7 @@ system. Application sources never supply a system package either way; such
 a package is installed with `apkg channel-update`, and only when the policy
 allows it.
 
-The build refuses temporary addresses, such as the test hosts of the
+The build refuses sample addresses (`example.org`) and temporary ones, such as the test hosts of the
 nightly snapshot channel: an image meant for users names only addresses
 that stay.
 
@@ -297,9 +304,14 @@ first and `current` last.
 
 The trust policy an installed system holds is fixed when the release is
 built: your system channel, your repository, AROS Packages and the `trust`
-files. A system update must name exactly that policy. `SYS:S/SystemPolicy`
-is it, and `S:apkg-update-system` uses it. Keep the same keys, repository
-and AROS Packages trust from release to release.
+files. There are two. `SYS:S/SystemPolicy` is the one of the system: an update
+must name exactly the policy the installed system holds, so the kit takes it from
+the last release in your channel, byte for byte, for as long as the keys of the
+system channel are the same. `SYS:S/ApplicationsPolicy` is the one of
+`SYS:Packages`; it follows your repositories. An installed system takes over a
+change of either only when its user approves it, with `S:apkg-approve-changes`.
+Up to kit 1.1.0-rc7 both were one, and a new repository made installed systems
+refuse the release.
 
 ## Builds you can repeat
 
@@ -484,9 +496,12 @@ and a drawer with a copy of your channel.
   ([AROS issue 2785](https://github.com/aros-development-team/AROS/issues/2785)). Install onto the
   stick with InstallAROS from a virtual machine instead (see Installing
   from a USB stick).
-- The trust policy of an installed system does not change through an
-  update yet: a release with new keys, another repository or new AROS
-  Packages trust is refused by systems of an older one.
+- The trust policies of an installed system do not change through an
+  update. A new repository or publisher is accepted afterwards with
+  `S:apkg-approve-changes SYS:`, new keys of the system channel before it, from
+  the boot ISO. When the user has accepted keys of their own for `SYS:Packages`,
+  a new publisher cannot be added beside them yet: apkg 1.1 replaces the whole
+  list, so the command refuses.
 - apkg keeps the files of what is installed in its store, for repair
   without a network, and the archives it fetched. An application or a
   system package therefore takes more than its own size on disk, and the

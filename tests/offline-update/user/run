@@ -1,0 +1,13 @@
+; The installed release 1.0, in use: files of the user's.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+C:apkg >RESULTS:list.txt list SYS:
+Echo "CONTAINS release-1.0-is-installed list.txt aros-base 1.0" >>RESULTS:results.txt
+C:apkg >RESULTS:source.txt *>RESULTS:source-errors.txt system-source SYS:
+Echo "my data" >SYS:my-data
+Echo "my setting" >SYS:Prefs/Env-Archive/my-setting
+Protect SYS:S/User-Startup +rwed QUIET
+Echo >>SYS:S/User-Startup "; my own line"
+C:apkg >NIL: flush SYS:
+Echo "done" >RESULTS:done

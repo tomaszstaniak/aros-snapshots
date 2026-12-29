@@ -147,6 +147,7 @@ jobs:
           kit=$(echo "$m"/aros-distribution-kit-*/ | sed 's#/$##'); echo "KIT=$kit" >> "$GITHUB_ENV"
           (cd "$kit" && sha256sum -c --quiet SHA256SUMS)
           cp -R "$kit/example" my-distribution
+          "$GITHUB_WORKSPACE/tests/tools/example-with-addresses" my-distribution/distribution.toml
           d=my-distribution
           sed -i "s/^snapshot = .*/snapshot = \"${{ inputs.older }}\"/" $d/distribution.toml
           printf 'Notes that release 1.1 drops.\n' > $d/overlay/S/Example-Notes

@@ -1,0 +1,11 @@
+An installed system gets the next release from its boot ISO alone: no server,
+no network card. The installed one is a release made with an earlier kit (with
+a sample address as its update source, or with none).
+
+1. Install release 1.0 (kit 1.1.0-rc7, the packaged example) on hd.img with
+   install-test.py --iso 1.0 --install-only --from-icon --keep-disk hd.img
+2. install-test.py --run-on-disk hd.img --tests-input user
+3. Build release 1.1 with the new kit and --previous.
+4. prepare.py OUT-1.1 update   (bad copies of the channel, another policy)
+5. guest-test.py --iso 1.1 --attach hd.img --tests update
+6. install-test.py --run-on-disk hd.img --tests-input after

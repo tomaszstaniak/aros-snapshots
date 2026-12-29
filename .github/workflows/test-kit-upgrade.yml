@@ -132,6 +132,7 @@ jobs:
         run: |
           cd "$ROOT/maintainer"
           cp -R "$OLDKIT/example" my-distribution
+          "$GITHUB_WORKSPACE/tests/tools/example-with-addresses" my-distribution/distribution.toml
           d=my-distribution
           sed -i "s/^snapshot = .*/snapshot = \"${{ inputs.first }}\"/" $d/distribution.toml
           printf 'Notes that release 1.1 drops.\n' > $d/overlay/S/Example-Notes

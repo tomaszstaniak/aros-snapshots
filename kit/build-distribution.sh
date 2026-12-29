@@ -134,7 +134,7 @@ iso="$work/$(python3 -c "import tomllib,sys,re;c=tomllib.load(open(sys.argv[1],'
 [ -n "$publish" ] || [ -n "$test_build" ] || { echo "give --publish COMMAND (or --test-build to try without publishing)" >&2; exit 2; }
 repodir=$(python3 -c "import tomllib,sys;print(tomllib.load(open(sys.argv[1],'rb')).get('repository',{}).get('directory',''))" "$d/distribution.toml")
 if [ -n "$repodir" ]; then
-  python3 "$kit/scripts/make-distribution.py" "$d/distribution.toml" "$iso" --repository-only
+  python3 "$kit/scripts/make-distribution.py" "$d/distribution.toml" "$iso" --repository-only $([ -n "$publish" ] || echo --local-repository)
 fi
 if [ -n "$publish" ]; then
   if [ -n "$repodir" ]; then publish_part repository "$d/$repodir"; fi
@@ -151,6 +151,9 @@ cp "$work/make.log" "$out/build.log"
 # from the ISO's SYS:S/SystemPolicy: an update must name exactly this file.
 xorriso -osirrox on -indev "$iso" -extract /S/SystemPolicy "$out/system-policy.json" >/dev/null 2>&1
 chmod u+w "$out/system-policy.json"
+# The one of the applications (SYS:Packages).
+xorriso -osirrox on -indev "$iso" -extract /S/ApplicationsPolicy "$out/applications-policy.json" >/dev/null 2>&1 &&
+  chmod u+w "$out/applications-policy.json"
 python3 - "$d/distribution.toml" "$d" "$out" <<'PY'
 import json, shutil, sys, tomllib, os
 cfg, d, out = sys.argv[1:]

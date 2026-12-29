@@ -92,9 +92,11 @@ builder refuses the extended attributes macOS adds to files.
    manages from the first start, base on the managed snapshot
    `snapshot-20261213-ac8f8469-r2` once it is published; or the name of a published
    reference snapshot, `"YYYY.MM"`, listed in `references/README.md` of
-   aros-snapshots), and the two
-   addresses where you will publish `channel/` (`system_source`) and
-   `repository/` (`[repository] endpoint`). Put your files into `overlay/`
+   aros-snapshots), and the
+   address where you will publish `repository/` (`[repository] endpoint`), or
+   take `[repository]` out. If installed systems are to find new releases over the network, add the
+   address of `channel/` (`system_source`); without it they are updated
+   [from the boot ISO](#how-installed-systems-are-updated). Put your files into `overlay/`
    and your own packages into `packages/`. Every key is explained in
    `docs/making-a-distribution.md` of aros-snapshots.
 
@@ -137,7 +139,7 @@ builder refuses the extended attributes macOS adds to files.
    The repository (if you have one) is built and published first, because
    apkg checks it at its published address while it builds the ISO; the
    channel is published at the end. `out/` then holds the ISO, `repository/`, `channel/`,
-   `system-policy.json`, `build.log`, `BUILD.json` and `SHA256SUMS`. Offer the ISO for download.
+   `system-policy.json`, `applications-policy.json`, `build.log`, `BUILD.json` and `SHA256SUMS`. Offer the ISO for download.
    `BUILD.json` records under `release` what the system says about itself
    in `SYS:S/Release`: your name and version, the exact snapshot and AROS
    commit, the platform, apkg and the system channel.
@@ -202,7 +204,8 @@ Without it, each name must have the bytes the snapshot has.
 ## Customising your distribution
 
 Your own look is a matter of files in the overlay. These three are the ones
-most distributions begin with. The last two are in `example/`, ready to change.
+most distributions begin with. The last two are in `example/`, ready to change. Build `example/` as it is with
+`--test-build` to see them.
 
 ### The icon of the ISO
 
@@ -257,8 +260,8 @@ logo in their place. A logo made of text is shown in both:
 
     "logo": { "type": "file", "source": "SYS:Prefs/Presets/Logos/ExampleAROS.txt" }
 
-To greet the user with it in every new Limpet window, add
-`overlay/Prefs/Env-Archive/Limpet/Session.conf`:
+Limpet greets the user with it in every new window when it is told to. This is
+`overlay/Prefs/Env-Archive/Limpet/Session.conf`, also in `example/`:
 
     session_start=fastfetch
     fastfetch=SYS:Packages/fastfetch/fastfetch
@@ -266,7 +269,12 @@ To greet the user with it in every new Limpet window, add
     fastfetch_config=ENVARC:fastfetch/config.jsonc
 
 The second line is needed because programs in `SYS:Packages` are not in the
-Shell's path. In a Shell, `apkg run fastfetch` starts it.
+Shell's path. In a Shell, `apkg run fastfetch` starts it. Without
+`fastfetch_look=file` Limpet asks Fastfetch for a preset of its own, with the AROS
+logo, and your `config.jsonc` is not read.
+
+The files are settings, not parts of the programs: updates of Fastfetch and Limpet
+leave them alone, and what the user sets in Limpet's Preferences wins.
 
 `fastfetch -c aros-logo` still shows the AROS logo, because it asks for a preset of
 the package.
@@ -416,25 +424,154 @@ with what you published last time, so the new release is added to it:
 
     ./build-distribution.sh my-distribution out --previous published --publish ./publish.sh
 
-`published/` holds your last `channel/` and `repository/`. Installed systems update from the boot ISO of
-the new release with `Execute S:apkg-update-system DH0:` (decision 10 of
-`docs/making-a-distribution.md` in aros-snapshots), and the new and
-updated applications appear in PkgManager. The command's return code is
-apkg's status: 0 when the system was updated. After any other status
-nothing was changed that a second run cannot finish, so run it again once
-the cause is fixed (a network, a full disk). `Execute S:apkg-repair-system DH0:`
-puts back system files that were changed or deleted.
+`published/` is a copy of the last `out/`; its `channel/` and `repository/` are
+what counts. Keep it even if you publish nothing over the network: a release
+built without it starts a new channel, and installed systems do not take it.
 
-Give both commands the name of the device, such as `DH0:`. Two connected disks
-can both be called `AROS:`, for example a computer's own disk and a USB stick
-with the same system. apkg then refuses that name, lists the devices and
-changes nothing. `Info` in a Shell shows which device is which.
+Keep the same keys. Installed systems accept system files signed with them and
+with no others.
 
-Systems made with
-earlier kits, from 0.9.0-rc1 on, update the same way from an ISO built with this kit. Users of an older ISO install
-from it and then update. Keep the same keys, repository and AROS Packages
-trust: an installed system accepts only the trust policy it was built
-with.
+New and updated applications appear in PkgManager on the running system. The
+system itself is updated from another disk, which the next section describes.
+
+### Version numbers
+
+apkg decides by `version` and `revision` what is newer. A version is numbers
+with dots, and a release before the final one has `-test1`, `-preview1` or `-rc1`
+after them. Each of these replaces the one before it:
+
+| `version` | `revision` | |
+|---|---|---|
+| `"1.9"` | | |
+| `"2.0-rc1"` | | a release candidate of 2.0 |
+| `"2.0-rc2"` | | |
+| `"2.0"` | | the final one is newer than its candidates |
+| `"2.0"` | `2` | the same version built again, for example with a corrected file |
+| `"2.0.1"` | | |
+
+The build stops before it downloads anything when apkg could not order the
+version, as with `2.0 RC1` or `2.0 alpha`, and says what to write instead. It
+also stops when your channel already has a newer release. `-test`, `-preview` and
+`-rc` of one version have no order between them: stay with one of the three
+until the final version.
+
+If you want people to read something else, add it:
+
+    version = "2.0-rc1"
+    display_version = "2.0 RC1"
+
+`display_version` is what `SYS:S/Release` and PkgManager show for the
+distribution. The list of packages and the order of updates go by `version`.
+
+## How installed systems are updated
+
+The system on a disk is updated while another system runs, as a rule the boot ISO
+of the new release. Applications and the user's files and changed
+settings stay.
+
+| Your `distribution.toml` | The boot ISO holds the release | Over the network |
+|---|---|---|
+| neither line | yes | no |
+| `system_source = "https://..."` | no | yes |
+| `system_source` and `local_updates = true` | yes | yes |
+
+Without `system_source` you need no server. The ISO has the drawer `SystemUpdate`
+with the signed packages of its release; it is not installed on any disk. It
+makes the ISO larger by about the size of your system. When the ISO would grow
+over 4 GiB, the build leaves the drawer out and says so. Then give your users a
+copy of `out/channel` too, for example on a USB stick, or write
+`local_updates = true` to have it on the ISO all the same.
+
+**What your users do.** Start the computer from the new ISO and open
+`Tools/UpdateSystem`. It asks whether to update or repair and where the release is
+(this medium, a drawer or another disk, the network if you have an address). Then
+it finds the installed systems by itself and shows for each one its device, such as
+`DH0:`, and what is installed there, before it changes anything. *Repair* puts back
+system files that were changed or deleted.
+
+In a Shell the same is
+
+    Execute S:apkg-update-system DH0:
+    Execute S:apkg-repair-system DH0:
+
+from the ISO itself, or from your address if the ISO does not hold the release. To
+name the place:
+
+    Execute S:apkg-update-system DH0: CHANNEL=DU0:channel
+    Execute S:apkg-update-system DH0: NETWORK
+
+**A computer without a DVD drive.** AROS does not start from an ISO written to a
+USB stick as an image. Make the stick with InstallAROS from the new ISO, in a
+virtual machine or on another computer. InstallAROS does not copy the release,
+so copy it too:
+
+    Copy "Example AROS:SystemUpdate" DU0:SystemUpdate ALL
+
+(the first name is your ISO's volume, `DU0:` the stick). Started from that stick,
+everything works as from the ISO: *This medium* in `Tools/UpdateSystem` is then the
+stick.
+
+The command's return code is apkg's status: 0 when it is done. After any other
+status run it again once the cause is fixed (a full disk, no network): it
+finishes or undoes what was started.
+
+All three ways use the same signatures. A damaged or changed medium, one with
+other keys, a disk that holds no such system, and the system that is running are
+refused, and nothing is changed.
+
+Give the name of the device, such as `DH0:`. Two connected disks can both be
+called `AROS:`, for example a computer's own disk and a USB stick with the same
+system. That name is then refused. `Info` in a Shell shows which device is which.
+
+**Systems made with earlier kits**, from 0.9.0-rc1 on, are updated the same way
+from an ISO built with this kit. It does not matter which address was written into
+them. A system whose `S/Release` names a sample address such as `example.org` gets
+the real one, or the ISO, with the update.
+
+The build refuses sample addresses (`example.org` and the like) unless you
+build with `--test-build`.
+
+## Adding or changing your repository
+
+You can add `[repository]` in a later release, move it to another address, or
+take it out. The system is updated as always. The list of repositories belongs
+to the installed system and its user, so a system update does not change it. After
+the update your users run, on the updated system,
+
+    Execute S:apkg-approve-changes SYS:
+
+It compares the system with the release and asks before each change:
+
+- **a new publisher**: it shows the key your applications are signed with. Nothing
+  is accepted without a yes;
+- **a new address** with the same keys: it reads the new address first. If that
+  fails, the old one stays;
+- **a new `system_source`**: PkgManager then looks for system updates there;
+- **a repository you no longer have**: list it in `distribution.toml`, and the
+  command offers to take it off the list. Applications from it stay installed, and
+  can be repaired and removed:
+
+      [[withdrawn_sources]]
+      name = "Example AROS"
+      channel = "84482dc1f057cafe8aedd60c360be6d4"
+
+  `channel` is the repository's `channel_id` in `BUILD.json` of the last release
+  that had it.
+
+Repositories and keys the user added stay in every case. One combination cannot be
+done yet: a user who has accepted keys of their own for `SYS:Packages`, and a
+release with a new publisher. apkg 1.1 can only replace the whole list of keys, so
+the command says so and changes nothing. The system update is not affected. Such a
+user can make one list with both, `applications-policy.json` of your release and
+their own, as [Create a repository](https://github.com/tomaszstaniak/arospkg-index/blob/main/docs/create-a-repository.md)
+shows for `policy-combined.json`, accept it with `apkg policy SYS:Packages FILE`,
+and run the command again. The same happens when you drop a `trust` file, so leave
+the one of a repository you withdraw in `distribution.toml`.
+
+If you ever lose the key of the *system channel* and make new ones, installed
+systems refuse your next release until their users accept the new keys, from its
+boot ISO: `Execute S:apkg-approve-changes DH0:`. The build warns you when this is
+so. Nobody can check for them that the new keys are yours, so publish the reason.
 
 ## On GitHub Actions
 
