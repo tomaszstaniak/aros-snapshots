@@ -5,6 +5,7 @@ Echo "started" >RESULTS:started
 Stack 8388608
 Execute TESTINPUT:capture offline Execute S:apkg-approve-changes SYS: YES
 Echo "CONTAINS offline-is-explained offline.txt so the old one stays" >>RESULTS:results.txt
+Echo "LACKS offline-is-no-success offline.txt status=0." >>RESULTS:results.txt
 C:apkg >RESULTS:sources-0.txt *>NIL: source-list SYS:Packages
 Echo "CONTAINS offline-keeps-the-old-address sources-0.txt repo.test:8123/a" >>RESULTS:results.txt
 Execute TESTINPUT:network
@@ -13,6 +14,7 @@ C:apkg >RESULTS:sources-1.txt *>NIL: source-list SYS:Packages
 Echo "CONTAINS no-answer-keeps-the-old-address sources-1.txt repo.test:8123/a" >>RESULTS:results.txt
 Execute TESTINPUT:capture accepted Execute S:apkg-approve-changes SYS: YES
 C:apkg >RESULTS:sources-2.txt *>NIL: source-list SYS:Packages
+Echo "CONTAINS moving-is-a-success accepted.txt status=0." >>RESULTS:results.txt
 Echo "CONTAINS new-address-is-listed sources-2.txt repo.test:8123/b" >>RESULTS:results.txt
 Echo "LACKS old-address-is-gone sources-2.txt repo.test:8123/a" >>RESULTS:results.txt
 Echo "CONTAINS aros-packages-stays sources-2.txt apkg.cc" >>RESULTS:results.txt

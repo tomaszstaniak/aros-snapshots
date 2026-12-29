@@ -1,0 +1,6 @@
+; The list of sources in RESULTS:NAME.txt.
+.KEY name/A
+.BRA {
+.KET }
+FailAt 21
+C:apkg >RESULTS:{name}.txt *>NIL: source-list SYS:Packages

@@ -1,0 +1,15 @@
+The keys that may sign the system change between releases. 1.0 trusts the
+distribution's own system channel. 1.1 also trusts a partner's system
+packages (a policy with "permissions": ["system"], named in `trust`), 1.2 no
+longer does, 1.3 trusts another partner in place of the first. All are built
+with --previous.
+
+An installed system takes a wider list only when its user approves it. A key
+that a release only leaves out stays accepted (1.2): apkg takes an update only
+under the very list the system holds. The next list the user approves (1.3)
+no longer has it, and that revokes it.
+
+For each release: copy cap, capture and `partner` (the id of the first
+partner's authority, one line) into the step's drawer, then guest-test.py --iso
+ISO --attach hd.img --tests STEP with granted (1.1), dropped (1.2) and replaced
+(1.3). hd.img is an installed 1.0.

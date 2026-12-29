@@ -7,5 +7,7 @@ a sample address as its update source, or with none).
 2. install-test.py --run-on-disk hd.img --tests-input user
 3. Build release 1.1 with the new kit and --previous.
 4. prepare.py OUT-1.1 update   (bad copies of the channel, another policy)
+   For a large system build 1.0 and 1.1 with AROS_KIT_PACKAGE_LIMIT=100000000
+   in the environment: then `damaged-part` is made too.
 5. guest-test.py --iso 1.1 --attach hd.img --tests update
 6. install-test.py --run-on-disk hd.img --tests-input after

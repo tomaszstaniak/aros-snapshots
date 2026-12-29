@@ -1,0 +1,20 @@
+; From the boot ISO of 1.3, which trusts another partner.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Set >NIL: partner <TESTINPUT:partner ?
+Execute TESTINPUT:capture before Execute S:apkg-update-system AROS:
+Echo "CONTAINS another-list-is-refused before.txt status 17, above" >>RESULTS:results.txt
+Execute TESTINPUT:capture accepted Execute S:apkg-approve-changes AROS: YES
+Echo "CONTAINS the-old-key-is-shown accepted.txt Revoke" >>RESULTS:results.txt
+; (A test build's repository has a sample address, which this command cannot
+; read, so its return code is not looked at here.)
+Echo "LACKS approving-is-not-refused accepted.txt The change was refused" >>RESULTS:results.txt
+Execute TESTINPUT:capture update Execute S:apkg-update-system AROS:
+Echo "CONTAINS then-it-updates update.txt status=0." >>RESULTS:results.txt
+Copy AROS:S/SystemPolicy RESULTS:policy.txt
+Echo "LACKS the-old-key-is-revoked policy.txt $partner" >>RESULTS:results.txt
+C:apkg >RESULTS:verify.txt *>NIL: verify AROS: --all --strict
+Echo "STATUS and-the-system-verifies verify.txt ok" >>RESULTS:results.txt
+C:apkg >NIL: flush AROS:
+Echo "done" >RESULTS:done

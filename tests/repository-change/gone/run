@@ -1,0 +1,15 @@
+; After clash, updated to 2.3, which no longer has the repository: the user's
+; own entries stay. No network.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute TESTINPUT:list before
+Echo "CONTAINS own-of-that-name before.txt SYS:Mine" >>RESULTS:results.txt
+Echo "CONTAINS own-mirror before.txt My mirror" >>RESULTS:results.txt
+Execute TESTINPUT:capture gone Execute S:apkg-approve-changes SYS: YES
+Execute TESTINPUT:list after
+Echo "SAME the-users-repositories-stay before.txt after.txt" >>RESULTS:results.txt
+Echo "CONTAINS it-is-explained gone.txt under a name of your own" >>RESULTS:results.txt
+Echo "CONTAINS and-nothing-failed gone.txt status=0." >>RESULTS:results.txt
+C:apkg >NIL: flush SYS:
+Echo "done" >RESULTS:done

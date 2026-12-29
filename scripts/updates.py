@@ -176,11 +176,15 @@ def quoted(what, text):
 # ---- the commands ------------------------------------------------------
 # @NAMES@ are filled in below; {target} and the like are the scripts' own keys.
 #
-# apkg runs last, so its status is the command's return code (0: done). On
-# AROS (tested): If/EndIf after it would reset the code to 0, Quit would also
-# end a script that called this one, and .DEF is not read. So a refusal here
-# says why and then gives apkg a drawer that is not there: nothing is changed,
-# and the command fails.
+# The return code says whether everything was done (0) or not. On AROS
+# (tested): If/EndIf after a command resets the code to 0, Quit would also end
+# a script that called this one, and .DEF is not read. So every failure is
+# kept in apkgend, and the last command of all, `apkg flush`, gets the target,
+# or after a failure a drawer that is not there (status 6).
+FAILED = 'T:apkg-nothing-to-do'
+END = """Lab end
+C:apkg >NIL: *>NIL: flush "$apkgend"
+"""
 
 COMMAND = """; @NAME@: @WHAT@ the installed system on TARGET with a release
 ; of this distribution. Run it from the boot ISO (or another disk with this
@@ -202,41 +206,93 @@ COMMAND = """; @NAME@: @WHAT@ the installed system on TARGET with a release
 .KET }
 FailAt 21
 Stack 8388608
-Set apkgto {target}
+Set apkgend "{target}"
 Set apkgfrom SYS:@DRAWER@
+C:apkg >NIL: *>NIL: flush "{target}"
+If $RC EQ 14 VAL
+  Echo "Two connected disks are called {target} Give the name of the device instead, for example DH0:. Nothing was changed."
+  Set apkgend @FAILED@
+  Skip end
+EndIf
+If "{target}" EQ "SYS:"
+  Echo "SYS: is the system that is running. Start the computer from the boot ISO and give the disk to work on, for example DH0:. Nothing was changed."
+  Set apkgend @FAILED@
+  Skip end
+EndIf
 If NOT "{channel}" EQ ""
   Set apkgfrom {channel}
 Else
 @CHOOSE@
 EndIf
-C:apkg >NIL: *>NIL: flush "{target}"
-If $RC EQ 14 VAL
-  Echo "Two connected disks are called {target} Give the name of the device instead, for example DH0:. Nothing was changed."
-  Set apkgto T:apkg-nothing-to-do
-EndIf
-If "{target}" EQ "SYS:"
-  Echo "SYS: is the system that is running. Start the computer from the boot ISO and give the disk to work on, for example DH0:. Nothing was changed."
-  Set apkgto T:apkg-nothing-to-do
-EndIf
-If NOT "$apkgto" EQ "T:apkg-nothing-to-do"
-  C:apkg >T:apkg-plan *>NIL: policy "{target}" SYS:S/SystemPolicy
-  Search >NIL: T:apkg-plan "Change trust policy" QUIET
-  If NOT WARN
-    Echo "This release has another list of trusted keys than the system on {target}. Look at the difference and approve it first:"
-    Echo "  Execute S:apkg-approve-changes {target}"
-    Echo "Until then apkg refuses this release:"
-  EndIf
+C:apkg >T:apkg-plan *>NIL: policy "{target}" SYS:S/SystemPolicy
+Search >NIL: T:apkg-plan "Change trust policy" QUIET
+If NOT WARN
+  Echo "This release has another list of trusted keys than the system on {target}. Look at the difference and approve it first:"
+  Echo "  Execute S:apkg-approve-changes {target}"
+  Echo "Until then apkg refuses this release:"
 EndIf
 Echo "@DOING@ {target} from $apkgfrom"
-Echo "If apkg stops with a status other than 0, run this command again: it finishes or undoes what was started."
 """
-RUN = 'C:apkg channel-update "$apkgto" "$apkgfrom" @CHANNEL@ @PART@ --policy SYS:S/SystemPolicy@REPAIR@ --yes@PROGRESS@\n'
-# aros-base asks for the apkg of its own release only when the version is plain
-# numbers; it cannot ask for 2.0-rc1 or for revision 2 of 2.0. So the package
-# apkg comes first, by itself, and aros-base, whose status counts, last.
+RUN = 'C:apkg@OUT@ channel-update "{target}" "$apkgfrom" @CHANNEL@ @PART@ --policy SYS:S/SystemPolicy@HOW@\n'
+# Before the first change: without --yes apkg reads the signed list and every
+# archive it would install, checks them, says what it would do, and stops with
+# status 16 (0: there is nothing to do). Any other status refuses the release,
+# and no package of it is installed.
+LOOK = """Set apkgcode $RC
+If $apkgcode EQ 16 VAL
+  Set apkgcode 0
+EndIf
+If $apkgcode GT 0 VAL
+  Type T:apkg-said
+  Echo "This release cannot be used (status $apkgcode, above). No package on {target} was changed."
+  Set apkgend @FAILED@
+  Skip end
+EndIf
+"""
+# An update. aros-base asks for the apkg of its own release only when the
+# version is plain numbers; it cannot ask for 2.0-rc1 or for revision 2 of 2.0.
+# So the package apkg comes first, by itself. It fails whole, before aros-base.
+UPDATE_TOOL = """If $RC GT 0 VAL
+  Echo "The package apkg of the new release could not be installed (see above), so the rest of the system on {target} was left as it was. Run this command again when the cause is gone."
+  Set apkgend @FAILED@
+  Skip end
+EndIf
+"""
+UPDATE_BASE = """If $RC GT 0 VAL
+  Echo "The update of {target} is NOT complete (see above). @TOOL@Run this command again when the cause is gone: it finishes or undoes what was started."
+  Set apkgend @FAILED@
+  Skip end
+EndIf
+"""
 # A repair takes each package, first aros-base, which brings a newer release
-# whole if there is one, and ends with a check of everything.
-CHECK = 'C:apkg verify "$apkgto" --all --strict@PROGRESS@\n'
+# whole if there is one. When that fails and the release is another one than
+# the installed (a look says so), no other package of it is installed alone.
+# When it is the same one, the others can still be repaired. Every failure
+# counts, also when a later package succeeds.
+REPAIR_BASE = """If $RC GT 0 VAL
+@LOOK-AGAIN@  If $RC GT 0 VAL
+    Echo "The release could not be installed on {target} (see above), and no other package of it was. Run this command again when the cause is gone: it finishes or undoes what was started."
+    Set apkgend @FAILED@
+    Skip end
+  EndIf
+  Echo "aros-base could NOT be repaired (see above)."
+  Set apkgend @FAILED@
+EndIf
+"""
+REPAIR_PART = """If $RC GT 0 VAL
+  Echo "@PART@ could NOT be repaired (see above)."
+  Set apkgend @FAILED@
+EndIf
+"""
+# Ends a repair: a check of everything.
+CHECK = """C:apkg verify "{target}" --all --strict@PROGRESS@
+If $RC GT 0 VAL
+  Set apkgend @FAILED@
+EndIf
+If "$apkgend" EQ "@FAILED@"
+  Echo "The repair of {target} is NOT complete. The reasons are above."
+EndIf
+"""
 # Where the release comes from without CHANNEL=.
 CHOOSE_NETWORK = """  If EXISTS SYS:@DRAWER@/current
     If NOT "{network}" EQ ""
@@ -250,6 +306,8 @@ CHOOSE_LOCAL = """  If NOT "{network}" EQ ""
   EndIf
   If NOT EXISTS SYS:@DRAWER@/current
     Echo "There is no release on this disk. Start the boot ISO of the release you want, or give CHANNEL=drawer with a copy of the distribution's system channel. Nothing was changed."
+    Set apkgend @FAILED@
+    Skip end
   EndIf"""
 
 ASK = """@PAD@Set apkgyes "{yes}"
@@ -277,19 +335,24 @@ CHANGES_HEAD = """; @NAME@: shows what this release changes in who may sign soft
 ;   Execute S:apkg-approve-changes SYS:      on the installed system, after one
 ;
 ; A new address is read over the network before anything is changed. YES
-; approves everything without asking.
+; approves everything without asking. The return code is 0 when all that was
+; approved is done.
 .KEY target/A,yes/S
 .BRA {
 .KET }
 FailAt 21
 Stack 8388608
+Set apkgend "{target}"
+Set apkgdone "Done."
 C:apkg >NIL: *>NIL: flush "{target}"
 If $RC EQ 14 VAL
   Echo "Two connected disks are called {target} Give the name of the device instead, for example DH0:. Nothing was changed."
+@BAD@
   Skip end
 EndIf
 If NOT EXISTS "{target}.apkg/state"
   Echo "{target} holds no system that apkg manages. Nothing was changed."
+@BAD@
   Skip end
 EndIf
 Echo "The system on {target}"
@@ -305,6 +368,7 @@ Else
 @CONFIRM-SYSTEM@
     If $RC GT 0 VAL
       Echo "The change was refused (see above); the old keys stay in force."
+@BAD@
     EndIf
   Else
     Echo "Not approved; the old keys stay in force, and this release cannot update the system."
@@ -321,6 +385,9 @@ If WARN
 @ASK-ADDRESS@
   If "$apkgyes" EQ "yes"
     C:apkg system-source "{target}" @SOURCE@ @CHANNEL@ --package aros-base
+    If $RC GT 0 VAL
+@BAD@
+    EndIf
   EndIf
 EndIf
 """
@@ -337,6 +404,7 @@ Else
   Search >NIL: T:apkg-plan "Revoke " QUIET
   If NOT WARN
     Echo "{target}Packages also accepts keys this distribution does not have (Revoke, above): you or a program added them. Accepting the new ones would remove those, so nothing is changed. The applications you have stay as they are."
+@BAD@
     Skip sources
   EndIf
   Echo "Grant: a publisher whose applications may be installed from now on."
@@ -345,6 +413,7 @@ Else
 @CONFIRM-APPS@
     If $RC GT 0 VAL
       Echo "The change was refused (see above); nothing was added."
+@BAD@
       Skip end
     EndIf
   Else
@@ -354,61 +423,114 @@ Else
 EndIf
 Lab sources
 """
+# A repository is this distribution's when the list has it under its name with
+# its channel. A name or a channel alone may be an entry of the user's: such
+# are left alone. The columns of source-list have a tab between them: number,
+# name, channel, address, enabled or disabled.
 SOURCE = """; The repository @SHOWN@
 C:apkg >T:apkg-plan *>NIL: source-list "{target}Packages"
-Search >NIL: T:apkg-plan "@ID@" QUIET
-If WARN
+Search >NIL: T:apkg-plan "@TAB@@ID@@TAB@@ENDPOINT@@TAB@" QUIET
+If NOT WARN
+  Echo "  the repository @SHOWN@ is there with the address of this release."
+  Skip next@N@
+EndIf
+Search >T:apkg-row T:apkg-plan "@TAB@@SHOWN@@TAB@@ID@@TAB@" NONUM
+If NOT WARN
   C:apkg >NIL: *>T:apkg-digest channel-open "{target}Packages" "@ENDPOINT@" @ID@
   If $RC GT 0 VAL
     Type T:apkg-digest
-    Echo "The repository @SHOWN@ cannot be read or is not trusted, so it is not added: @ENDPOINT@"
-  Else
-@ASK-ADD@
-    If "$apkgyes" EQ "yes"
-      C:apkg source-add "{target}Packages" "@SHOWN@" "@ENDPOINT@" @ID@ --yes
+    Echo "The new address of @SHOWN@ cannot be read, so the old one stays: @ENDPOINT@"
+@BAD@
+    Skip next@N@
+  EndIf
+  Echo "The repository @SHOWN@ (the same keys) has a new address: @ENDPOINT@"
+@ASK-MOVE@
+  If "$apkgyes" EQ "yes"
+    Set apkgoff "no"
+    Search >NIL: T:apkg-row "@TAB@disabled@TAB@" QUIET
+    If NOT WARN
+      Set apkgoff "yes"
+    EndIf
+    Set >NIL: apkgold <T:apkg-row ?
+    Cut >T:apkg-row "$apkgold" WORD 4-4 SEPARATOR "@TAB@"
+    Set >NIL: apkgold <T:apkg-row ?
+    C:apkg >NIL: source-remove "{target}Packages" "@SHOWN@" --yes
+    If $RC GT 0 VAL
+      Echo "The old address could not be taken off the list (see above), so it stays."
+@BAD@
+      Skip next@N@
+    EndIf
+    C:apkg source-add "{target}Packages" "@SHOWN@" "@ENDPOINT@" @ID@ --yes
+    If $RC GT 0 VAL
+@BAD@
+      C:apkg >NIL: *>T:apkg-digest source-add "{target}Packages" "@SHOWN@" "$apkgold" @ID@ --yes
+      If $RC GT 0 VAL
+        Type T:apkg-digest
+        Echo "Neither the new nor the old address of @SHOWN@ ($apkgold) can be read now, so it is off the list. Its applications stay. Run this command again when the network works: it adds the repository."
+        Skip next@N@
+      EndIf
+      Echo "The new address could not be added (see above). The old one is on the list again."
+    EndIf
+    If "$apkgoff" EQ "yes"
+      C:apkg source-disable "{target}Packages" "@SHOWN@"
     EndIf
   EndIf
-Else
-  Search >NIL: T:apkg-plan "@ENDPOINT@@TAB@" QUIET
-  If WARN
-    C:apkg >NIL: *>T:apkg-digest channel-open "{target}Packages" "@ENDPOINT@" @ID@
-    If $RC GT 0 VAL
-      Type T:apkg-digest
-      Echo "The new address of @SHOWN@ cannot be read, so the old one stays: @ENDPOINT@"
-    Else
-      Echo "The repository @SHOWN@ (the same keys) has a new address: @ENDPOINT@"
-@ASK-MOVE@
-      If "$apkgyes" EQ "yes"
-        C:apkg >NIL: source-remove "{target}Packages" "@SHOWN@" --yes
-        If $RC GT 0 VAL
-          Echo "It is listed under another name, so it was left alone. PkgManager's preferences change it."
-        Else
-          C:apkg source-add "{target}Packages" "@SHOWN@" "@ENDPOINT@" @ID@ --yes
-          If $RC GT 0 VAL
-            Echo "The new address could not be added (see above). Run this command again."
-          EndIf
-        EndIf
-      EndIf
-    EndIf
-  Else
-    Echo "  the repository @SHOWN@ is there with the address of this release."
+  Skip next@N@
+EndIf
+Search >NIL: T:apkg-plan "@TAB@@SHOWN@@TAB@" QUIET
+If NOT WARN
+  Echo "The list has another repository that is called @SHOWN@ too. It was left alone, so the distribution's own was not added: @ENDPOINT@ Give yours another name in PkgManager's preferences, then run this command again."
+@BAD@
+  Skip next@N@
+EndIf
+Search >NIL: T:apkg-plan "@TAB@@ID@@TAB@" QUIET
+If NOT WARN
+  Echo "The repository @SHOWN@ is on the list under a name you gave it and with another address, so it was left alone. The address of this release: @ENDPOINT@ PkgManager's preferences change it."
+@BAD@
+  Skip next@N@
+EndIf
+C:apkg >NIL: *>T:apkg-digest channel-open "{target}Packages" "@ENDPOINT@" @ID@
+If $RC GT 0 VAL
+  Type T:apkg-digest
+  Echo "The repository @SHOWN@ cannot be read or is not trusted, so it is not added: @ENDPOINT@"
+@BAD@
+  Skip next@N@
+EndIf
+@ASK-ADD@
+If "$apkgyes" EQ "yes"
+  C:apkg source-add "{target}Packages" "@SHOWN@" "@ENDPOINT@" @ID@ --yes
+  If $RC GT 0 VAL
+@BAD@
   EndIf
 EndIf
+Lab next@N@
 """
 WITHDRAWN = """; The repository @SHOWN@, which this distribution no longer has
 C:apkg >T:apkg-plan *>NIL: source-list "{target}Packages"
-Search >NIL: T:apkg-plan "@ID@" QUIET
+Search >T:apkg-row T:apkg-plan "@TAB@@SHOWN@@TAB@@ID@@TAB@" NONUM
 If NOT WARN
   Echo "The distribution no longer has the repository @SHOWN@. Applications installed from it stay and can still be repaired and removed."
 @ASK-REMOVE@
   If "$apkgyes" EQ "yes"
     C:apkg source-remove "{target}Packages" "@SHOWN@" --yes
+    If $RC GT 0 VAL
+@BAD@
+    EndIf
+  EndIf
+Else
+  Search >NIL: T:apkg-plan "@TAB@@ID@@TAB@" QUIET
+  If NOT WARN
+    Echo "The distribution no longer has the repository @SHOWN@. You have it under a name of your own, so it was left alone."
   EndIf
 EndIf
 """
 CHANGES_END = """Lab end
-Echo "Done."
+Echo "$apkgdone"
+C:apkg >NIL: *>NIL: flush "$apkgend"
 """
+# @BAD@: something that was approved, or that this release needs, was not done.
+BAD = f"""Set apkgend {FAILED}
+Set apkgdone "NOT everything was done. The reasons are above.\""""
 
 # Started from its icon (IconX), so it has no .KEY and may end with Quit.
 WINDOW_SCRIPT = """; @NAME@: updates or repairs an installed system, asking in windows
@@ -421,10 +543,17 @@ Set >NIL: apkgdo <T:apkg-answer ?
 If "$apkgdo" EQ "0"
   Quit
 EndIf
+Lab where
 RequestChoice >T:apkg-answer "@TITLE@" "Where is the release?" "This medium" @NET-BUTTON@"A drawer or another disk..." "Cancel"
 Set >NIL: apkgwhere <T:apkg-answer ?
 If "$apkgwhere" EQ "0"
   Quit
+EndIf
+If "$apkgwhere" EQ "1"
+  If NOT EXISTS SYS:@DRAWER@/current
+    RequestChoice >NIL: "@TITLE@" "This medium holds no release.*NStart the boot ISO of the release you want,*Nor choose another place." "OK"
+    Skip where BACK
+  EndIf
 EndIf
 Set apkgdrawer ""
 If "$apkgwhere" EQ "@LAST@"
@@ -516,7 +645,7 @@ If "$apkgsure" EQ "1"
   EndIf
   Set apkgresult 20
   If "$apkgwhere" EQ "1"
-    Execute $apkgrun $apkgdisk
+    Execute $apkgrun $apkgdisk CHANNEL=SYS:@DRAWER@
     Set apkgresult $RC
   EndIf
 @NET-RUN@  If "$apkgwhere" EQ "@LAST@"
@@ -546,9 +675,14 @@ EndIf
 
 
 def fill(text, **values):
+    # @BAD@ stands alone on its line and is indented as the line before it,
+    # or as what an If before it holds.
+    text = re.sub(r'(?m)^( *)(If )?(.*)\n@BAD@$', lambda m: ''.join(
+        [m[0].removesuffix('@BAD@')] + ['\n'.join(m[1] + ('  ' if m[2] else '') + l for l in BAD.split('\n'))]), text)
+    values = {'FAILED': FAILED, **values}
     for name, value in values.items():
         text = text.replace(f"@{name.replace('_', '-')}@", value)
-    left = re.search(r'@[A-Z][A-Z-]+@', text)
+    left = re.search(r'@[A-Z][A-Z-]*@', text)
     if left:
         raise ValueError(f'{left[0]} is not filled in')
     return text
@@ -571,12 +705,25 @@ def commands(name, channel_id, source, parts, separate, progress):
         text = fill(COMMAND, NAME=name, WHAT='repairs' if repair else 'updates', DOING='Repairing' if repair else 'Updating',
                     SCRIPT=script.split('/')[1], DRAWER=DRAWER, CHOOSE=choose,
                     ADDRESS=f' ({source})' if source else ', if it has one (this one has none)')
-        tool = ['apkg'] if separate else []
-        for part in [system_parts.BASE, *parts, *tool] if repair else [*tool, system_parts.BASE]:
-            text += fill(RUN, CHANNEL=channel_id, PART=part, REPAIR=' --repair' if repair else '', PROGRESS=progress)
+        run = lambda part, how=' --yes', out='': fill(RUN, CHANNEL=channel_id, PART=part, HOW=how + progress, OUT=out)
+        look = lambda part: run(part, '', ' >T:apkg-plan *>T:apkg-said') + fill(LOOK)
+        base = system_parts.BASE
         if repair:
+            # A look at apkg costs little; aros-base is refused whole by itself.
+            text += look('apkg') if separate else ''
+            again = '  ' + fill(RUN, CHANNEL=channel_id, PART=base, HOW='', OUT=' >NIL: *>NIL:')
+            text += run(base, ' --repair --yes') + fill(REPAIR_BASE, LOOK_AGAIN=again)
+            for part in [*parts, *(['apkg'] if separate else [])]:
+                text += run(part, ' --repair --yes') + fill(REPAIR_PART, PART=part)
             text += fill(CHECK, PROGRESS=progress)
-        found[script] = text
+        else:
+            # aros-base brings the parts of the system, so this looks at them too.
+            text += look(base)
+            if separate:
+                text += run('apkg') + fill(UPDATE_TOOL)
+            text += run(base) + fill(UPDATE_BASE, TOOL='The package apkg may be of the new release already, which does no harm. '
+                                     if separate else '')
+        found[script] = text + END
     return found
 
 
@@ -592,13 +739,14 @@ def changes(name, sources, withdrawn, apps, source=None, channel_id=None):
         text += fill(CHANGES_APPS, APPS_POLICY=APPS_POLICY,
                      ASK_APPS=ask('Accept this publisher for {target}Packages?', '  '),
                      CONFIRM_APPS=confirm('"{target}Packages"', f'SYS:{APPS_POLICY}', '    '))
-        for s in sources:
-            text += fill(SOURCE, SHOWN=s['name'], ID=s['channel'], ENDPOINT=s['endpoint'], TAB='\t',
-                         ASK_ADD=ask(f"Add the repository {s['name']}, {s['endpoint']}?", '    '),
-                         ASK_MOVE=ask('Use the new address?', '      '))
+        # First what goes: a new repository may have the name of an old one.
         for s in withdrawn:
-            text += fill(WITHDRAWN, SHOWN=s['name'], ID=s['channel'], ASK_REMOVE=ask('Take it off the list?', '  '))
-    return text + CHANGES_END
+            text += fill(WITHDRAWN, SHOWN=s['name'], ID=s['channel'], TAB='\t', ASK_REMOVE=ask('Take it off the list?', '  '))
+        for number, s in enumerate(sources):
+            text += fill(SOURCE, N=str(number), SHOWN=s['name'], ID=s['channel'], ENDPOINT=s['endpoint'], TAB='\t',
+                         ASK_ADD=ask(f"Add the repository {s['name']}, {s['endpoint']}?", ''),
+                         ASK_MOVE=ask('Use the new address?', '  '))
+    return text + fill(CHANGES_END)
 
 
 def window(name, source):
@@ -608,6 +756,6 @@ def window(name, source):
     run = '  If "$apkgwhere" EQ "2"\n    Execute $apkgrun $apkgdisk NETWORK\n    Set apkgresult $RC\n  EndIf\n' if source else ''
     devices = '\n'.join(fill(DEVICE, DEV=d, CONFIRM=CONFIRM.replace('S/', 'S:')) for d in DEVICES)
     return {WINDOW: fill(WINDOW_SCRIPT, NAME=name, TITLE=title, NET_BUTTON='"The network" ' if source else '',
-                         LAST=last, DEVICES=devices, CONFIRM=CONFIRM.replace('S/', 'S:')),
+                         LAST=last, DEVICES=devices, DRAWER=DRAWER, CONFIRM=CONFIRM.replace('S/', 'S:')),
             CONFIRM: fill(CONFIRM_SCRIPT, NAME=name, TITLE=title, DRAWER=DRAWER, UPDATE=UPDATE.replace('S/', 'S:'),
                           REPAIR=REPAIR.replace('S/', 'S:'), NET_RUN=run, LAST=last)}

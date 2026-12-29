@@ -1,0 +1,12 @@
+; Takes the archives and the kept files out of the store of the system on
+; AROS:, so that the next command has to read its medium. (What was read and
+; found good is used again, whatever the medium has.)
+FailAt 21
+C:apkg >RAM:data *>NIL: root-data AROS:
+Set >NIL: data <RAM:data ?
+If EXISTS "$data/archives"
+  Delete >NIL: "$data/archives" ALL QUIET
+EndIf
+If EXISTS "$data/objects"
+  Delete >NIL: "$data/objects" ALL QUIET
+EndIf

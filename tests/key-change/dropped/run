@@ -1,0 +1,15 @@
+; From the boot ISO of 1.2, which no longer names the partner of 1.1.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Set >NIL: partner <TESTINPUT:partner ?
+Execute TESTINPUT:capture changes Execute S:apkg-approve-changes AROS:
+Echo "CONTAINS there-is-nothing-to-approve changes.txt nothing to approve" >>RESULTS:results.txt
+Execute TESTINPUT:capture update Execute S:apkg-update-system AROS:
+Echo "CONTAINS it-updates update.txt status=0." >>RESULTS:results.txt
+C:apkg >RESULTS:list.txt *>NIL: list AROS:
+Echo "CONTAINS to-the-new-release list.txt aros-base 1.2" >>RESULTS:results.txt
+Copy AROS:S/SystemPolicy RESULTS:policy.txt
+Echo "CONTAINS the-key-is-still-accepted policy.txt $partner" >>RESULTS:results.txt
+C:apkg >NIL: flush AROS:
+Echo "done" >RESULTS:done

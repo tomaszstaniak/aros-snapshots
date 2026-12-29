@@ -1,0 +1,31 @@
+; From the boot ISO of 1.1, which trusts one more key for the system than the
+; installed 1.0.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Set >NIL: partner <TESTINPUT:partner ?
+C:Sha256Sum >RESULTS:state-0.txt AROS:.apkg/state AROS:C/apkg AROS:S/Release
+Execute TESTINPUT:capture before Execute S:apkg-update-system AROS:
+Echo "CONTAINS a-wider-list-is-refused before.txt status 17, above" >>RESULTS:results.txt
+Echo "CONTAINS and-how-to-approve-it-is-said before.txt apkg-approve-changes AROS:" >>RESULTS:results.txt
+Echo "LACKS which-is-no-success before.txt status=0." >>RESULTS:results.txt
+; Nobody answers: no.
+Execute TESTINPUT:capture refused Execute S:apkg-approve-changes AROS:
+Echo "CONTAINS the-new-key-is-shown refused.txt Grant" >>RESULTS:results.txt
+Echo "CONTAINS no-answer-is-no refused.txt Not approved; the old keys stay in force" >>RESULTS:results.txt
+Execute TESTINPUT:capture still Execute S:apkg-update-system AROS:
+Echo "CONTAINS still-refused still.txt status 17, above" >>RESULTS:results.txt
+C:Sha256Sum >RESULTS:state-1.txt AROS:.apkg/state AROS:C/apkg AROS:S/Release
+Echo "SAME nothing-was-changed state-0.txt state-1.txt" >>RESULTS:results.txt
+Execute TESTINPUT:capture accepted Execute S:apkg-approve-changes AROS: YES
+; (A test build's repository has a sample address, which this command cannot
+; read, so its return code is not looked at here.)
+Echo "LACKS approving-is-not-refused accepted.txt The change was refused" >>RESULTS:results.txt
+Execute TESTINPUT:capture update Execute S:apkg-update-system AROS:
+Echo "CONTAINS then-it-updates update.txt status=0." >>RESULTS:results.txt
+C:apkg >RESULTS:verify.txt *>NIL: verify AROS: --all --strict
+Echo "STATUS and-verifies verify.txt ok" >>RESULTS:results.txt
+Copy AROS:S/SystemPolicy RESULTS:policy.txt
+Echo "CONTAINS the-partner-is-trusted policy.txt $partner" >>RESULTS:results.txt
+C:apkg >NIL: flush AROS:
+Echo "done" >RESULTS:done

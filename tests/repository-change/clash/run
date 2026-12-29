@@ -1,0 +1,69 @@
+; After own, on the same disk: entries of the user's that look like the
+; distribution's repository, and a move that breaks off half way. The user's
+; own repository is TESTINPUT:mine-id at SYS:Mine.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Set >NIL: repo <TESTINPUT:id ?
+Set >NIL: mine <TESTINPUT:mine-id ?
+Execute TESTINPUT:network
+C:apkg >NIL: *>NIL: fetch http://repo.test:8123/ctl/ok RAM:ctl
+C:apkg >NIL: source-remove SYS:Packages Mine --yes
+C:apkg >NIL: source-remove SYS:Packages "Example AROS" --yes
+; The user's own repository has the name of the distribution's.
+C:apkg >NIL: *>RESULTS:add-1.txt source-add SYS:Packages "Example AROS" SYS:Mine $mine --yes
+Execute TESTINPUT:list name-0
+Execute TESTINPUT:capture same-name Execute S:apkg-approve-changes SYS: YES
+Execute TESTINPUT:list name-1
+Echo "CONTAINS a-users-repository-of-that-name-was-there name-0.txt SYS:Mine" >>RESULTS:results.txt
+Echo "SAME a-users-repository-of-that-name-stays name-0.txt name-1.txt" >>RESULTS:results.txt
+Echo "CONTAINS it-is-explained same-name.txt another repository that is called Example AROS" >>RESULTS:results.txt
+Echo "LACKS it-is-no-success same-name.txt status=0." >>RESULTS:results.txt
+C:apkg >NIL: source-remove SYS:Packages "Example AROS" --yes
+; The distribution's channel under a name and with an address of the user's.
+C:apkg >NIL: *>RESULTS:add-2.txt source-add SYS:Packages "My mirror" http://repo.test:8123/a $repo --yes
+Execute TESTINPUT:list mirror-0
+Execute TESTINPUT:capture mirror Execute S:apkg-approve-changes SYS: YES
+Execute TESTINPUT:list mirror-1
+Echo "CONTAINS a-users-mirror-was-there mirror-0.txt My mirror" >>RESULTS:results.txt
+Echo "SAME a-users-mirror-stays mirror-0.txt mirror-1.txt" >>RESULTS:results.txt
+Echo "LACKS it-is-no-success-either mirror.txt status=0." >>RESULTS:results.txt
+C:apkg >NIL: source-remove SYS:Packages "My mirror" --yes
+; The new address fails after the old one was taken off the list: it is put
+; back.
+C:apkg >NIL: *>RESULTS:add-3.txt source-add SYS:Packages "Example AROS" http://repo.test:8123/a $repo --yes
+C:apkg >NIL: source-disable SYS:Packages "Example AROS"
+C:apkg >NIL: *>NIL: fetch http://repo.test:8123/ctl/half RAM:ctl
+Execute TESTINPUT:capture half Execute S:apkg-approve-changes SYS: YES
+Execute TESTINPUT:list half-1
+Echo "CONTAINS the-old-address-is-back half-1.txt repo.test:8123/a" >>RESULTS:results.txt
+Echo "CONTAINS and-is-still-switched-off half-1.txt disabled" >>RESULTS:results.txt
+Echo "CONTAINS and-the-user-is-told half.txt The old one is on the list again" >>RESULTS:results.txt
+Echo "LACKS half-is-no-success half.txt status=0." >>RESULTS:results.txt
+; Neither address can be read: said, and the next run puts it right.
+C:apkg >NIL: *>NIL: fetch http://repo.test:8123/ctl/none RAM:ctl
+Execute TESTINPUT:capture none Execute S:apkg-approve-changes SYS: YES
+Echo "CONTAINS a-lost-entry-is-named none.txt so it is off the list" >>RESULTS:results.txt
+Echo "CONTAINS with-its-address none.txt (http://repo.test:8123/a)" >>RESULTS:results.txt
+Echo "LACKS none-is-no-success none.txt status=0." >>RESULTS:results.txt
+C:apkg >NIL: *>NIL: fetch http://repo.test:8123/ctl/ok RAM:ctl
+Execute TESTINPUT:capture again Execute S:apkg-approve-changes SYS: YES
+Execute TESTINPUT:list again-1
+Echo "CONTAINS the-next-run-adds-it again-1.txt repo.test:8123/b" >>RESULTS:results.txt
+Echo "CONTAINS which-is-a-success again.txt status=0." >>RESULTS:results.txt
+; A move of a repository the user switched off.
+C:apkg >NIL: source-remove SYS:Packages "Example AROS" --yes
+C:apkg >NIL: *>NIL: source-add SYS:Packages "Example AROS" http://repo.test:8123/a $repo --yes
+C:apkg >NIL: source-disable SYS:Packages "Example AROS"
+Execute TESTINPUT:capture off Execute S:apkg-approve-changes SYS: YES
+Execute TESTINPUT:list off-1
+Echo "CONTAINS a-moved-one off-1.txt repo.test:8123/b" >>RESULTS:results.txt
+Echo "CONTAINS stays-switched-off off-1.txt disabled" >>RESULTS:results.txt
+Echo "CONTAINS moving-is-a-success off.txt status=0." >>RESULTS:results.txt
+; For the release without the repository: both kinds of the user's entries.
+C:apkg >NIL: source-remove SYS:Packages "Example AROS" --yes
+C:apkg >NIL: *>NIL: source-add SYS:Packages "Example AROS" SYS:Mine $mine --yes
+C:apkg >NIL: *>NIL: source-add SYS:Packages "My mirror" http://repo.test:8123/a $repo --yes
+Execute TESTINPUT:list end
+C:apkg >NIL: flush SYS:
+Echo "done" >RESULTS:done

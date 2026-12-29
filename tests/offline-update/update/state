@@ -1,0 +1,13 @@
+; What apkg holds of the system on AROS: in RESULTS:NAME.txt: its record of
+; everything installed, the packages, the history and the release.
+.KEY name/A
+.BRA {
+.KET }
+FailAt 21
+C:Sha256Sum >RESULTS:{name}.txt AROS:.apkg/state QUIET
+C:apkg >>RESULTS:{name}.txt *>NIL: list AROS:
+; Archives that were read and found good may stay in the store.
+List >RAM:files AROS:.apkg ALL NOHEAD LFORMAT "%P%N %L"
+Search >>RESULTS:{name}.txt RAM:files "history" NONUM
+Type >>RESULTS:{name}.txt AROS:S/Release
+C:Sha256Sum >>RESULTS:{name}.txt AROS:C/apkg AROS:C/List AROS:S/SystemPolicy

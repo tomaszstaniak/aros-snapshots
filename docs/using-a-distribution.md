@@ -106,16 +106,19 @@ Execute S:apkg-update-system DH0:
 
 (This command is on ISOs built with kit 1.0.0 or later; otherwise the
 distribution's own pages say how to update.) It returns 0 when the system
-was updated. If it stops with another status, nothing was changed that a
-second run cannot finish: fix the cause it names, such as a network or a
-full disk, and run it again. If the machine stops in the middle, run the
+was updated. It first reads and checks the whole release; a damaged ISO or
+drawer is refused before anything is changed. If it stops later, such as on a
+full disk, it says that the update is not complete: fix the cause it names and
+run it again. If the machine stops in the middle, run the
 same command again; apkg finishes or undoes the change it had started.
 Your settings, your software sources, your own files and libraries, and
 the applications you installed stay.
 
 If the distribution has a new software repository, or moved it, the updated
 system takes that over when you say so: `Execute S:apkg-approve-changes SYS:`
-shows each change and asks.
+shows each change and asks. Repositories you added yourself stay, also one with
+the same name; the command then says what it left alone. It returns 0 when
+everything you approved is done.
 
 **Settings > System Updates...** in PkgManager (also **Preferences >
 System Updates**) shows the system's distribution, version, AROS build and
@@ -136,7 +139,9 @@ are not as the distribution published them, and
 Execute S:apkg-repair-system DH0:
 ```
 
-puts them back from the distribution's channel (kit 1.0.0 or later).
+puts them back from the distribution's channel (kit 1.0.0 or later). If a part
+cannot be repaired, the others still are, and the command names it and does
+not return 0.
 It needs the network, or a copy of the channel given as `CHANNEL=`: an
 installed system does not keep copies of the system's own files, so
 `C:apkg repair DH0: aros-base --yes` without the channel stops with

@@ -1,5 +1,5 @@
 ; Kit upgrade: the distribution's server gives damaged archives. The ISO's
-; S:apkg-update-system stops with apkg's status as its return code and
+; S:apkg-update-system fails and
 ; leaves the installed system as it was; a later run (next step, with the
 ; server repaired) finishes the update.
 FailAt 21

@@ -216,7 +216,9 @@ Paths are relative to the file.
   updated" in the kit's README.
 - `display_version` (optional): the version people see, such as `"2.0 RC1"`.
 - `[[withdrawn_sources]]` (optional): `name` and `channel` of a repository your
-  distribution no longer has.
+  distribution no longer has. `S:apkg-approve-changes` offers to take it off the
+  list of installed systems, when it is there under that name and with that
+  channel. An entry the user named otherwise stays.
 - `overlay` is copied over the system: branding, settings, your own files.
 - `overlay_charset` (optional, from kit 1.1.0) names the character set AROS is
   to have the overlay's file names in, for example `"iso-8859-1"`. The
@@ -312,6 +314,15 @@ system channel are the same. `SYS:S/ApplicationsPolicy` is the one of
 change of either only when its user approves it, with `S:apkg-approve-changes`.
 Up to kit 1.1.0-rc7 both were one, and a new repository made installed systems
 refuse the release.
+
+A key you only take out stays accepted. When the new release needs nothing that
+the last list lacks, the last list is kept, so that systems update without a
+question; the keys you no longer use are still in it. The next release that
+needs a new key gets a new list with only the keys you have then. The user sees
+the old ones as `Revoke` in `S:apkg-approve-changes`, and approving revokes them.
+There is no setting yet that revokes a key and nothing else. In
+`SYS:Packages` nothing is revoked by a release either; the applications of a
+repository you withdrew can still be repaired.
 
 ## Builds you can repeat
 
@@ -439,7 +450,8 @@ changed and can install any number of disks. Files of the distribution
 itself, those in drawers of your own among them, reach the hard disk as they are on the stick, and ones deleted there are left out.
 If the user changed or deleted files of the system on the stick, the new
 system has them the same way, and `finish.log` names them; `Execute
-S:apkg-repair-system` puts them back. If a file of an application
+S:apkg-repair-system` puts them back. The contents on the two disks are
+compared; a file that differs is named, and the installer says so at the end. If a file of an application
 has neither a copy in apkg's store nor its signed contents on the stick,
 the installation names it in the new disk's `SYS:System/apkg/finish.log`
 and stops without reporting success; repair the application on the stick

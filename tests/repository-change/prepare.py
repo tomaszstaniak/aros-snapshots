@@ -10,9 +10,9 @@ sys.path.insert(0, str(kit / 'scripts'))
 make = importlib.import_module('make-distribution')
 apkg = (kit / 'apkg/build/apkg').resolve()
 shutil.rmtree(out, ignore_errors=True)
-for step in ('update', 'first', 'moved', 'withdrawn', 'own'):
+for step in ('update', 'first', 'moved', 'withdrawn', 'own', 'clash', 'gone'):
     shutil.copytree(here / step, out / step)
-    for tool in ('cap', 'capture', 'network', 'trust'):
+    for tool in ('cap', 'capture', 'network', 'trust', 'list'):
         shutil.copy(here / tool, out / step)
     (out / step / 'id').write_text(json.loads((keys / 'identities.json').read_text())['repository']['channel'] + '\n')
 
@@ -29,7 +29,8 @@ with tempfile.TemporaryDirectory() as t:
     r = make.build_repository({'repository': {'name': 'Mine', 'endpoint': 'SYS:Mine', 'directory': str(t / 'repository'),
                                               'packages': ['Mine']}}, t, apkg, (kit / 'apkg').resolve(), t / 'keys', {})
     shutil.copytree(r['directory'], own / 'mine')
-(own / 'mine-id').write_text(r['channel'] + '\n')
+for step in ('own', 'clash'):
+    (out / step / 'mine-id').write_text(r['channel'] + '\n')
 
 
 def policy(result, name):

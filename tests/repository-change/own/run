@@ -13,6 +13,7 @@ Echo "CONTAINS the-users-repository-is-listed sources-0.txt SYS:Mine" >>RESULTS:
 Copy SYS:Packages/.apkg/state RESULTS:state-0.txt
 Execute TESTINPUT:network
 Execute TESTINPUT:capture refused Execute S:apkg-approve-changes SYS: YES
+Echo "LACKS that-is-no-success refused.txt status=0." >>RESULTS:results.txt
 Echo "CONTAINS the-users-key-is-not-replaced refused.txt so nothing is changed" >>RESULTS:results.txt
 C:apkg >RESULTS:sources-1.txt *>NIL: source-list SYS:Packages
 Echo "CONTAINS the-users-repository-stays sources-1.txt SYS:Mine" >>RESULTS:results.txt

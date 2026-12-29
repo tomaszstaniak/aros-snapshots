@@ -7,6 +7,7 @@ C:apkg >RESULTS:sources-0.txt *>NIL: source-list SYS:Packages
 Echo "CONTAINS no-answer-keeps-it sources-0.txt repo.test:8123/b" >>RESULTS:results.txt
 Execute TESTINPUT:capture accepted Execute S:apkg-approve-changes SYS: YES
 C:apkg >RESULTS:sources-1.txt *>NIL: source-list SYS:Packages
+Echo "CONTAINS taking-it-off-is-a-success accepted.txt status=0." >>RESULTS:results.txt
 Echo "LACKS repository-is-off-the-list sources-1.txt repo.test" >>RESULTS:results.txt
 Echo "CONTAINS aros-packages-stays sources-1.txt apkg.cc" >>RESULTS:results.txt
 Echo "damaged" >SYS:Packages/welcome/Welcome.txt

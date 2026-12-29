@@ -1,7 +1,7 @@
 ; Kit upgrade: a boot medium whose system policy is not the one the
 ; installed system holds (another distribution's, or a distribution whose
-; keys changed) is refused by S:apkg-update-system. The command returns
-; apkg's status and the installed system is left as it was. The medium's
+; keys changed) is refused by S:apkg-update-system. The command fails
+; and the installed system is left as it was. The medium's
 ; policy is replaced by pointing SYS: at a drawer holding another one; the
 ; command itself is the ISO's.
 FailAt 21
@@ -15,7 +15,7 @@ Assign SYS: RAM:medium
 Execute S:apkg-update-system AROS:
 Set updrc $RC
 Echo "status=$updrc." >RESULTS:update-status.txt
-Echo "CONTAINS foreign-policy-refused-with-status-17 update-status.txt status=17." >>RESULTS:results.txt
+Echo "LACKS foreign-policy-refused update-status.txt status=0." >>RESULTS:results.txt
 C:apkg >RESULTS:verify.txt verify AROS: aros-base --strict
 Echo "VERIFY system-left-as-it-was verify.txt aros-base $prev" >>RESULTS:results.txt
 C:apkg >RESULTS:list.txt list AROS:

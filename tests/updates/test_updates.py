@@ -94,6 +94,16 @@ class Policies(unittest.TestCase):
         for needed in (policy('d', system='d'), policy('a', 'd', system='d')):
             self.assertEqual(updates.system_policy(c, TARGET, needed), (needed, True))
 
+    def test_a_key_that_is_only_taken_out_stays_accepted(self):
+        # docs/making-a-distribution.md, "The trust policy": a new key makes the
+        # whole new list the one to approve, and then the old key is revoked.
+        held = policy('a', 'b', system='a')
+        c = channel(self.top / 'c', held)
+        self.assertEqual(updates.system_policy(c, TARGET, policy('a', system='a')), (held, False))
+        replaced = policy('d', system='d')
+        self.assertEqual(updates.system_policy(c, TARGET, replaced), (replaced, True))
+        self.assertFalse(updates.grants(json.loads(held)) & updates.grants(json.loads(replaced)))
+
     def test_the_drawer_of_the_medium(self):
         c = channel(self.top / 'c', policy('a', system='a'))
         (c / 'archives/old.pkg').write_bytes(b'old')
@@ -126,13 +136,71 @@ class Commands(unittest.TestCase):
                 self.assertLess(len(line), 512, name)
             self.assertEqual(depth, 0, name)
 
-    def test_apkg_runs_last(self):
+    def runs(self, text):
+        """The commands that read a release: (package, does it change anything)."""
+        lines = [l.split() for l in text.splitlines() if not l.startswith(';')]
+        return [(l[l.index('channel-update') + 4], '--yes' in l) if 'channel-update' in l else ('verify', False)
+                for l in lines if 'channel-update' in l or 'verify' in l]
+
+    def test_the_order_of_the_work(self):
+        for separate in (True, False):
+            tool = ['apkg'] if separate else []
+            found = updates.commands('Example', 'c' * 32, None, ['aros-base-games'], separate, '')
+            # Everything is looked at before the first package is changed.
+            self.assertEqual(self.runs(found[updates.UPDATE]), [('aros-base', False)] + [(p, True) for p in [*tool, 'aros-base']])
+            self.assertEqual(self.runs(found[updates.REPAIR]), [(p, False) for p in tool] + [('aros-base', True), ('aros-base', False)]
+                             + [(p, True) for p in ['aros-base-games', *tool]] + [('verify', False)])
+
+    def test_no_failure_is_lost(self):
+        # What follows a command that changes something looks at its result and
+        # keeps a failure for the last command, whose status the script returns.
+        for name, text in updates.commands('Example', 'c' * 32, 'https://distro.net/system', ['aros-base-games'], True, '').items():
+            lines = text.splitlines()
+            for i, line in enumerate(lines):
+                if line.startswith('C:apkg') and ('--yes' in line or ' verify ' in line):
+                    self.assertEqual(lines[i + 1], 'If $RC GT 0 VAL', line)
+                    block = lines[i + 2:lines.index('EndIf', i)]
+                    self.assertIn(f'  Set apkgend {updates.FAILED}', block, line)
+            self.assertEqual(text.count('Set apkgend "{target}"'), 1, name)
+        for name, text in self.every():
+            if name in (updates.UPDATE, updates.REPAIR, updates.CHANGES):
+                self.assertEqual(text.splitlines()[-1], 'C:apkg >NIL: *>NIL: flush "$apkgend"', name)
+
+    def test_a_change_that_was_not_made_is_no_success(self):
+        lines = updates.changes('Example', self.SOURCES, self.SOURCES, True, 'https://distro.net/system', 'c' * 32).splitlines()
+        for word in ('source-add', 'source-remove', ' --confirm ', 'system-source', 'channel-open'):
+            for i, line in enumerate(lines):
+                if word in line and '>T:apkg-plan' not in line and not line.startswith(';') and '"$apkgold"' not in line:
+                    self.assertEqual(lines[i + 1].strip(), 'If $RC GT 0 VAL', line)
+                    self.assertTrue(any(updates.FAILED in l for l in lines[i + 2:i + 5]), line)
+
+    def test_a_repository_is_known_by_its_name_and_channel(self):
+        text = updates.changes('Example', self.SOURCES, self.SOURCES, True)
+        row = '"\tExample\t' + 'e' * 32 + '\t"'
+        lines = text.splitlines()
+        for i, line in enumerate(lines):
+            if ' source-remove ' in line:
+                self.assertTrue(any(l.startswith('Search >T:apkg-row') and row in l for l in lines[:i]), line)
+        self.assertNotIn(f'"{"e" * 32}" QUIET', text)
+        # What this release no longer has goes first: a new one may have its name.
+        self.assertLess(text.index('Take it off the list?'), text.index('Add the repository'))
+
+    def test_the_last_repository_can_be_withdrawn(self):
+        gone = [{'name': 'Example', 'channel': 'e' * 32}]
+        with tempfile.TemporaryDirectory() as t:
+            tree = Path(t)
+            (tree / 'C').mkdir()
+            (tree / 'C/apkg').write_bytes(b'')
+            for withdrawn, there in ((gone, True), ([], False)):
+                m.write_system_commands(tree, {'name': 'Example', 'withdrawn_sources': withdrawn}, 'c' * 32, [], True, [])
+                self.assertEqual('source-remove' in (tree / updates.CHANGES).read_text(), there)
+
+    def test_this_medium_is_never_the_network(self):
         for source in (None, 'https://distro.net/system'):
-            for name, text in updates.commands('Example', 'c' * 32, source, [], True, '').items():
-                runs = [l.split()[5] if 'channel-update' in l else l.split()[1] for l in text.splitlines()
-                        if l.startswith(('C:apkg channel-update ', 'C:apkg verify '))]
-                self.assertEqual(runs, ['aros-base', 'apkg', 'verify'] if name == updates.REPAIR else ['apkg', 'aros-base'])
-                self.assertTrue(text.splitlines()[-1].startswith('C:apkg '), name)
+            found = updates.window('Example', source)
+            self.assertIn('If NOT EXISTS SYS:SystemUpdate/current', found[updates.WINDOW])
+            self.assertIn('Execute $apkgrun $apkgdisk CHANNEL=SYS:SystemUpdate\n', found[updates.CONFIRM])
+            self.assertNotIn('Execute $apkgrun $apkgdisk\n', found[updates.CONFIRM])
 
     def test_no_address_unless_there_is_one(self):
         text = ''.join(updates.commands('Example', 'c' * 32, None, [], True, '').values())

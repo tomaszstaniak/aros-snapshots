@@ -489,10 +489,11 @@ copy of `out/channel` too, for example on a USB stick, or write
 
 **What your users do.** Start the computer from the new ISO and open
 `Tools/UpdateSystem`. It asks whether to update or repair and where the release is
-(this medium, a drawer or another disk, the network if you have an address). Then
-it finds the installed systems by itself and shows for each one its device, such as
-`DH0:`, and what is installed there, before it changes anything. *Repair* puts back
-system files that were changed or deleted.
+(this medium, a drawer or another disk, the network if you have an address). If
+this medium holds no release, it says so and asks again. Then it finds the
+installed systems by itself and shows for each one its device, such as `DH0:`, and
+what is installed there, before it changes anything. *Repair* puts back system
+files that were changed or deleted.
 
 In a Shell the same is
 
@@ -516,9 +517,12 @@ so copy it too:
 everything works as from the ISO: *This medium* in `Tools/UpdateSystem` is then the
 stick.
 
-The command's return code is apkg's status: 0 when it is done. After any other
-status run it again once the cause is fixed (a full disk, no network): it
-finishes or undoes what was started.
+Before the first change the update reads the signed list and every package of the
+release and checks them. The return code is 0 when all of it is done. Otherwise the
+reason is above in the window; run the command again once the cause is fixed (a
+full disk, no network): it finishes or undoes what was started. A repair goes on
+with the other packages when one cannot be repaired, names it, and does not
+return 0.
 
 All three ways use the same signatures. A damaged or changed medium, one with
 other keys, a disk that holds no such system, and the system that is running are
@@ -552,6 +556,8 @@ It compares the system with the release and asks before each change:
   is accepted without a yes;
 - **a new address** with the same keys: it reads the new address first. If that
   fails, the old one stays;
+- **an entry of the user's own** stays as it is: a repository of theirs that has
+  your repository's name, or yours under a name they gave it. The command says so;
 - **a new `system_source`**: PkgManager then looks for system updates there;
 - **a repository you no longer have**: list it in `distribution.toml`, and the
   command offers to take it off the list. Applications from it stay installed, and

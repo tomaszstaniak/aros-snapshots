@@ -17,12 +17,14 @@ Echo "LACKS refused-adds-nothing sources-1.txt $repo" >>RESULTS:results.txt
 ; Approved, but the repository cannot be reached.
 Execute TESTINPUT:capture offline Execute S:apkg-approve-changes SYS: YES
 Echo "CONTAINS offline-is-explained offline.txt cannot be read" >>RESULTS:results.txt
+Echo "LACKS offline-is-no-success offline.txt status=0." >>RESULTS:results.txt
 C:apkg >RESULTS:sources-2.txt *>NIL: source-list SYS:Packages
 Echo "LACKS offline-adds-nothing sources-2.txt $repo" >>RESULTS:results.txt
 Execute TESTINPUT:network
 Execute TESTINPUT:capture accepted Execute S:apkg-approve-changes SYS: YES
 Echo "CONTAINS key-is-not-asked-twice accepted.txt no new publisher" >>RESULTS:results.txt
 C:apkg >RESULTS:sources-3.txt *>NIL: source-list SYS:Packages
+Echo "CONTAINS adding-is-a-success accepted.txt status=0." >>RESULTS:results.txt
 Echo "CONTAINS repository-is-added sources-3.txt repo.test:8123/a" >>RESULTS:results.txt
 Echo "CONTAINS aros-packages-stays sources-3.txt apkg.cc" >>RESULTS:results.txt
 C:apkg >RESULTS:install.txt *>RESULTS:install-errors.txt source-install SYS:Packages welcome --yes

@@ -10,13 +10,43 @@ Echo "CONTAINS the-release-names-the-iso release-iso.txt the boot ISO of a newer
 MakeDir RAM:medium RAM:medium/S
 Copy TESTINPUT:foreign-policy.json RAM:medium/S/SystemPolicy
 Assign SYS: RAM:medium
+Execute TESTINPUT:state state-0
 Execute TESTINPUT:capture foreign Execute S:apkg-update-system AROS: CHANNEL=TESTINPUT:damaged
 Assign SYS: CD0:
-Echo "CONTAINS other-keys-are-refused foreign.txt status=17." >>RESULTS:results.txt
+Echo "CONTAINS other-keys-are-refused foreign.txt status 17, above" >>RESULTS:results.txt
+Echo "LACKS other-keys-are-a-failure foreign.txt status=0." >>RESULTS:results.txt
 Echo "CONTAINS other-keys-are-explained foreign.txt apkg-approve-changes AROS:" >>RESULTS:results.txt
 ; Damaged media.
 Execute TESTINPUT:capture damaged Execute S:apkg-update-system AROS: CHANNEL=TESTINPUT:damaged
 Echo "LACKS a-damaged-archive-is-refused damaged.txt status=0." >>RESULTS:results.txt
+Execute TESTINPUT:state state-1
+Echo "SAME a-damaged-aros-base-changes-nothing state-0.txt state-1.txt" >>RESULTS:results.txt
+Echo "CONTAINS a-damaged-aros-base-is-explained damaged.txt No package on AROS: was changed" >>RESULTS:results.txt
+; A repair of the healthy older system from the same medium: refused
+; whole.
+Execute TESTINPUT:empty
+Execute TESTINPUT:capture repair-old Execute S:apkg-repair-system AROS: CHANNEL=TESTINPUT:damaged
+Echo "LACKS a-failed-repair-is-a-failure repair-old.txt status=0." >>RESULTS:results.txt
+Execute TESTINPUT:empty
+Execute TESTINPUT:capture damaged-apkg Execute S:apkg-update-system AROS: CHANNEL=TESTINPUT:damaged-apkg
+Echo "LACKS a-damaged-apkg-is-refused damaged-apkg.txt status=0." >>RESULTS:results.txt
+Execute TESTINPUT:state state-2
+Echo "SAME a-damaged-apkg-changes-nothing state-0.txt state-2.txt" >>RESULTS:results.txt
+If EXISTS TESTINPUT:damaged-part
+  Execute TESTINPUT:empty
+  Execute TESTINPUT:capture damaged-part Execute S:apkg-update-system AROS: CHANNEL=TESTINPUT:damaged-part
+  Echo "LACKS a-damaged-part-is-refused damaged-part.txt status=0." >>RESULTS:results.txt
+  Execute TESTINPUT:state state-3
+  Echo "SAME a-damaged-part-changes-nothing state-0.txt state-3.txt" >>RESULTS:results.txt
+EndIf
+; The same with a damaged apkg.
+Execute TESTINPUT:empty
+Execute TESTINPUT:capture repair-old-apkg Execute S:apkg-repair-system AROS: CHANNEL=TESTINPUT:damaged-apkg
+Echo "LACKS a-failed-repair-is-a-failure-2 repair-old-apkg.txt status=0." >>RESULTS:results.txt
+Execute TESTINPUT:state state-4
+Echo "SAME a-failed-repair-leaves-the-older-system state-0.txt state-4.txt" >>RESULTS:results.txt
+Execute TESTINPUT:capture nothing Execute S:apkg-update-system AROS: CHANNEL=TESTINPUT:not-there
+Echo "LACKS a-drawer-that-is-not-there-is-refused nothing.txt status=0." >>RESULTS:results.txt
 Execute TESTINPUT:capture changed Execute S:apkg-update-system AROS: CHANNEL=TESTINPUT:changed
 Echo "LACKS a-changed-list-is-refused changed.txt status=0." >>RESULTS:results.txt
 ; Not an installed system, the running one, a disk that is not there.
@@ -33,6 +63,7 @@ Echo "CONTAINS the-running-system-is-explained running.txt is the system that is
 C:apkg >RESULTS:before.txt *>RESULTS:before-errors.txt verify AROS: aros-base --strict
 Echo "VERIFY nothing-was-changed-until-now before.txt aros-base 1.0" >>RESULTS:results.txt
 ; The release on this ISO. No network is up.
+Execute TESTINPUT:empty
 Date >RESULTS:dates.txt
 Execute TESTINPUT:capture update Execute S:apkg-update-system AROS:
 Date >>RESULTS:dates.txt
@@ -40,6 +71,26 @@ Echo "CONTAINS update-returns-0 update.txt status=0." >>RESULTS:results.txt
 Echo "CONTAINS update-comes-from-the-iso update.txt from SYS:SystemUpdate" >>RESULTS:results.txt
 C:apkg >RESULTS:verify.txt *>RESULTS:verify-errors.txt verify AROS: aros-base --strict
 Echo "VERIFY release-1.1-is-there verify.txt aros-base 1.1" >>RESULTS:results.txt
+; Damage, and a repair of which one step fails: aros-base cannot be put back,
+; then apkg cannot. The rest is, and the command says it was not all. The store
+; is emptied first: it still has the archives of the update.
+Protect AROS:C/apkg +rwed QUIET
+Echo >AROS:C/apkg "damaged"
+Protect AROS:C/List +rwed QUIET
+Delete >NIL: AROS:C/List QUIET
+Execute TESTINPUT:empty
+Execute TESTINPUT:capture repair-half Execute S:apkg-repair-system AROS: CHANNEL=TESTINPUT:damaged
+Echo "CONTAINS aros-base-is-named repair-half.txt aros-base could NOT be repaired" >>RESULTS:results.txt
+Echo "LACKS a-later-success-hides-nothing repair-half.txt status=0." >>RESULTS:results.txt
+C:apkg >RESULTS:half-apkg.txt *>NIL: verify AROS: apkg --strict
+Echo "STATUS the-other-package-is-repaired half-apkg.txt ok" >>RESULTS:results.txt
+Echo >AROS:C/apkg "damaged"
+Execute TESTINPUT:empty
+Execute TESTINPUT:capture repair-half-2 Execute S:apkg-repair-system AROS: CHANNEL=TESTINPUT:damaged-apkg
+Echo "CONTAINS apkg-is-named repair-half-2.txt apkg could NOT be repaired" >>RESULTS:results.txt
+Echo "LACKS an-earlier-success-hides-nothing repair-half-2.txt status=0." >>RESULTS:results.txt
+C:apkg >RESULTS:half-base.txt *>NIL: verify AROS: aros-base --strict
+Echo "STATUS aros-base-is-repaired half-base.txt ok" >>RESULTS:results.txt
 ; Damage, then the repair from the ISO.
 Protect AROS:C/Which +rwed QUIET
 Protect AROS:C/Version +rwed QUIET
