@@ -28,6 +28,9 @@
 #         distribution.toml only the channel is published.
 # --test-build  without publishing: the ISO lists your repository by the
 #         build machine's drawer. For trying things out only.
+# Neither is needed when distribution.toml has no [repository] and no
+#         system_source: nothing of yours is on a server, and the ISO brings
+#         the release to installed systems itself.
 #
 # Keys: DRAWER/keys (made once with make-keys.sh), or, in CI, the
 # environment variable DISTRIBUTION_KEYS holding what make-keys.sh printed.
@@ -35,7 +38,7 @@
 # and removed when the build ends.
 set -euo pipefail
 kit=$(cd "$(dirname "$0")" && pwd)
-[ $# -ge 2 ] || { sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+[ $# -ge 2 ] || { sed -n '2,38p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 drawer=$(cd "$1" && pwd); out=$2; shift 2
 previous= publish= test_build=
 while [ $# -gt 0 ]; do
@@ -131,7 +134,9 @@ fi
 
 version=$(python3 -c "import tomllib,sys;print(tomllib.load(open(sys.argv[1],'rb'))['version'])" "$d/distribution.toml")
 iso="$work/$(python3 -c "import tomllib,sys,re;c=tomllib.load(open(sys.argv[1],'rb'));print(re.sub(r'[^A-Za-z0-9._-]+','-',c['name']).strip('-').lower())" "$d/distribution.toml")-$version.iso"
-[ -n "$publish" ] || [ -n "$test_build" ] || { echo "give --publish COMMAND (or --test-build to try without publishing)" >&2; exit 2; }
+server=$(python3 -c "import tomllib,sys;c=tomllib.load(open(sys.argv[1],'rb'));print('yes' if c.get('repository') or c.get('system_source') else '')" "$d/distribution.toml")
+[ -n "$publish" ] || [ -n "$test_build" ] || [ -z "$server" ] || {
+  echo "distribution.toml names an address of yours: give --publish COMMAND (or --test-build to try without publishing)" >&2; exit 2; }
 repodir=$(python3 -c "import tomllib,sys;print(tomllib.load(open(sys.argv[1],'rb')).get('repository',{}).get('directory',''))" "$d/distribution.toml")
 if [ -n "$repodir" ]; then
   python3 "$kit/scripts/make-distribution.py" "$d/distribution.toml" "$iso" --repository-only $([ -n "$publish" ] || echo --local-repository)
@@ -140,7 +145,7 @@ if [ -n "$publish" ]; then
   if [ -n "$repodir" ]; then publish_part repository "$d/$repodir"; fi
   python3 "$kit/scripts/make-distribution.py" "$d/distribution.toml" "$iso" --retire-old-releases | tee "$work/make.log"
 else
-  python3 "$kit/scripts/make-distribution.py" "$d/distribution.toml" "$iso" --local-repository --retire-old-releases | tee "$work/make.log"
+  python3 "$kit/scripts/make-distribution.py" "$d/distribution.toml" "$iso" $([ -z "$test_build" ] || echo --local-repository) --retire-old-releases | tee "$work/make.log"
 fi
 
 # The results, and nothing private: the keys stay in $work.

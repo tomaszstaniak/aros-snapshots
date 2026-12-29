@@ -37,7 +37,8 @@ in `SYS:Utilities` lists your programs and AROS Packages.
 
 Then make it yours: name, version, addresses and files in
 `my-distribution/` ([your first build](#your-first-build)), and build with
-`--publish` instead of `--test-build`.
+`--publish` instead of `--test-build`. Without a server of your own, take out
+`[repository]` and `system_source` and build with neither option.
 
 **Your own AROS build instead of a snapshot.** Replace the line
 `snapshot = ...` in `distribution.toml` with
@@ -143,6 +144,9 @@ builder refuses the extended attributes macOS adds to files.
    `BUILD.json` records under `release` what the system says about itself
    in `SYS:S/Release`: your name and version, the exact snapshot and AROS
    commit, the platform, apkg and the system channel.
+
+   A distribution with neither `[repository]` nor `system_source` has nothing to
+   put on a server, and is built without `--publish`.
 
    To try things out before you have a server, use `--test-build` instead
    of `--publish`: the ISO then lists your repository by the drawer on
@@ -425,8 +429,9 @@ with what you published last time, so the new release is added to it:
     ./build-distribution.sh my-distribution out --previous published --publish ./publish.sh
 
 `published/` is a copy of the last `out/`; its `channel/` and `repository/` are
-what counts. Keep it even if you publish nothing over the network: a release
-built without it starts a new channel, and installed systems do not take it.
+what counts. Without a server of your own leave `--publish` out, but keep that
+copy: a release built without it starts a new channel, and installed systems do
+not take it.
 
 Keep the same keys. Installed systems accept system files signed with them and
 with no others.
