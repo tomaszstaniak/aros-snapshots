@@ -521,7 +521,8 @@ refused, and nothing is changed.
 
 Give the name of the device, such as `DH0:`. Two connected disks can both be
 called `AROS:`, for example a computer's own disk and a USB stick with the same
-system. That name is then refused. `Info` in a Shell shows which device is which.
+system. That name is then refused. `Info` in a Shell shows which device is which;
+the second of two partitions called `DH0` is `DH0.1:`.
 
 **Systems made with earlier kits**, from 0.9.0-rc1 on, are updated the same way
 from an ISO built with this kit. It does not matter which address was written into

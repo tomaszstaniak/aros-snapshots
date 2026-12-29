@@ -458,8 +458,9 @@ EndIf
 Execute @CONFIRM@
 """
 # The names AROS gives partitions: DH0: and up on internal disks, DU0: and up
-# on USB.
-DEVICES = [f'DH{n}' for n in range(10)] + [f'DU{n}' for n in range(8)]
+# on USB. A second disk whose partition has the same name gets DH0.1:.
+DEVICES = ([f'DH{n}' for n in range(10)] + [f'DU{n}' for n in range(8)] +
+           [f'{d}{n}.{m}' for d in ('DH', 'DU') for n in (0, 1) for m in (1, 2)])
 DEVICE = """C:Assign >NIL: *>NIL: @DEV@: EXISTS
 If NOT WARN
   If EXISTS @DEV@:.apkg/state
