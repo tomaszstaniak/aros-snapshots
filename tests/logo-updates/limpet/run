@@ -1,0 +1,24 @@
+; Limpet alone is updated, from the public AROS Packages.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+If NOT EXISTS ENV:AROSTCP/db
+  MakeDir ENV:AROSTCP ENV:AROSTCP/db ALL >NIL:
+  Copy SYS:System/Network/AROSTCP/db ENV:AROSTCP/db ALL QUIET
+EndIf
+Echo "ENV:AROSTCP/db" >ENV:AROSTCP/Config
+Echo "eth0 DEV=DEVS:Networks/rtl8139.device UNIT=0 IP=DHCP NETMASK=255.255.255.0 UP" >ENV:AROSTCP/db/interfaces
+CD SYS:System/Network/AROSTCP
+Path C S ADD QUIET
+Execute S/startnet
+CD SYS:
+Wait 20
+C:apkg >NIL: source-disable SYS:Packages Local
+C:apkg >RESULTS:enable.txt *>RESULTS:enable-errors.txt source-enable SYS:Packages "AROS Packages"
+C:apkg >RESULTS:refresh.txt *>RESULTS:refresh-errors.txt source-refresh SYS:Packages
+C:apkg >RESULTS:update.txt *>RESULTS:update-errors.txt source-install SYS:Packages limpet --yes
+Echo "STATUS limpet-updates update.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:list.txt *>NIL: verify SYS:Packages limpet --strict
+Echo "LACKS limpet-is-newer list.txt limpet 0.16.2" >>RESULTS:results.txt
+Execute TESTINPUT:show
+Echo "CONTAINS the-distributions-logo settings.txt ExampleAROS.png" >>RESULTS:results.txt

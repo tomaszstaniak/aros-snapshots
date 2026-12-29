@@ -1,0 +1,11 @@
+; Limpet with a new window, for the picture, and what it reads.
+Copy SYS:Prefs/Env-Archive/fastfetch/config.jsonc RESULTS:settings.txt
+Copy SYS:Prefs/Env-Archive/Limpet/Session.conf RESULTS:session.txt
+C:apkg >RESULTS:apps.txt *>NIL: verify SYS:Packages --all --strict
+Echo "STATUS applications-verify apps.txt ok" >>RESULTS:results.txt
+C:apkg >NIL: flush SYS:
+Run >NIL: SYS:Packages/limpet/Limpet
+Wait 25
+Status >RESULTS:status.txt
+Echo "CONTAINS limpet-runs status.txt Limpet" >>RESULTS:results.txt
+Echo "done" >RESULTS:done

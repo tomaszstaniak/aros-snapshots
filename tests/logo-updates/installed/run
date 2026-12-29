@@ -1,0 +1,9 @@
+; The example as installed.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+C:apkg >RESULTS:list.txt *>NIL: verify SYS:Packages --all --strict
+Echo "CONTAINS fastfetch-is-r7 list.txt fastfetch 2.70.0 (revision 7)" >>RESULTS:results.txt
+Echo "CONTAINS limpet-is-0.16.2 list.txt limpet 0.16.2" >>RESULTS:results.txt
+Execute TESTINPUT:show
+Echo "CONTAINS the-distributions-logo settings.txt ExampleAROS.png" >>RESULTS:results.txt

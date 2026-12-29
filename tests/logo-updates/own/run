@@ -1,0 +1,10 @@
+; The user takes the logo of Fastfetch itself instead of the distribution's.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Echo >SYS:Prefs/Env-Archive/Limpet/Session.conf "session_start=fastfetch"
+Echo >>SYS:Prefs/Env-Archive/Limpet/Session.conf "fastfetch=SYS:Packages/fastfetch/fastfetch"
+Echo >>SYS:Prefs/Env-Archive/Limpet/Session.conf "fastfetch_look=logo"
+Copy SYS:Prefs/Env-Archive/Limpet/Session.conf ENV:Limpet/Session.conf
+Execute TESTINPUT:show
+Echo "CONTAINS the-users-choice-stays session.txt fastfetch_look=logo" >>RESULTS:results.txt

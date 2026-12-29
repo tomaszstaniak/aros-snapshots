@@ -1,0 +1,13 @@
+The logo of the packaged example, as it is, on an installed system: after an
+update of Fastfetch, after an update of Limpet, and with the user's own choice.
+No script can see a picture: look at the picture "end" of every step.
+
+The project is the kit's example, unchanged. It has Fastfetch 2.70.0-r7 already,
+so step 2 takes it out and installs r6 and then r7 from two states of the
+distribution's own repository, repo6/ and repo7/, made with the example's keys
+from the drawers of the published archives (branding/README). The example pins
+Limpet 0.16.2; step 3 needs a newer one in the public AROS Packages.
+
+Steps, all with install-test.py --run-on-disk hd.img, each a new start:
+1. installed   2. fastfetch, with repo6/, repo7/ and settings (SetEnv repochannel ID)
+3. limpet --nic rtl8139   4. own

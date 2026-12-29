@@ -2331,7 +2331,9 @@ def main():
         done = subprocess.run([str(apkg), 'source-install', str(apps), name, '--yes'], capture_output=True, text=True)
         if done.returncode:
             sys.exit(f'{name} could not be installed into the distribution (apkg status {done.returncode}):\n{done.stdout}{done.stderr}'
-                     + ("The overlay's files in SYS:Packages are there first. Take the one named above out of the overlay: only "
+                     + (f'Both your repository and another one have {name}. Give yours another name, or leave it out of '
+                        '[repository] packages.' if 'several sources offer' in done.stdout + done.stderr else
+                        "The overlay's files in SYS:Packages are there first. Take the one named above out of the overlay: only "
                         'settings and icons of an application can be the distribution\'s.'
                         if done.returncode == 14 and c.get('_overlay_packages') else ''))
         have = installed(apps).get(name)

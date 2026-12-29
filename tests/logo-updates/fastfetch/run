@@ -1,0 +1,23 @@
+; Fastfetch alone is updated.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Execute TESTINPUT:settings
+; AROS Packages has r7 already. The distribution's own repository gives r6
+; first, then r7, so that an update can be seen.
+MakeDir RAM:repo
+Copy TESTINPUT:repo6 RAM:repo ALL QUIET
+C:apkg >RESULTS:source.txt *>RESULTS:source-errors.txt source-add SYS:Packages Local RAM:repo $repochannel --yes
+C:apkg >NIL: source-disable SYS:Packages "AROS Packages"
+C:apkg >NIL: source-disable SYS:Packages "Example AROS"
+C:apkg >RESULTS:remove.txt *>RESULTS:remove-errors.txt remove SYS:Packages fastfetch --yes
+C:apkg >RESULTS:old.txt *>RESULTS:old-errors.txt source-install SYS:Packages fastfetch --yes
+C:apkg >RESULTS:old-list.txt *>NIL: verify SYS:Packages fastfetch --strict
+Echo "CONTAINS fastfetch-is-r6 old-list.txt fastfetch 2.70.0 (revision 6)" >>RESULTS:results.txt
+Copy TESTINPUT:repo7 RAM:repo ALL QUIET
+C:apkg >RESULTS:update.txt *>RESULTS:update-errors.txt source-install SYS:Packages fastfetch --yes
+Echo "STATUS fastfetch-updates update.txt ok" >>RESULTS:results.txt
+C:apkg >RESULTS:list.txt *>NIL: verify SYS:Packages fastfetch --strict
+Echo "CONTAINS fastfetch-is-r7 list.txt fastfetch 2.70.0 (revision 7)" >>RESULTS:results.txt
+Execute TESTINPUT:show
+Echo "CONTAINS the-distributions-logo settings.txt ExampleAROS.png" >>RESULTS:results.txt
