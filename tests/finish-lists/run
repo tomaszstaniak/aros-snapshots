@@ -8,6 +8,10 @@ FailAt 21
 Stack 8388608
 Echo "started" >RESULTS:started
 Assign SYS: "AROS Live Drive:"
+; From an earlier run of this test on the same image.
+If EXISTS AROS:C/Which-aside
+  Rename AROS:C/Which-aside AROS:C/Which
+EndIf
 MakeDir >NIL: AROS:System/apkg/progress
 Echo >AROS:System/apkg/progress/had-from-system "yes"
 Delete >NIL: AROS:System/apkg/differs QUIET
@@ -15,9 +19,34 @@ Delete >NIL: AROS:System/apkg/finish.log QUIET
 Execute TESTINPUT:step AROS:
 Copy AROS:System/apkg/finish.log RESULTS:same.log
 Echo "CONTAINS there-are-differences same.log The new system has them the same way" >>RESULTS:results.txt
-Echo "LACKS the-same-differences-are-no-alarm same.log The two lists are not the same" >>RESULTS:results.txt
+Echo "LACKS the-same-differences-are-no-alarm same.log are not as they are on the system" >>RESULTS:results.txt
+If EXISTS AROS:System/apkg/differs
+  Echo "FAIL nothing-to-report" >>RESULTS:results.txt
+Else
+  Echo "PASS nothing-to-report" >>RESULTS:results.txt
+EndIf
+; The changed file has other contents on the hard disk; the lists of names
+; are the same.
+C:apkg >RESULTS:verify.txt *>NIL: verify AROS: aros-base --strict
+Copy AROS:C/Version RAM:Version-aside
+Delete >NIL: AROS:System/apkg/finish.log QUIET
+Protect AROS:C/Version +rwed QUIET
+Echo >AROS:C/Version "other contents"
+Execute TESTINPUT:step AROS:
+Copy AROS:System/apkg/finish.log RESULTS:contents.log
+Echo "CONTAINS other-contents-are-named contents.log C/Version has other contents" >>RESULTS:results.txt
+Echo "LACKS other-contents-are-not-the-same contents.log The new system has them the same way" >>RESULTS:results.txt
+If EXISTS AROS:System/apkg/differs
+  Echo "PASS the-user-is-told" >>RESULTS:results.txt
+Else
+  Echo "FAIL the-user-is-told" >>RESULTS:results.txt
+EndIf
+Copy RAM:Version-aside AROS:C/Version
+; One more missing.
+Delete >NIL: AROS:System/apkg/finish.log QUIET
 Rename AROS:C/Which AROS:C/Which-aside
 Execute TESTINPUT:step AROS:
 Copy AROS:System/apkg/finish.log RESULTS:more.log
-Echo "CONTAINS one-more-is-named more.log The two lists are not the same" >>RESULTS:results.txt
+Echo "CONTAINS one-more-is-named more.log C/Which is missing" >>RESULTS:results.txt
+Echo "LACKS the-other-is-the-same more.log C/Version has other contents" >>RESULTS:results.txt
 Echo "done" >RESULTS:done

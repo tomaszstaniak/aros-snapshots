@@ -64,7 +64,7 @@ class Scripts(unittest.TestCase):
 
     def test_no_command_in_backquotes(self):
         # The Shell does not replace a script's key ({target}) in them.
-        for text in (m.FINISH, m.VERIFY_PART, m.VERIFY_APP, m.PREPARE_TARGET, m.REPORT, m.FINISH_AT_START):
+        for text in (m.FINISH, m.VERIFY_PART, m.COMPARE_FILES, m.COMPARE_FILE, m.VERIFY_APP, m.PREPARE_TARGET, m.REPORT, m.FINISH_AT_START):
             for line in text.splitlines():
                 if not line.lstrip().startswith(';'):
                     self.assertNotIn('`', line)
@@ -104,7 +104,7 @@ class Scripts(unittest.TestCase):
         step = m.VERIFY_PART.format(part='aros-base', drawer=m.SETUP_DRAWER, strict=' --strict', progress='')
         self.assertIn('If NOT EXISTS {target}System/apkg/progress/had-from-system\n', step)
         self.assertIn('verify SYS: aros-base --strict\n    Set apkgcheck $RC\n', step)
-        self.assertLess(step.index('were not copied whole'), step.index('The two lists are not the same'))
+        self.assertLess(step.index('were not copied whole'), step.index('/Compare-Files {target}'))
         self.assertEqual(step.count('Skip undo'), 2)
 
     def test_drawers_the_installer_may_leave_out(self):
@@ -180,7 +180,7 @@ class Scripts(unittest.TestCase):
         self.assertEqual([l.split()[5] for l in update.splitlines() if l.startswith('C:apkg channel-update')], ['apkg', 'aros-base'])
         self.assertEqual([l.split()[5] for l in repair.splitlines() if l.startswith('C:apkg channel-update')],
                          ['aros-base', 'aros-base-games', 'apkg'])
-        self.assertTrue(repair.rstrip().endswith('verify "$apkgto" --all --strict'))
+        self.assertIn('C:apkg verify "{target}" --all --strict\n', repair)
         self.assertIn('C:apkg >RAM:apkg-check verify {target} aros-base-games',
                       m.VERIFY_PART.format(part='aros-base-games', drawer=m.SETUP_DRAWER, strict=' --strict', progress=''))
 

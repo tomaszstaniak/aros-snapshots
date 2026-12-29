@@ -709,16 +709,14 @@ Echo >>@LOG@ "Root identity: the boot ISO's is kept (this apkg has no root-renew
 # A system installed from an installed one has its files as they are there:
 # InstallAROS copied them, with what the user edited or deleted. So a package
 # that does not match on the new disk is a fault of the copy when it matches
-# on the system it came from. When neither matches and the two lists of files
-# are the same, the user's changes came along; when the lists differ (compared
-# by digest, of one file name so that the output holds nothing else), the
-# installation is finished and Report tells the user to look. The digest goes
-# through a file: the Shell does not replace a script's key in backquotes, so
-# `C:Sha256Sum {target}...` looked for a file of that name. Only the lines of
-# missing and changed files count: InstallAROS copies no protection bits, and
-# apkg names the bits of every file in the list. The list of files,
-# a line for each, is kept in memory; it goes into finish.log, on the disk
-# that is being installed, only when something in it does not match.
+# on the system it came from. When neither matches, Compare-File looks at each
+# changed or missing file of the new disk (`changed NAME`, `missing NAME` in
+# what apkg says) on both. The same bytes, or a file that is missing on both,
+# are the user's changes that came along. Any other is named in finish.log, the
+# installation is finished and Report tells the user to look. Settings the
+# installer itself writes (apkg marks them [configuration]) are no fault. The
+# list of files, a line for each, is kept in memory; it goes into finish.log,
+# on the disk that is being installed, only when something does not match.
 VERIFY_PART = """C:apkg >RAM:apkg-check verify {{target}} {part}{strict}{progress}
 Set apkgcheck $RC
 If NOT $apkgcheck GT 0 VAL
@@ -729,13 +727,10 @@ Else
     Echo >>@LOG@ "The system files do not match the package {part} (see the lines above)."
     Skip undo
   EndIf
+  Set apkgsame "not compared"
   If NOT "{{target}}" EQ "SYS:"
-    If EXISTS C:Sha256Sum
-      Search >RAM:apkg-faults RAM:apkg-check "missing "
-      Search >>RAM:apkg-faults RAM:apkg-check "changed "
-      C:Sha256Sum >@P@/sum RAM:apkg-faults
-      Set >NIL: apkgthere <@P@/sum ?
-    EndIf
+    Search >RAM:apkg-faults RAM:apkg-check "missing " NONUM
+    Search >>RAM:apkg-faults RAM:apkg-check "changed " NONUM
     Echo >>@LOG@ "The same check of the system this one was installed from:"
     C:apkg >RAM:apkg-check verify SYS: {part}{strict}{progress}
     Set apkgcheck $RC
@@ -745,19 +740,93 @@ Else
       Skip undo
     EndIf
     If EXISTS C:Sha256Sum
-      Search >RAM:apkg-faults RAM:apkg-check "missing "
-      Search >>RAM:apkg-faults RAM:apkg-check "changed "
-      C:Sha256Sum >@P@/sum RAM:apkg-faults
-      Set >NIL: apkghere <@P@/sum ?
-      If NOT "$apkgthere" EQ "$apkghere"
-        Echo >>@LOG@ "The two lists are not the same."
+      Delete >NIL: RAM:apkg-unlike QUIET
+      Delete >NIL: RAM:apkg-compared QUIET
+      Run >NIL: <NIL: Execute SYS:{drawer}/Compare-Files {{target}}
+      Set apkgwaited 0
+      Lab compare-{part}
+      Wait 1
+      Eval >RAM:apkg-waited $apkgwaited + 1
+      Set >NIL: apkgwaited <RAM:apkg-waited ?
+      If NOT EXISTS RAM:apkg-compared
+        If NOT $apkgwaited GT 1800 VAL
+          Skip compare-{part} BACK
+        EndIf
+      Else
+        Set apkgsame "yes"
+      EndIf
+      If EXISTS RAM:apkg-unlike
+        Set apkgsame "no"
+        Echo >>@LOG@ "These files of {part} are not as they are on the system this one was installed from:"
+        Type >>@LOG@ RAM:apkg-unlike
         Echo >>@D@/differs "{part}"
       EndIf
     EndIf
   EndIf
   Echo "Some system files are not as the package {part} has them; finish.log names them"
-  Echo >>@LOG@ "Files of {part} were changed or deleted on the system this one was installed from. The new system has them the same way."
+  Echo >>@LOG@ "Files of {part} were changed or deleted on the system this one was installed from."
+  If "$apkgsame" EQ "yes"
+    Echo >>@LOG@ "The new system has them the same way."
+  EndIf
+  If "$apkgsame" EQ "not compared"
+    Echo >>@LOG@ "Their contents on the two systems were not compared."
+  EndIf
 EndIf"""
+# Looks at the list above in a process of its own (Run): AROS's Shell no longer
+# replaces the keys of a script ({target}) after it executed another with keys.
+# Each line of the list is run as a command, through an alias.
+COMPARE_FILES = """; {name} {version}: used by Finish. Looks at every file of RAM:apkg-faults on
+; TARGET and on the system it was installed from; names those that are not the
+; same in RAM:apkg-unlike.
+.KEY target/A
+.BRA {{
+.KET }}
+FailAt 21
+Set apkgtarget {{target}}
+Set apkgcountmissing "yes"
+Set apkgcountchanged "yes"
+Alias missing Execute SYS:{drawer}/Compare-File missing
+Alias changed Execute SYS:{drawer}/Compare-File changed
+Execute RAM:apkg-faults
+Echo >RAM:apkg-compared "yes"
+"""
+# One line of the list. The first line of each kind is their number.
+COMPARE_FILE = """; {name} {version}: used by Finish. Looks at a file that is not as its package
+; has it, on the new system ($apkgtarget) and on the one it was installed from.
+.KEY kind/A,line/A/F
+.BRA {{
+.KET }}
+FailAt 21
+If "$apkgcount{{kind}}" EQ "yes"
+  Set apkgcount{{kind}} "no"
+  Skip end
+EndIf
+Cut >RAM:apkg-name "{{line}}" WORD 1-1 SEPARATOR " ["
+Set >NIL: apkgname <RAM:apkg-name ?
+If "{{kind}}" EQ "missing"
+  If EXISTS "SYS:$apkgname"
+    Echo >>RAM:apkg-unlike "  $apkgname is missing"
+  EndIf
+  Skip end
+EndIf
+If "$apkgname [configuration]" EQ "{{line}}"
+  Skip end
+EndIf
+Set apkgthere "not read"
+Set apkghere "not read either"
+C:Sha256Sum >RAM:apkg-sum "${{apkgtarget}}$apkgname" QUIET
+If NOT WARN
+  Set >NIL: apkgthere <RAM:apkg-sum ?
+EndIf
+C:Sha256Sum >RAM:apkg-sum "SYS:$apkgname" QUIET
+If NOT WARN
+  Set >NIL: apkghere <RAM:apkg-sum ?
+EndIf
+If NOT "$apkgthere" EQ "$apkghere"
+  Echo >>RAM:apkg-unlike "  $apkgname has other contents"
+EndIf
+Lab end
+"""
 # From the boot medium the whole system is checked by one run of apkg, which
 # reads its records once. Only when that finds something is each package looked
 # at on its own. apkg finds nothing wrong with records that are missing or list
@@ -922,7 +991,7 @@ If NOT EXISTS {{target}}{drawer}/finished
   C:RequestChoice >NIL: "Package manager" "The installation is NOT finished: the applications*Nand the package manager are missing. The reason is in*N{{target}}{drawer}/finish.log.*N*NThe new system tries again at its first start." "OK"
 Else
   If EXISTS {{target}}{drawer}/differs
-    C:RequestChoice >NIL: "Package manager" "Some system files of the new system are damaged.*N{drawer}/finish.log on its disk names them.*N*NTo put them back, start the boot ISO and enter:*NExecute S:apkg-repair-system {{target}}" "OK"
+    C:RequestChoice >NIL: "Package manager" "Some system files of the new system are not as they should be.*N{drawer}/finish.log on its disk names them.*N*NTo put them back, start the boot ISO and enter:*NExecute S:apkg-repair-system {{target}}" "OK"
   EndIf
 EndIf
 """
@@ -1282,7 +1351,8 @@ def write_system_commands(tree, c, channel_id, parts, separate, sources):
     """The commands that bring a release to an installed system (updates.py),
     and the program with windows for the same."""
     files = updates.commands(c['name'], channel_id, c.get('system_source'), parts, separate, progress_option(tree))
-    files[updates.CHANGES] = updates.changes(c['name'], sources, c.get('withdrawn_sources', []), bool(sources or c.get('packages')),
+    files[updates.CHANGES] = updates.changes(c['name'], sources, c.get('withdrawn_sources', []),
+                                             bool(sources or c.get('packages') or c.get('withdrawn_sources')),
                                              c.get('system_source'), channel_id)
     icon = tree / f'{iso_remove.INSTALLER}.info'
     icon = iso_remove.project_icon(icon.read_bytes(), 'C:IconX', ['WINDOW=CON:40/40/640/320/System update/AUTO/CLOSE', 'STACK=65536']) \
@@ -1942,6 +2012,8 @@ def make_seed(tree, c, apkg_src, has_apkg_package):
         extras=extras_step(tree, c.get('_overlay_extras', []), c.get('_emptied', [])),
         emptied=iso_remove.leave_out(c.get('_emptied', []), '{target}'), **fill)))
     (drawer / PREPARE_TARGET_FILE).write_text(PREPARE_TARGET.format(**fill))
+    (drawer / 'Compare-Files').write_text(COMPARE_FILES.format(**fill))
+    (drawer / 'Compare-File').write_text(COMPARE_FILE.format(**fill))
     (drawer / 'Report').write_text(REPORT.format(**fill))
     (drawer / 'S/Package-Startup').write_text(PACKAGE_STARTUP.format(**fill))
     (drawer / 'Finish-At-Start').write_text(FINISH_AT_START.format(**fill))
