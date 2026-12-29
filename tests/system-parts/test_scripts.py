@@ -184,6 +184,17 @@ class Scripts(unittest.TestCase):
         self.assertIn('C:apkg >RAM:apkg-check verify {target} aros-base-games',
                       m.VERIFY_PART.format(part='aros-base-games', drawer=m.SETUP_DRAWER, strict=' --strict', progress=''))
 
+    def test_one_run_for_all_counts_what_it_checked(self):
+        # `apkg verify ROOT --all` returns 0 for a root whose records are gone.
+        for template, count in ((m.VERIFY_SYSTEM, 6), (m.VERIFY_APPS, 5)):
+            step = template.format(each='EACH', all_checked=m.ALL_CHECKED.format(count=count), drawer=m.SETUP_DRAWER,
+                                   strict=' --strict', progress='')
+            lines = [l.strip() for l in step.splitlines()]
+            search = lines.index(f'Search >NIL: RAM:apkg-check "verified={count} failed=0 packages={count}" QUIET')
+            self.assertEqual(lines[search + 1:search + 3], ['If WARN', 'Set apkgcheck 1'])
+            self.assertLess(search, next(i for i, l in enumerate(lines) if 'every file matches' in l))
+            self.assertLess(search, lines.index('EACH'))
+
     def test_long_steps_say_what_they_do_when_apkg_can(self):
         (self.tree / 'S').mkdir()
         (self.tree / 'C').mkdir()

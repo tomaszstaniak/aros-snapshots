@@ -753,12 +753,21 @@ Else
 EndIf"""
 # From the boot medium the whole system is checked by one run of apkg, which
 # reads its records once. Only when that finds something is each package looked
-# at on its own. A system installed from a used one is always checked by
+# at on its own. apkg finds nothing wrong with records that are missing or list
+# fewer packages, so the run counts only when it checked as many as there must be
+# (ALL_CHECKED). A system installed from a used one is always checked by
 # package: its user may have changed files, and that is no fault.
+ALL_CHECKED = """  If NOT $apkgcheck GT 0 VAL
+    Search >NIL: RAM:apkg-check "verified={count} failed=0 packages={count}" QUIET
+    If WARN
+      Set apkgcheck 1
+    EndIf
+  EndIf"""
 VERIFY_SYSTEM = """Set apkgcheck 1
 If NOT EXISTS @P@/had-from-system
   C:apkg >RAM:apkg-check verify {{target}} --all{strict}{progress}
   Set apkgcheck $RC
+{all_checked}
   If NOT $apkgcheck GT 0 VAL
     Echo >>@LOG@ "The system: every file matches its package."
   EndIf
@@ -796,6 +805,7 @@ VERIFY_APPS = """Set apkgcheck 1
 If EXISTS @P@/copy-named
   C:apkg >RAM:apkg-check verify {{target}}Packages --all{strict}{progress}
   Set apkgcheck $RC
+{all_checked}
   If NOT $apkgcheck GT 0 VAL
     Echo >>@LOG@ "The applications: every file matches its package."
   EndIf
@@ -1910,14 +1920,14 @@ def make_seed(tree, c, apkg_src, has_apkg_package):
         # would take files that do not match their packages for good ones.
         sys.exit('C:apkg has root-renew but its verify --strict was not found; Finish could not tell a damaged file')
     identity = (IDENTITY_STEP if renew else NO_IDENTITY_STEP).format(**fill)
-    verify_system = '\n'.join(VERIFY_PART.format(part=part, **fill) for part in
-                              ['aros-base', *c.get('_parts', []), *(['apkg'] if has_apkg_package else [])])
-    if c.get('_parts') or has_apkg_package:
-        verify_system = VERIFY_SYSTEM.format(each=verify_system, **fill)
+    system = ['aros-base', *c.get('_parts', []), *(['apkg'] if has_apkg_package else [])]
+    verify_system = '\n'.join(VERIFY_PART.format(part=part, **fill) for part in system)
+    if len(system) > 1:
+        verify_system = VERIFY_SYSTEM.format(each=verify_system, all_checked=ALL_CHECKED.format(count=len(system)), **fill)
     apps = sorted(installed(tree / 'Packages')) if (tree / 'Packages/.apkg').exists() else []
     verify_apps = '\n'.join(VERIFY_APP.format(app=app, **fill) for app in apps)
     if verify_apps:
-        verify_apps = VERIFY_APPS.format(each=verify_apps, **fill)
+        verify_apps = VERIFY_APPS.format(each=verify_apps, all_checked=ALL_CHECKED.format(count=len(apps)), **fill)
     (drawer / 'S').mkdir(parents=True)
     # The overlay's names go into the script with the bytes they have.
     (drawer / 'Finish').write_bytes(os.fsencode(FINISH.format(
