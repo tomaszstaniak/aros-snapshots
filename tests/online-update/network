@@ -1,0 +1,14 @@
+; AROSTCP on QEMU's user network (rtl8139, DHCP), for this run only. The test
+; server is the machine QEMU runs on.
+If NOT EXISTS ENV:AROSTCP/db
+  MakeDir ENV:AROSTCP ENV:AROSTCP/db ALL >NIL:
+  Copy SYS:System/Network/AROSTCP/db ENV:AROSTCP/db ALL QUIET
+EndIf
+Echo "ENV:AROSTCP/db" >ENV:AROSTCP/Config
+Echo "eth0 DEV=DEVS:Networks/rtl8139.device UNIT=0 IP=DHCP NETMASK=255.255.255.0 UP" >ENV:AROSTCP/db/interfaces
+Echo "10.0.2.2 repo.test" >>ENV:AROSTCP/db/hosts
+CD SYS:System/Network/AROSTCP
+Path C S ADD QUIET
+Execute S/startnet
+CD SYS:
+Wait 15

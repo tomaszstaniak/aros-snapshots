@@ -1,0 +1,12 @@
+Release 1.1 of a distribution whose 1.0 had no server, built twice from one
+project: with system_source only (online), and with system_source and
+local_updates = true (hybrid). The channels are published at
+http://repo.test:8123/online and /hybrid; repository-change/README describes
+the server and its name.
+
+Copy network, cap and capture into each step's drawer. On a copy of the
+installed 1.0 for each:
+
+1. guest-test.py --iso ISO --attach hd.img --tests online (or hybrid)
+   --nic rtl8139
+2. install-test.py --run-on-disk hd.img --tests-input after

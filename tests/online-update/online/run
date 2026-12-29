@@ -1,0 +1,22 @@
+; The ISO holds no release; it comes from the distribution's address.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+If EXISTS SYS:SystemUpdate
+  Echo "FAIL the-iso-holds-no-release" >>RESULTS:results.txt
+Else
+  Echo "PASS the-iso-holds-no-release" >>RESULTS:results.txt
+EndIf
+; The network is not started yet.
+Execute TESTINPUT:capture nonet Execute S:apkg-update-system DH0:
+Echo "LACKS without-a-network-it-fails nonet.txt status=0." >>RESULTS:results.txt
+C:apkg >RESULTS:before.txt *>NIL: verify DH0: aros-base --strict
+Echo "VERIFY and-nothing-is-changed before.txt aros-base 1.0" >>RESULTS:results.txt
+Execute TESTINPUT:network
+Execute TESTINPUT:capture update Execute S:apkg-update-system DH0:
+Echo "CONTAINS update-returns-0 update.txt status=0." >>RESULTS:results.txt
+Echo "CONTAINS it-came-over-the-network update.txt from http://repo.test:8123/online" >>RESULTS:results.txt
+C:apkg >RESULTS:verify.txt *>NIL: verify DH0: aros-base --strict
+Echo "VERIFY release-1.1-is-there verify.txt aros-base 1.1" >>RESULTS:results.txt
+C:apkg >NIL: flush DH0:
+Echo "done" >RESULTS:done

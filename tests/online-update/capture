@@ -1,0 +1,20 @@
+; Runs LINE with everything it prints in RESULTS:NAME.txt, and its status in
+; the last line. (Execute >file does not take the output of what it executes,
+; and Run cannot write to the disk of the results.)
+.KEY name/A,line/A/F
+.BRA {
+.KET }
+FailAt 21
+Delete >NIL: RAM:cap-{name} QUIET
+Run >RAM:cap-{name}.txt <NIL: Execute TESTINPUT:cap {name} {line}
+Set waited 0
+Lab again
+Wait 1
+Set waited `Eval $waited + 1`
+If NOT EXISTS RAM:cap-{name}
+  If NOT VAL $waited GT 900
+    Skip again BACK
+  EndIf
+EndIf
+Wait 1
+Copy RAM:cap-{name}.txt RESULTS:{name}.txt

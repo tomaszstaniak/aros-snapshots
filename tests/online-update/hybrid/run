@@ -1,0 +1,21 @@
+; The ISO holds the release, and it is also at the distribution's address.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+; No network: from the ISO.
+Execute TESTINPUT:capture update Execute S:apkg-update-system DH0:
+Echo "CONTAINS update-returns-0 update.txt status=0." >>RESULTS:results.txt
+Echo "CONTAINS it-came-from-the-iso update.txt from SYS:SystemUpdate" >>RESULTS:results.txt
+C:apkg >RESULTS:verify.txt *>NIL: verify DH0: aros-base --strict
+Echo "VERIFY release-1.1-is-there verify.txt aros-base 1.1" >>RESULTS:results.txt
+; A damaged system repaired over the network, because it is asked for.
+Execute TESTINPUT:network
+Protect DH0:C/Which +rwed QUIET
+Echo "bad" >DH0:C/Which
+Execute TESTINPUT:capture repair Execute S:apkg-repair-system DH0: NETWORK
+Echo "CONTAINS repair-returns-0 repair.txt status=0." >>RESULTS:results.txt
+Echo "CONTAINS it-came-over-the-network repair.txt from http://repo.test:8123/hybrid" >>RESULTS:results.txt
+C:apkg >RESULTS:repaired.txt *>NIL: verify DH0: --all --strict
+Echo "STATUS repaired-system-verifies repaired.txt ok" >>RESULTS:results.txt
+C:apkg >NIL: flush DH0:
+Echo "done" >RESULTS:done

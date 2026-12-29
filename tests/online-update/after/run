@@ -1,0 +1,16 @@
+; The updated disk on its own. Its first release had no address for updates.
+FailAt 21
+Echo "started" >RESULTS:started
+Stack 8388608
+Copy SYS:S/Release RESULTS:release.txt
+Echo "CONTAINS the-release-names-the-address release.txt http://repo.test:8123/" >>RESULTS:results.txt
+C:apkg >RESULTS:source-before.txt *>NIL: system-source SYS:
+Echo "LACKS no-address-was-set source-before.txt http://repo.test:8123/" >>RESULTS:results.txt
+Execute TESTINPUT:capture changes Execute S:apkg-approve-changes SYS: YES
+Echo "CONTAINS the-address-is-offered changes.txt offers system updates at http://repo.test:8123/" >>RESULTS:results.txt
+C:apkg >RESULTS:source-after.txt *>NIL: system-source SYS:
+Echo "CONTAINS the-address-is-set source-after.txt http://repo.test:8123/" >>RESULTS:results.txt
+C:apkg >RESULTS:system.txt *>NIL: verify SYS: --all --strict
+Echo "STATUS system-verifies system.txt ok" >>RESULTS:results.txt
+C:apkg >NIL: flush SYS:
+Echo "done" >RESULTS:done
