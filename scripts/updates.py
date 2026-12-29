@@ -222,7 +222,7 @@ If NOT "$apkgto" EQ "T:apkg-nothing-to-do"
   C:apkg >T:apkg-plan *>NIL: policy "{target}" SYS:S/SystemPolicy
   Search >NIL: T:apkg-plan "Change trust policy" QUIET
   If NOT WARN
-    Echo "This release is signed with keys the system on {target} does not know yet. Look at them and approve them first:"
+    Echo "This release has another list of trusted keys than the system on {target}. Look at the difference and approve it first:"
     Echo "  Execute S:apkg-approve-changes {target}"
     Echo "Until then apkg refuses this release:"
   EndIf
