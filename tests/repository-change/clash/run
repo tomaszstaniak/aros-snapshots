@@ -50,7 +50,43 @@ C:apkg >NIL: *>NIL: fetch http://repo.test:8123/ctl/ok RAM:ctl
 Execute TESTINPUT:capture again Execute S:apkg-approve-changes SYS: YES
 Execute TESTINPUT:list again-1
 Echo "CONTAINS the-next-run-adds-it again-1.txt repo.test:8123/b" >>RESULTS:results.txt
+Echo "CONTAINS still-switched-off again-1.txt disabled" >>RESULTS:results.txt
 Echo "CONTAINS which-is-a-success again.txt status=0." >>RESULTS:results.txt
+List >RESULTS:notes.txt SYS:S PAT=apkg-off-#? LFORMAT "%n"
+Echo "LACKS the-note-is-gone notes.txt apkg-off-" >>RESULTS:results.txt
+; The same sequence for a repository that is switched on.
+C:apkg >NIL: source-remove SYS:Packages "Example AROS" --yes
+C:apkg >NIL: *>NIL: source-add SYS:Packages "Example AROS" http://repo.test:8123/a $repo --yes
+C:apkg >NIL: *>NIL: fetch http://repo.test:8123/ctl/half RAM:ctl
+Execute TESTINPUT:capture on-half Execute S:apkg-approve-changes SYS: YES
+Execute TESTINPUT:list on-half-1
+Echo "CONTAINS on-half-old-address on-half-1.txt repo.test:8123/a" >>RESULTS:results.txt
+Echo "LACKS on-half-stays-on on-half-1.txt disabled" >>RESULTS:results.txt
+C:apkg >NIL: *>NIL: fetch http://repo.test:8123/ctl/none RAM:ctl
+Execute TESTINPUT:capture on-none Execute S:apkg-approve-changes SYS: YES
+Execute TESTINPUT:list on-none-1
+Echo "LACKS on-none-is-off-the-list on-none-1.txt Example AROS" >>RESULTS:results.txt
+Echo "LACKS on-none-is-no-success on-none.txt status=0." >>RESULTS:results.txt
+C:apkg >NIL: *>NIL: fetch http://repo.test:8123/ctl/ok RAM:ctl
+Execute TESTINPUT:capture on-again Execute S:apkg-approve-changes SYS: YES
+Execute TESTINPUT:list on-again-1
+Echo "CONTAINS on-again-is-added on-again-1.txt repo.test:8123/b" >>RESULTS:results.txt
+Echo "LACKS on-again-stays-on on-again-1.txt disabled" >>RESULTS:results.txt
+Echo "CONTAINS on-again-is-a-success on-again.txt status=0." >>RESULTS:results.txt
+; It cannot be switched off again: said, no success, and the next run does it.
+; (TESTINPUT:approve-broken: the command, with a source-disable that fails.)
+C:apkg >NIL: source-remove SYS:Packages "Example AROS" --yes
+C:apkg >NIL: *>NIL: source-add SYS:Packages "Example AROS" http://repo.test:8123/a $repo --yes
+C:apkg >NIL: source-disable SYS:Packages "Example AROS"
+Execute TESTINPUT:capture broken Execute TESTINPUT:approve-broken SYS: YES
+Execute TESTINPUT:list broken-1
+Echo "CONTAINS broken-was-moved broken-1.txt repo.test:8123/b" >>RESULTS:results.txt
+Echo "CONTAINS broken-is-said broken.txt could not be switched off again" >>RESULTS:results.txt
+Echo "LACKS broken-is-no-success broken.txt status=0." >>RESULTS:results.txt
+Execute TESTINPUT:capture mended Execute S:apkg-approve-changes SYS: YES
+Execute TESTINPUT:list mended-1
+Echo "CONTAINS mended-is-off mended-1.txt disabled" >>RESULTS:results.txt
+Echo "CONTAINS mended-is-a-success mended.txt status=0." >>RESULTS:results.txt
 ; A move of a repository the user switched off.
 C:apkg >NIL: source-remove SYS:Packages "Example AROS" --yes
 C:apkg >NIL: *>NIL: source-add SYS:Packages "Example AROS" http://repo.test:8123/a $repo --yes

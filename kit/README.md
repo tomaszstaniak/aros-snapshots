@@ -524,9 +524,10 @@ full disk, no network): it finishes or undoes what was started. A repair goes on
 with the other packages when one cannot be repaired, names it, and does not
 return 0.
 
-All three ways use the same signatures. A damaged or changed medium, one with
-other keys, a disk that holds no such system, and the system that is running are
-refused, and nothing is changed.
+All three ways use the same signatures. A medium on which that check finds a
+damaged or changed package, one with other keys, a disk that holds no such
+system, and the system that is running are refused before the first change. The
+check is no backup: a drive can also fail later, while the update is written.
 
 Give the name of the device, such as `DH0:`. Two connected disks can both be
 called `AROS:`, for example a computer's own disk and a USB stick with the same
@@ -555,7 +556,8 @@ It compares the system with the release and asks before each change:
 - **a new publisher**: it shows the key your applications are signed with. Nothing
   is accepted without a yes;
 - **a new address** with the same keys: it reads the new address first. If that
-  fails, the old one stays;
+  fails, the old one stays. A repository the user switched off stays switched
+  off; if that did not work, the command says so and does not return 0;
 - **an entry of the user's own** stays as it is: a repository of theirs that has
   your repository's name, or yours under a name they gave it. The command says so;
 - **a new `system_source`**: PkgManager then looks for system updates there;

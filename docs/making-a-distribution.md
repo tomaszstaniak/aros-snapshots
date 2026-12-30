@@ -451,7 +451,10 @@ itself, those in drawers of your own among them, reach the hard disk as they are
 If the user changed or deleted files of the system on the stick, the new
 system has them the same way, and `finish.log` names them; `Execute
 S:apkg-repair-system` puts them back. The contents on the two disks are
-compared; a file that differs is named, and the installer says so at the end. If a file of an application
+compared; a file that differs, or that could not be compared, is named, and
+the installer says so at the end. (A name with `"`, `*`, `$`, a backquote or a
+character outside ASCII cannot be handed to a command by an AmigaDOS script,
+so such a file is always named.) If a file of an application
 has neither a copy in apkg's store nor its signed contents on the stick,
 the installation names it in the new disk's `SYS:System/apkg/finish.log`
 and stops without reporting success; repair the application on the stick

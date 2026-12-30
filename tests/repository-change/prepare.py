@@ -16,6 +16,14 @@ for step in ('update', 'first', 'moved', 'withdrawn', 'own', 'clash', 'gone'):
         shutil.copy(here / tool, out / step)
     (out / step / 'id').write_text(json.loads((keys / 'identities.json').read_text())['repository']['channel'] + '\n')
 
+# The command of 2.2 with a source-disable that fails: there is no such source.
+command = out / 'clash/approve-broken'
+make.run('xorriso', '-osirrox', 'on', '-indev', next(out22.glob('*.iso')), '-extract', '/S/apkg-approve-changes', command, quiet=True)
+command.chmod(0o644)
+text = command.read_text()
+assert 'source-disable "{target}Packages"' in text
+command.write_text(text.replace('source-disable "{target}Packages"', 'source-disable "{target}Nowhere"'))
+
 # The user's own repository, signed with keys of the user.
 own = out / 'own'
 with tempfile.TemporaryDirectory() as t:

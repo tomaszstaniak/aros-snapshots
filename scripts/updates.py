@@ -427,8 +427,35 @@ Lab sources
 # its channel. A name or a channel alone may be an entry of the user's: such
 # are left alone. The columns of source-list have a tab between them: number,
 # name, channel, address, enabled or disabled.
+#
+# A source that is added again starts enabled, so before one that the user
+# switched off is taken off the list for a move, @OFF@ on the system says so. It
+# stays until the source is on the list and switched off again: a run that was
+# cut off, or found neither address, is made good by the next one. "lost" in it:
+# this command itself left the source off the list. A source of that name that
+# is on the list then was added by the user, whose choice it is.
 SOURCE = """; The repository @SHOWN@
+Set apkgoff "no"
+If EXISTS "@OFF@"
+  Copy >NIL: "@OFF@" T:apkg-off
+  Set apkgoff "off"
+  Search >NIL: T:apkg-off "lost" QUIET
+  If NOT WARN
+    Set apkgoff "lost"
+  EndIf
+EndIf
 C:apkg >T:apkg-plan *>NIL: source-list "{target}Packages"
+Search >NIL: T:apkg-plan "@TAB@@SHOWN@@TAB@@ID@@TAB@" QUIET
+If NOT WARN
+  If "$apkgoff" EQ "lost"
+    Delete >NIL: "@OFF@" QUIET
+    Set apkgoff "no"
+  EndIf
+  If "$apkgoff" EQ "off"
+@DISABLE-LISTED@
+    C:apkg >T:apkg-plan *>NIL: source-list "{target}Packages"
+  EndIf
+EndIf
 Search >NIL: T:apkg-plan "@TAB@@ID@@TAB@@ENDPOINT@@TAB@" QUIET
 If NOT WARN
   Echo "  the repository @SHOWN@ is there with the address of this release."
@@ -449,7 +476,15 @@ If NOT WARN
     Set apkgoff "no"
     Search >NIL: T:apkg-row "@TAB@disabled@TAB@" QUIET
     If NOT WARN
-      Set apkgoff "yes"
+      Set apkgoff "off"
+      Echo >T:apkg-off "off"
+      Copy >NIL: T:apkg-off "@OFF@"
+      If NOT EXISTS "@OFF@"
+        Echo "It could not be noted on {target} that this repository is switched off, so the old address stays."
+@BAD@
+        Skip next@N@
+      EndIf
+      C:apkg >NIL: *>NIL: flush "{target}"
     EndIf
     Set >NIL: apkgold <T:apkg-row ?
     Cut >T:apkg-row "$apkgold" WORD 4-4 SEPARATOR "@TAB@"
@@ -458,6 +493,9 @@ If NOT WARN
     If $RC GT 0 VAL
       Echo "The old address could not be taken off the list (see above), so it stays."
 @BAD@
+      If EXISTS "@OFF@"
+        Delete >NIL: "@OFF@" QUIET
+      EndIf
       Skip next@N@
     EndIf
     C:apkg source-add "{target}Packages" "@SHOWN@" "@ENDPOINT@" @ID@ --yes
@@ -467,12 +505,17 @@ If NOT WARN
       If $RC GT 0 VAL
         Type T:apkg-digest
         Echo "Neither the new nor the old address of @SHOWN@ ($apkgold) can be read now, so it is off the list. Its applications stay. Run this command again when the network works: it adds the repository."
+        If "$apkgoff" EQ "off"
+          Echo "It will be switched off again, as it was."
+          Echo >T:apkg-off "lost"
+          Copy >NIL: T:apkg-off "@OFF@"
+        EndIf
         Skip next@N@
       EndIf
       Echo "The new address could not be added (see above). The old one is on the list again."
     EndIf
-    If "$apkgoff" EQ "yes"
-      C:apkg source-disable "{target}Packages" "@SHOWN@"
+    If "$apkgoff" EQ "off"
+@DISABLE-MOVED@
     EndIf
   EndIf
   Skip next@N@
@@ -498,12 +541,34 @@ If $RC GT 0 VAL
 EndIf
 @ASK-ADD@
 If "$apkgyes" EQ "yes"
+  If "$apkgoff" EQ "lost"
+    ; From here on a run that is cut off has added it itself.
+    Echo >T:apkg-off "off"
+    Copy >NIL: T:apkg-off "@OFF@"
+  EndIf
   C:apkg source-add "{target}Packages" "@SHOWN@" "@ENDPOINT@" @ID@ --yes
   If $RC GT 0 VAL
 @BAD@
+    If NOT "$apkgoff" EQ "no"
+      Echo >T:apkg-off "lost"
+      Copy >NIL: T:apkg-off "@OFF@"
+    EndIf
+    Skip next@N@
+  EndIf
+  If NOT "$apkgoff" EQ "no"
+@DISABLE-ADDED@
   EndIf
 EndIf
 Lab next@N@
+"""
+DISABLE = """@PAD@C:apkg source-disable "{target}Packages" "@SHOWN@"
+@PAD@If $RC GT 0 VAL
+@PAD@  Echo "You had switched @SHOWN@ off, and it could not be switched off again (see above). Do it in PkgManager's preferences, or run this command again."
+@BAD@
+@PAD@Else
+@PAD@  Echo "@SHOWN@ stays switched off, as it was."
+@PAD@  Delete >NIL: "@OFF@" QUIET
+@PAD@EndIf
 """
 WITHDRAWN = """; The repository @SHOWN@, which this distribution no longer has
 C:apkg >T:apkg-plan *>NIL: source-list "{target}Packages"
@@ -743,7 +808,10 @@ def changes(name, sources, withdrawn, apps, source=None, channel_id=None):
         for s in withdrawn:
             text += fill(WITHDRAWN, SHOWN=s['name'], ID=s['channel'], TAB='\t', ASK_REMOVE=ask('Take it off the list?', '  '))
         for number, s in enumerate(sources):
+            off = '{target}S/apkg-off-' + s['channel'][:16]     # 30 characters are the most a name may have
             text += fill(SOURCE, N=str(number), SHOWN=s['name'], ID=s['channel'], ENDPOINT=s['endpoint'], TAB='\t',
+                         OFF=off, **{f'DISABLE_{when}': fill(DISABLE.rstrip('\n').replace('@PAD@', pad), SHOWN=s['name'], OFF=off)
+                                     for when, pad in (('LISTED', '    '), ('MOVED', '      '), ('ADDED', '    '))},
                          ASK_ADD=ask(f"Add the repository {s['name']}, {s['endpoint']}?", ''),
                          ASK_MOVE=ask('Use the new address?', '  '))
     return text + fill(CHANGES_END)

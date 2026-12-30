@@ -15,3 +15,6 @@ repo.test to 10.0.2.2, the machine QEMU runs on, where a web server on port
 4. A second copy of the installed 2.0: update it to 2.2 and run DIR/own. Its
    user has a repository and a key of their own. Then DIR/clash on the same
    disk, the update to 2.3 and DIR/gone.
+   clash runs the whole sequence of a move that fails (first the new address,
+   then both, then neither) for a repository that is switched off and for one that
+   is on, and one where source-disable fails.

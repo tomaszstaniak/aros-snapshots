@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Versions, trust policies and the update commands (scripts/updates.py):
 python3 tests/updates/test_updates.py"""
-import hashlib, importlib, json, struct, sys, tempfile, unittest
+import hashlib, importlib, json, struct, sys, tempfile, unittest, unittest.mock
 from pathlib import Path
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
+sys.path[:0] = [str(Path(__file__).resolve().parents[2] / 'scripts'), str(Path(__file__).resolve().parents[1])]
 sys.dont_write_bytecode = True
-import updates
+import amigados, updates
 m = importlib.import_module('make-distribution')
 TARGET = 'x86_64-aros-v1-native'
 
@@ -207,6 +207,120 @@ class Commands(unittest.TestCase):
         self.assertNotIn('http', text)
         self.assertIn('Set apkgfrom https://distro.net/system',
                       updates.commands('Example', 'c' * 32, 'https://distro.net/system', [], True, '')[updates.UPDATE])
+
+
+class Moves(unittest.TestCase):
+    """S:apkg-approve-changes run on the host, with an apkg that keeps a list
+    of sources as apkg does: one that is added is enabled."""
+    ID = 'e' * 32
+    OLD, NEW = 'https://old.net/x', 'https://new.net/x'
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        top = Path(self.tmp.name)
+        self.volumes = {v: top / v[:-1] for v in ('SYS:', 'T:', 'DH0:')}
+        self.mark = top / 'DH0/S/apkg-off-eeeeeeeeeeeeeeee'
+        self.list, self.down, self.broken = {}, set(), False
+        (top / 'DH0/S').mkdir(parents=True)
+        for d in ('DH0/.apkg', 'DH0/Packages/.apkg'):
+            (top / d).mkdir(parents=True)
+            (top / d / 'state').write_text('')
+        self.text = updates.changes('Example', [{'name': 'Example', 'channel': self.ID, 'endpoint': self.NEW}], [], True)
+
+    def apkg(self, words, line):
+        what, args = words[0], words[2:]
+        if what == 'flush':
+            return (6 if words[1] == updates.FAILED else 0), ''
+        if what == 'source-list':
+            return 0, ''.join(f'{n}\t{name}\t{self.ID}\t{at}\t{"enabled" if on else "disabled"}\tkept\n'
+                              for n, (name, (at, on)) in enumerate(self.list.items(), 1))
+        if what == 'channel-open':
+            return 0, ''        # it could be read here, and not a moment later
+        if what == 'source-remove':
+            del self.list[args[0]]
+        if what == 'source-add':
+            if args[1] in self.down:
+                return 18, ''
+            self.assertNotIn(args[0], self.list)
+            self.list[args[0]] = (args[1], True)
+        if what == 'source-disable':
+            if self.broken:
+                return 6, ''
+            self.list[args[0]] = (self.list[args[0]][0], False)
+        return 0, ''
+
+    def approve(self, down=(), broken=False, yes='yes'):
+        self.down, self.broken = set(down), broken
+        shell = amigados.Shell(self.tmp.name, self.volumes, {'C:apkg': self.apkg})
+        said = shell.run(self.text.replace('{target}', 'DH0:').replace('{yes}', yes))
+        return shell.rc, said
+
+    def test_both_addresses_fail_and_the_next_run_keeps_the_choice(self):
+        for on in (False, True):
+            with self.subTest(enabled=on):
+                self.list = {'Example': (self.OLD, on)}
+                rc, said = self.approve(down=(self.OLD, self.NEW))
+                self.assertEqual((rc, self.list), (6, {}))
+                self.assertIn('NOT everything', said)
+                self.assertEqual('switched off again' in said, not on)
+                self.assertEqual(self.approve(down=(self.OLD, self.NEW))[0], 6)      # and once more in vain
+                self.assertEqual(self.approve()[0], 0)
+                self.assertEqual(self.list, {'Example': (self.NEW, on)})
+                self.assertFalse(self.mark.exists())
+                self.assertEqual(self.approve()[0], 0)
+                self.assertEqual(self.list, {'Example': (self.NEW, on)})
+
+    def test_the_new_address_fails_and_the_old_one_is_put_back(self):
+        for on in (False, True):
+            self.list = {'Example': (self.OLD, on)}
+            self.assertEqual(self.approve(down=(self.NEW,))[0], 6)
+            self.assertEqual(self.list, {'Example': (self.OLD, on)})
+            self.assertFalse(self.mark.exists())
+            self.assertEqual(self.approve()[0], 0)
+            self.assertEqual(self.list, {'Example': (self.NEW, on)})
+
+    def test_a_failed_source_disable_is_said_and_made_good(self):
+        def moved():
+            return self.approve(broken=True)
+
+        def lost():
+            self.approve(down=(self.OLD, self.NEW))
+            return self.approve(broken=True)
+
+        for fail in (moved, lost):
+            with self.subTest(fail.__name__):
+                self.list = {'Example': (self.OLD, False)}
+                rc, said = fail()
+                self.assertEqual((rc, self.list), (6, {'Example': (self.NEW, True)}))
+                self.assertIn('could not be switched off again', said)
+                self.assertNotIn('stays switched off', said)
+                self.assertEqual(self.approve()[0], 0)
+                self.assertEqual(self.list, {'Example': (self.NEW, False)})
+                self.assertFalse(self.mark.exists())
+
+    def test_a_source_the_user_added_again_stays_enabled(self):
+        self.list = {'Example': (self.OLD, False)}
+        self.approve(down=(self.OLD, self.NEW))
+        self.list = {'Example': (self.NEW, True)}
+        self.assertEqual(self.approve()[0], 0)
+        self.assertEqual(self.list, {'Example': (self.NEW, True)})
+        self.assertFalse(self.mark.exists())
+
+    def test_a_run_that_was_cut_off_is_made_good(self):
+        for there in ({}, {'Example': (self.NEW, True)}, {'Example': (self.OLD, False)}):
+            self.mark.write_text('off\n')
+            self.list = dict(there)
+            self.assertEqual(self.approve()[0], 0)
+            self.assertEqual(self.list, {'Example': (self.NEW, False)})
+            self.assertFalse(self.mark.exists())
+
+    def test_nothing_is_taken_off_the_list_when_the_choice_cannot_be_noted(self):
+        self.list = {'Example': (self.OLD, False)}
+        command = amigados.Shell.command
+        with unittest.mock.patch.object(amigados.Shell, 'command', lambda s, n, a, l: (20, '') if n == 'Copy' else command(s, n, a, l)):
+            self.assertEqual(self.approve()[0], 6)
+        self.assertEqual(self.list, {'Example': (self.OLD, False)})
 
 
 class Addresses(unittest.TestCase):
