@@ -40,6 +40,8 @@ on:
 env:
   AROS_REPO: https://github.com/aros-development-team/AROS
   TARGET: pc-x86_64
+  PC_FLAGS: --with-gcc-version=15.2.0 --enable-rust --with-rust-version=1.98.1 --enable-ccache --enable-build-type=nightly
+  CCACHE_MAXSIZE: 1G
   ROOT: /home/runner/aros
   # Where installed snapshots read AROS Packages from (empty: the default of
   # scripts/make-distribution.py); one configuration value.
@@ -51,7 +53,7 @@ env:
     gawk bison flex netpbm automake cmake genisoimage meson ninja-build
     python3-mako python3-yaml python3-distutils-extra libswitch-perl gperf
     gcc-multilib g++ libclang-dev jlha-utils wget liblzma-dev mtools xorriso
-    nasm
+    nasm ccache glslang-tools libssl-dev pkg-config
 
 jobs:
   toolchain:
@@ -109,7 +111,7 @@ jobs:
           sha=$(git rev-parse HEAD)
           key=$(git ls-tree -r HEAD tools/crosstools configure | sha256sum | cut -c1-16)
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
-          echo "key=toolchain-$TARGET-$key" >> "$GITHUB_OUTPUT"
+          echo "key=toolchain-$TARGET-gcc15.2.0-rust1.98.1-$key" >> "$GITHUB_OUTPUT"
           echo "AROS commit \`$sha\` ($(git log -1 --format=%cI))" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Look for a cached toolchain
@@ -118,6 +120,12 @@ jobs:
         with:
           path: /home/runner/aros/toolchain
           key: ${{ steps.src.outputs.key }}
+
+      - name: Free disk space
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h / /mnt
 
       - name: Install build dependencies
         if: steps.cache.outputs.cache-hit != 'true'
@@ -130,7 +138,7 @@ jobs:
         run: |
           start=$(date +%s)
           mkdir -p "$ROOT/build" "$ROOT/portssources" && cd "$ROOT/build"
-          "$ROOT/src/configure" --target=$TARGET --enable-build-type=nightly \
+          "$ROOT/src/configure" --target=$TARGET $PC_FLAGS \
             --with-portssources="$ROOT/portssources" \
             --with-aros-toolchain-install="$ROOT/toolchain"
           make -j"$(nproc)" crosstools
@@ -188,7 +196,7 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update -y
-          sudo apt-get install -y $APT_PACKAGES qemu-system-x86 glslang-tools
+          sudo apt-get install -y $APT_PACKAGES qemu-system-x86
 
       # Archives of the ports, kept between runs: a download server that is
       # down for a night (savannah, libssh.org) does not stop the build.
@@ -202,7 +210,7 @@ jobs:
       - name: Configure
         run: |
           mkdir -p "$ROOT/build" "$ROOT/portssources" && cd "$ROOT/build"
-          "$ROOT/src/configure" --target=$TARGET --enable-build-type=nightly \
+          "$ROOT/src/configure" --target=$TARGET $PC_FLAGS \
             --with-portssources="$ROOT/portssources" \
             --with-aros-toolchain-install="$ROOT/toolchain" --with-aros-toolchain=yes
 
@@ -392,6 +400,11 @@ jobs:
           echo "ISO=$ROOT/managed/aros-$TARGET-$NAME.iso" >> "$GITHUB_ENV"
           echo "SYSTEM_SOURCE=$source" >> "$GITHUB_ENV"
           echo "- apkg set up in the ISO: aros-base $DAY revision $REV, update source $source" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Check Vulkan drivers and loader in the final PC ISO
+        run: |
+          bash tests/check-pc-vulkan.sh
+          bash scripts/check-pc-vulkan.sh "$ISO" "$ROOT/build/bin/$TARGET/AROS"
 
       - name: Measure the built tree
         run: |
@@ -840,7 +853,7 @@ jobs:
       - name: Build the system
         run: |
           mkdir -p "$ROOT/build" "$ROOT/portssources" && cd "$ROOT/build"
-          "$ROOT/src/configure" --target=$TARGET --enable-build-type=nightly \
+          "$ROOT/src/configure" --target=$TARGET $PC_FLAGS \
             --with-portssources="$ROOT/portssources" \
             --with-aros-toolchain-install="$ROOT/toolchain" --with-aros-toolchain=yes
           make -j"$(nproc)" > "$ROOT/build.log" 2>&1 || { tail -n 200 "$ROOT/build.log"; exit 1; }
