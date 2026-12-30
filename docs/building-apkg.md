@@ -14,9 +14,9 @@ needs only apkg's host tools.
 - A checkout of [arospkg](https://github.com/tomaszstaniak/arospkg): apkg's
   engine is its `engine/` drawer. `.github/apkg-repo` of this repository
   names the repository, `.github/apkg-ref` the commit the kit and the tests
-  use, and `.github/apkg-ref-nightly` the one the nightly snapshots ship as
-  `C:apkg` (`scripts/fetch-apkg.sh` fetches it).
-- For the AROS programs: an AROS x86_64 ABIv1 cross compiler (GCC 10.5)
+  use. The nightly PC build takes `C:apkg` from `.github/apkg-ref-nightly-pc`.
+  Raspberry Pi uses `.github/apkg-ref-nightly`.
+- For the AROS programs: an AROS x86_64 ABIv1 cross compiler (GCC 15.2.0 for the PC snapshot)
   and the SDK of a snapshot (its `-sdk.tar.xz`).
 
 ## The host apkg

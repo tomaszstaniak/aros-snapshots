@@ -37,7 +37,7 @@ on:
         description: Repository of the engine of the next revision's apkg and PkgManager (empty for .github/apkg-repo)
         default: ''
       newer_ref:
-        description: Its commit (empty for .github/apkg-ref-nightly)
+        description: Its commit (empty for .github/apkg-ref-nightly-pc)
         default: ''
       newer_mark:
         description: Appended to the version lines of the next revision's apkg and PkgManager (test builds only), so their replacement shows in the bytes even with the same engine commit; empty leaves them as they are
@@ -107,7 +107,7 @@ jobs:
           clone "$APKG_REPO" "$ROOT/apkg-src" "$APKG_COMMIT"; ln -s "$(engine "$ROOT/apkg-src")" "$ROOT/apkg"
           make -s -C "$ROOT/apkg" build/apkg
           newer_repo="${{ inputs.newer_repo }}"; newer_repo=${newer_repo:-$(cat .github/apkg-repo)}
-          newer_ref="${{ inputs.newer_ref }}"; newer_ref=${newer_ref:-$(cat .github/apkg-ref-nightly)}
+          newer_ref="${{ inputs.newer_ref }}"; newer_ref=${newer_ref:-$(cat .github/apkg-ref-nightly-pc)}
           echo "NEWER_REPO=$newer_repo" >> "$GITHUB_ENV"
           clone "$newer_repo" "$ROOT/newer-src" "$newer_ref"; newer=$(engine "$ROOT/newer-src")
           mark="${{ inputs.newer_mark }}"

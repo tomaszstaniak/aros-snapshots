@@ -31,8 +31,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: The apkg commit snapshots ship (.github/apkg-ref-nightly)
-        run: echo "APKG_REF=$(cat .github/apkg-ref-nightly)" >> "$GITHUB_ENV"
+      - name: The apkg commit snapshots ship (.github/apkg-ref-nightly-pc)
+        run: echo "APKG_REF=$(cat .github/apkg-ref-nightly-pc)" >> "$GITHUB_ENV"
 
       - name: Fetch the snapshots
         id: src

@@ -15,6 +15,12 @@ variable `NIGHTLY_PUBLISH` is `true` for it; removing it, for example
 while a release is prepared, pauses publication, and the builds are then
 only made and tested.
 
+The PC build compiles AROS from source with GCC 15.2.0 and Rust 1.98.1.
+The automatic source selector can pick an official build still in progress.
+A manual run with an explicit commit skips that selector. Check the snapshot
+manifest for the actual source revision and configure options.
+
+- The final ISO must contain nonempty copies of `Devs/Drivers/nvk.nvdd`, `nouveau.nvdd`, `nvgfx.hidd`, `vulkan.hidd` and `Libs/vulkan.library` matching this build. Run `bash tests/check-pc-vulkan.sh` to test the check with xorriso.
 - The system starts from the ISO and passes the checks in `tests/guest`.
 - InstallAROS installs it on an empty disk, the system starts from that disk, and a second install over it works too.
 - apkg takes over a copy of the system, verifies it and repairs a deleted and an overwritten file.
