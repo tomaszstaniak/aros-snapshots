@@ -1,0 +1,88 @@
+; On an installed disk (install-test.py --run-on-disk): Finish's comparison of two
+; systems in AROS's own Shell, with file names that mean something to it and with
+; comparisons that fail. prepare.py writes the lists; what must be named is here.
+FailAt 21
+Stack 8388608
+Echo "started" >RESULTS:started
+Echo >SYS:canary "here"
+MakeDir SYS:odd "SYS:odd/Two Words" RAM:there RAM:there/odd "RAM:there/odd/Two Words"
+; Files that are the same on both.
+Echo >"SYS:odd/Plain" "one"
+Echo >"SYS:odd/Two Words/A  b" "one"
+Echo >"SYS:odd/It's; >here<|(x)#?~%&,b=c" "one"
+Echo >"SYS:odd/[configuration]" "one"
+Echo >"SYS:odd/missing x" "one"
+Echo >"SYS:odd/pass end" "one"
+Echo >"SYS:odd/NOT" "one"
+Echo >"SYS:odd/EQ" "one"
+Echo >"SYS:odd/a [mode 644]" "one"
+Echo >"RAM:there/odd/Plain" "one"
+Echo >"RAM:there/odd/Two Words/A  b" "one"
+Echo >"RAM:there/odd/It's; >here<|(x)#?~%&,b=c" "one"
+Echo >"RAM:there/odd/[configuration]" "one"
+Echo >"RAM:there/odd/missing x" "one"
+Echo >"RAM:there/odd/pass end" "one"
+Echo >"RAM:there/odd/NOT" "one"
+Echo >"RAM:there/odd/EQ" "one"
+Echo >"RAM:there/odd/a [mode 644]" "one"
+Execute TESTINPUT:compare same same
+Echo "CONTAINS the-same-is-the-same same.txt whole=yes unlike=no uncompared=no." >>RESULTS:results.txt
+; The same names, other contents.
+Echo >"RAM:there/odd/Plain" "two"
+Echo >"RAM:there/odd/Two Words/A  b" "two"
+Echo >"RAM:there/odd/It's; >here<|(x)#?~%&,b=c" "two"
+Echo >"RAM:there/odd/[configuration]" "two"
+Echo >"RAM:there/odd/missing x" "two"
+Echo >"RAM:there/odd/pass end" "two"
+Echo >"RAM:there/odd/NOT" "two"
+Echo >"RAM:there/odd/EQ" "two"
+Echo >"RAM:there/odd/a [mode 644]" "two"
+Execute TESTINPUT:compare same contents
+Echo "CONTAINS other-contents-are-found contents.txt whole=yes unlike=yes uncompared=no." >>RESULTS:results.txt
+Echo "CONTAINS other-contents-1 contents.txt odd/Plain has other contents" >>RESULTS:results.txt
+Echo "CONTAINS other-contents-2 contents.txt odd/Two Words/A  b has other contents" >>RESULTS:results.txt
+Echo "CONTAINS other-contents-3 contents.txt odd/It's; >here<|(x)#?~%&,b=c has other contents" >>RESULTS:results.txt
+Echo "CONTAINS other-contents-4 contents.txt odd/[configuration] has other contents" >>RESULTS:results.txt
+Echo "CONTAINS other-contents-5 contents.txt odd/missing x has other contents" >>RESULTS:results.txt
+Echo "CONTAINS other-contents-6 contents.txt odd/pass end has other contents" >>RESULTS:results.txt
+Echo "CONTAINS other-contents-7 contents.txt odd/NOT has other contents" >>RESULTS:results.txt
+Echo "CONTAINS other-contents-8 contents.txt odd/EQ has other contents" >>RESULTS:results.txt
+Echo "CONTAINS other-contents-9 contents.txt odd/a [mode 644] has other contents" >>RESULTS:results.txt
+; Missing on the new system only.
+Execute TESTINPUT:compare missing missing
+Echo "CONTAINS missing-ones-are-found missing.txt whole=yes unlike=yes uncompared=no." >>RESULTS:results.txt
+Echo "CONTAINS missing-1 missing.txt odd/Plain is missing" >>RESULTS:results.txt
+Echo "CONTAINS missing-2 missing.txt odd/Two Words/A  b is missing" >>RESULTS:results.txt
+Echo "CONTAINS missing-3 missing.txt odd/It's; >here<|(x)#?~%&,b=c is missing" >>RESULTS:results.txt
+Echo "CONTAINS missing-4 missing.txt odd/[configuration] is missing" >>RESULTS:results.txt
+Echo "CONTAINS missing-5 missing.txt odd/missing x is missing" >>RESULTS:results.txt
+Echo "CONTAINS missing-6 missing.txt odd/pass end is missing" >>RESULTS:results.txt
+Echo "CONTAINS missing-7 missing.txt odd/NOT is missing" >>RESULTS:results.txt
+Echo "CONTAINS missing-8 missing.txt odd/EQ is missing" >>RESULTS:results.txt
+Echo "CONTAINS missing-9 missing.txt odd/a [mode 644] is missing" >>RESULTS:results.txt
+; Names that no script can hand to a command, some with commands in them.
+Execute TESTINPUT:compare unsafe unsafe
+Echo "CONTAINS unsafe-names-are-not-compared unsafe.txt whole=yes unlike=no uncompared=yes." >>RESULTS:results.txt
+Echo "CONTAINS a-command-is-named unsafe.txt ;Delete SYS:canary" >>RESULTS:results.txt
+Search >RAM:count RESULTS:unsafe.txt "odd/"
+Copy RAM:count RESULTS:unsafe-count.txt
+Echo "CONTAINS each-of-the-sixteen-is-named unsafe-count.txt 17" >>RESULTS:results.txt
+If EXISTS SYS:canary
+  Echo "PASS nothing-of-the-list-was-run" >>RESULTS:results.txt
+Else
+  Echo "FAIL nothing-of-the-list-was-run" >>RESULTS:results.txt
+EndIf
+; Comparisons that fail.
+Execute TESTINPUT:compare drawer drawer
+Echo "CONTAINS a-drawer-is-not-compared drawer.txt whole=yes unlike=no uncompared=yes." >>RESULTS:results.txt
+Execute TESTINPUT:compare cut-off cut-off
+Echo "CONTAINS a-list-that-breaks-off cut-off.txt whole=no" >>RESULTS:results.txt
+Execute TESTINPUT:compare long long
+Echo "CONTAINS a-list-that-is-too-long long.txt whole=no" >>RESULTS:results.txt
+Rename C:Sha256Sum C:Sha256Sum-aside
+Execute TESTINPUT:compare same no-sum
+Rename C:Sha256Sum-aside C:Sha256Sum
+Echo "CONTAINS without-the-command no-sum.txt whole=no" >>RESULTS:results.txt
+Delete >NIL: SYS:odd ALL QUIET
+Delete >NIL: SYS:canary QUIET
+Echo "done" >RESULTS:done

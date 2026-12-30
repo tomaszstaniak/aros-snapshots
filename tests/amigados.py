@@ -74,9 +74,10 @@ class Shell:
                     assert args.pop() == '?', line
                     first = self.path(redirect['<']).read_text().split('\n')[0]
                     args += [first.strip(' ')] if name == 'Set' else first.split()
-                if name in self.unknown:        # AROS leaves $RC and the file of `>` alone
-                    continue
-                self.rc, out = self.command(name, args, line)
+                if name in self.unknown:        # as measured in AROS
+                    self.rc, out = 0, f'{name}: object not found\n'
+                else:
+                    self.rc, out = self.command(name, args, line)
                 for how in ('>', '>>'):
                     if how in redirect and redirect[how].upper() != 'NIL:':
                         with open(self.path(redirect[how]), 'a' if how == '>>' else 'w') as f:

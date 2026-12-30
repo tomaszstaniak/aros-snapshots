@@ -1,0 +1,23 @@
+; Compares the files of TESTINPUT:LIST in RAM:there and on SYS: as Finish does.
+; RESULTS:NAME.txt: the answers, what is unlike and what was not compared.
+.KEY list/A,name/A
+.BRA {
+.KET }
+FailAt 21
+Copy TESTINPUT:{list} RAM:apkg-new
+Set apkgtarget "RAM:there/"
+Set apkgunlike "no"
+Set apkguncompared "no"
+Set apkgcompared "no"
+Delete >NIL: RAM:apkg-unlike QUIET
+Delete >NIL: RAM:apkg-uncompared QUIET
+Echo >RAM:test-name "{name}"
+Execute TESTINPUT:Compare-Files
+Set >NIL: testname <RAM:test-name ?
+Echo >RESULTS:$testname.txt "whole=$apkgcompared unlike=$apkgunlike uncompared=$apkguncompared."
+If EXISTS RAM:apkg-unlike
+  Type >>RESULTS:$testname.txt RAM:apkg-unlike
+EndIf
+If EXISTS RAM:apkg-uncompared
+  Type >>RESULTS:$testname.txt RAM:apkg-uncompared
+EndIf

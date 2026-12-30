@@ -49,4 +49,19 @@ Execute TESTINPUT:step AROS:
 Copy AROS:System/apkg/finish.log RESULTS:more.log
 Echo "CONTAINS one-more-is-named more.log C/Which is missing" >>RESULTS:results.txt
 Echo "LACKS the-other-is-the-same more.log C/Version has other contents" >>RESULTS:results.txt
+Rename AROS:C/Which-aside AROS:C/Which
+; The comparison itself fails (step-failing has another program in the place of
+; Sha256Sum): that is no agreement.
+Delete >NIL: AROS:System/apkg/finish.log QUIET
+Delete >NIL: AROS:System/apkg/differs QUIET
+Execute TESTINPUT:step-failing AROS:
+Copy AROS:System/apkg/finish.log RESULTS:failed.log
+Echo "CONTAINS a-failed-comparison-is-said failed.log could not be compared" >>RESULTS:results.txt
+Echo "CONTAINS a-failed-comparison-leaves-it-open failed.log the same way is not known" >>RESULTS:results.txt
+Echo "LACKS a-failed-comparison-is-no-agreement failed.log The new system has them the same way" >>RESULTS:results.txt
+If EXISTS AROS:System/apkg/differs
+  Echo "PASS and-the-user-is-told" >>RESULTS:results.txt
+Else
+  Echo "FAIL and-the-user-is-told" >>RESULTS:results.txt
+EndIf
 Echo "done" >RESULTS:done

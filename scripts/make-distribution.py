@@ -709,12 +709,12 @@ Echo >>@LOG@ "Root identity: the boot ISO's is kept (this apkg has no root-renew
 # A system installed from an installed one has its files as they are there:
 # InstallAROS copied them, with what the user edited or deleted. So a package
 # that does not match on the new disk is a fault of the copy when it matches
-# on the system it came from. When neither matches, Compare-File looks at each
+# on the system it came from. When neither matches, Compare-Files looks at each
 # changed or missing file of the new disk (`changed NAME`, `missing NAME` in
 # what apkg says) on both. The same bytes, or a file that is missing on both,
-# are the user's changes that came along. Any other is named in finish.log, the
-# installation is finished and Report tells the user to look. Settings the
-# installer itself writes (apkg marks them [configuration]) are no fault. The
+# are the user's changes that came along. Any other, and any it could not
+# compare, is named in finish.log, the installation is finished and Report tells
+# the user to look. Settings that were edited are no fault (`edited NAME`). The
 # list of files, a line for each, is kept in memory; it goes into finish.log,
 # on the disk that is being installed, only when something does not match.
 VERIFY_PART = """C:apkg >RAM:apkg-check verify {{target}} {part}{strict}{progress}
@@ -729,8 +729,8 @@ Else
   EndIf
   Set apkgsame "not compared"
   If NOT "{{target}}" EQ "SYS:"
-    Search >RAM:apkg-faults RAM:apkg-check "missing " NONUM
-    Search >>RAM:apkg-faults RAM:apkg-check "changed " NONUM
+    Delete >NIL: RAM:apkg-new QUIET
+    Copy >NIL: RAM:apkg-check RAM:apkg-new
     Echo >>@LOG@ "The same check of the system this one was installed from:"
     C:apkg >RAM:apkg-check verify SYS: {part}{strict}{progress}
     Set apkgcheck $RC
@@ -739,28 +739,30 @@ Else
       Echo >>@LOG@ "The system files do not match the package {part}, but they do on SYS: (see the lines above): they were not copied whole."
       Skip undo
     EndIf
-    If EXISTS C:Sha256Sum
-      Delete >NIL: RAM:apkg-unlike QUIET
-      Delete >NIL: RAM:apkg-compared QUIET
-      Run >NIL: <NIL: Execute SYS:{drawer}/Compare-Files {{target}}
-      Set apkgwaited 0
-      Lab compare-{part}
-      Wait 1
-      Eval >RAM:apkg-waited $apkgwaited + 1
-      Set >NIL: apkgwaited <RAM:apkg-waited ?
-      If NOT EXISTS RAM:apkg-compared
-        If NOT $apkgwaited GT 1800 VAL
-          Skip compare-{part} BACK
-        EndIf
-      Else
-        Set apkgsame "yes"
-      EndIf
-      If EXISTS RAM:apkg-unlike
-        Set apkgsame "no"
-        Echo >>@LOG@ "These files of {part} are not as they are on the system this one was installed from:"
-        Type >>@LOG@ RAM:apkg-unlike
-        Echo >>@D@/differs "{part}"
-      EndIf
+    Set apkgtarget {{target}}
+    Set apkgunlike "no"
+    Set apkguncompared "no"
+    Set apkgcompared "no"
+    Delete >NIL: RAM:apkg-unlike QUIET
+    Delete >NIL: RAM:apkg-uncompared QUIET
+    Execute SYS:{drawer}/Compare-Files
+    If "$apkgcompared" EQ "yes"
+      Set apkgsame "yes"
+    Else
+      Set apkguncompared "yes"
+      Echo >>RAM:apkg-uncompared "  The list of files could not be read to its end."
+    EndIf
+    If "$apkguncompared" EQ "yes"
+      Set apkgsame "not compared"
+      Echo >>@LOG@ "These files of {part} could not be compared with the system this one was installed from:"
+      Type >>@LOG@ RAM:apkg-uncompared
+      Echo >>@D@/differs "{part}"
+    EndIf
+    If "$apkgunlike" EQ "yes"
+      Set apkgsame "no"
+      Echo >>@LOG@ "These files of {part} are not as they are on the system this one was installed from:"
+      Type >>@LOG@ RAM:apkg-unlike
+      Echo >>@D@/differs "{part}"
     EndIf
   EndIf
   Echo "Some system files are not as the package {part} has them; finish.log names them"
@@ -769,64 +771,179 @@ Else
     Echo >>@LOG@ "The new system has them the same way."
   EndIf
   If "$apkgsame" EQ "not compared"
-    Echo >>@LOG@ "Their contents on the two systems were not compared."
+    Echo >>@LOG@ "Whether the new system has them the same way is not known."
   EndIf
 EndIf"""
-# Looks at the list above in a process of its own (Run): AROS's Shell no longer
-# replaces the keys of a script ({target}) after it executed another with keys.
-# Each line of the list is run as a command, through an alias.
-COMPARE_FILES = """; {name} {version}: used by Finish. Looks at every file of RAM:apkg-faults on
-; TARGET and on the system it was installed from; names those that are not the
-; same in RAM:apkg-unlike.
-.KEY target/A
-.BRA {{
-.KET }}
+# Compares the files that apkg names in the report above. The report is data: a
+# file's name is never run. It is put into a command only between quotes, and
+# only when it has none of the characters that mean something there (" * $ and
+# the backquote), nothing apkg could not show (\\xNN), and reads back as it is in
+# the report. What cannot be read that way counts as not compared, and so does
+# everything when the list breaks off or C:Sha256Sum does not work.
+#
+# The Shell has no command for the next line of a file, so the lines are numbered
+# (Search) and looked up by number. The script has no .KEY: AROS's Shell no
+# longer replaces the keys of a script after it executed another with keys. It
+# takes $apkgtarget and answers in $apkgcompared, $apkgunlike and $apkguncompared.
+COMPARE_FILES = """; {name} {version}: used by Finish. Looks at every file that RAM:apkg-new (from
+; apkg verify) calls missing or changed, on the new system ($apkgtarget) and on
+; the one it was installed from. Names in RAM:apkg-unlike those that are not the
+; same, and in RAM:apkg-uncompared those it could not compare.
 FailAt 21
-Set apkgtarget {{target}}
-Set apkgcountmissing "yes"
-Set apkgcountchanged "yes"
-Alias missing Execute SYS:{drawer}/Compare-File missing
-Alias changed Execute SYS:{drawer}/Compare-File changed
-Execute RAM:apkg-faults
-Echo >RAM:apkg-compared "yes"
-"""
-# One line of the list. The first line of each kind is their number.
-COMPARE_FILE = """; {name} {version}: used by Finish. Looks at a file that is not as its package
-; has it, on the new system ($apkgtarget) and on the one it was installed from.
-.KEY kind/A,line/A/F
-.BRA {{
-.KET }}
-FailAt 21
-If "$apkgcount{{kind}}" EQ "yes"
-  Set apkgcount{{kind}} "no"
+; The test for unsafe characters has to find one.
+Echo >RAM:apkg-row "**"
+C:Search >NIL: RAM:apkg-row "@UNSAFE@" PATTERN CASE QUIET
+If NOT $RC EQ 0 VAL
   Skip end
 EndIf
-Cut >RAM:apkg-name "{{line}}" WORD 1-1 SEPARATOR " ["
-Set >NIL: apkgname <RAM:apkg-name ?
-If "{{kind}}" EQ "missing"
-  If EXISTS "SYS:$apkgname"
-    Echo >>RAM:apkg-unlike "  $apkgname is missing"
+; And Sha256Sum has to give the sum of that file.
+@SUM-ROW@
+If NOT "$apkgthere" EQ "@KNOWN@"
+  Skip end
+EndIf
+Echo >RAM:apkg-faults "pass missing"
+C:Search >>RAM:apkg-faults RAM:apkg-new "missing " NONUM
+Echo >>RAM:apkg-faults "pass changed"
+C:Search >>RAM:apkg-faults RAM:apkg-new "changed " NONUM
+Echo >>RAM:apkg-faults "pass end"
+Delete >NIL: RAM:apkg-rows QUIET
+C:Search >RAM:apkg-rows RAM:apkg-faults " "
+Set apkgpass "none"
+Set apkgtotals ""
+Set apkgat 0
+Lab row
+Set apkgwas $apkgat
+Eval >RAM:apkg-at $apkgat + 1
+Set >NIL: apkgat <RAM:apkg-at ?
+If $apkgat EQ $apkgwas VAL
+  Skip end
+EndIf
+If $apkgat GT 999 VAL
+  Skip end
+EndIf
+Set apkgpad "   "
+If NOT $apkgat GT 99 VAL
+  Set apkgpad "    "
+EndIf
+If NOT $apkgat GT 9 VAL
+  Set apkgpad "     "
+EndIf
+Delete >NIL: RAM:apkg-row QUIET
+C:Search >RAM:apkg-row RAM:apkg-rows "${{apkgpad}}$apkgat " NONUM
+If WARN
+  Skip end
+EndIf
+; Unsafe characters: Search returns 5 when there are none.
+C:Search >NIL: RAM:apkg-row "@UNSAFE@" PATTERN CASE QUIET
+If NOT $RC EQ 5 VAL
+  Skip odd
+EndIf
+; apkg writes a byte that cannot be shown as \\xNN, so this is not the name.
+C:Search >NIL: RAM:apkg-row "\\" QUIET
+If NOT $RC EQ 5 VAL
+  Skip odd
+EndIf
+Set apkgrow ""
+Set apkgkind ""
+Set apkgname ""
+Set >NIL: apkgrow <RAM:apkg-row ?
+Cut >RAM:apkg-word "$apkgrow" WORD 2-2
+Set >NIL: apkgkind <RAM:apkg-word ?
+Cut >RAM:apkg-word "$apkgrow" WORD 3-
+Set >NIL: apkgname <RAM:apkg-word ?
+Echo >RAM:apkg-back "${{apkgpad}}$apkgat $apkgkind $apkgname"
+@SUM-ROW@
+@SUM-BACK@
+If NOT "$apkgthere" EQ "$apkghere"
+  Skip odd
+EndIf
+If "$apkgkind" EQ "pass"
+  If "$apkgname" EQ "end"
+    ; Both lists begin with their number, so both were there.
+    If "$apkgtotals" EQ "missing changed"
+      Set apkgcompared "yes"
+    EndIf
+    Skip end
   EndIf
-  Skip end
+  Set apkgpass "$apkgname"
+  Set apkgtotal "yes"
+  Skip row BACK
 EndIf
-If "$apkgname [configuration]" EQ "{{line}}"
-  Skip end
+; Another line that has the word somewhere in it.
+If NOT "$apkgkind" EQ "$apkgpass"
+  Skip row BACK
 EndIf
-Set apkgthere "not read"
-Set apkghere "not read either"
-C:Sha256Sum >RAM:apkg-sum "${{apkgtarget}}$apkgname" QUIET
-If NOT WARN
-  Set >NIL: apkgthere <RAM:apkg-sum ?
+; The first line of each kind is their number.
+If "$apkgtotal" EQ "yes"
+  Set apkgtotal "no"
+  If "$apkgpass" EQ "missing"
+    Set apkgtotals "missing"
+  Else
+    Set apkgtotals "$apkgtotals changed"
+  EndIf
+  Skip row BACK
 EndIf
-C:Sha256Sum >RAM:apkg-sum "SYS:$apkgname" QUIET
-If NOT WARN
-  Set >NIL: apkghere <RAM:apkg-sum ?
+; What apkg adds to the name of a file of settings, unless it is the name.
+Cut >RAM:apkg-word "$apkgname" WORD 1-1 SEPARATOR " [configuration]"
+Set apkgfile ""
+Set >NIL: apkgfile <RAM:apkg-word ?
+If NOT "$apkgfile" EQ "$apkgname"
+  If NOT "$apkgfile [configuration]" EQ "$apkgname"
+    Skip odd
+  EndIf
+  If EXISTS "SYS:$apkgname"
+    Skip odd
+  EndIf
+  If EXISTS "${{apkgtarget}}$apkgname"
+    Skip odd
+  EndIf
+EndIf
+If "$apkgfile" EQ ""
+  Skip odd
+EndIf
+If "$apkgkind" EQ "missing"
+  If EXISTS "SYS:$apkgfile"
+    Set apkgunlike "yes"
+    Echo >>RAM:apkg-unlike "  $apkgfile is missing"
+  EndIf
+  Skip row BACK
+EndIf
+@SUM-THERE@
+@SUM-HERE@
+If "$apkgthere" EQ "not read"
+  Skip odd
+EndIf
+If "$apkghere" EQ "not read either"
+  Skip odd
 EndIf
 If NOT "$apkgthere" EQ "$apkghere"
-  Echo >>RAM:apkg-unlike "  $apkgname has other contents"
+  Set apkgunlike "yes"
+  Echo >>RAM:apkg-unlike "  $apkgfile has other contents"
 EndIf
+Skip row BACK
+Lab odd
+Set apkguncompared "yes"
+Type >>RAM:apkg-uncompared RAM:apkg-row
+Skip row BACK
 Lab end
 """
+# Anything but printable ASCII without " * $ and the backquote.
+UNSAFE = '[~ -!#%-)+-_a-~]'
+# For a command that is not there AROS's Shell sets $RC to 0 and writes its message
+# into the file of `>`: the same "sum" for every file. Hence the known sum above.
+SUM = """Set {var} "{none}"
+Delete >NIL: RAM:apkg-sum QUIET
+C:Sha256Sum >RAM:apkg-sum {file} QUIET
+If NOT WARN
+  If EXISTS RAM:apkg-sum
+    Set >NIL: {var} <RAM:apkg-sum ?
+  EndIf
+EndIf"""
+for _mark, _var, _none, _file in (('ROW', 'apkgthere', 'not read', 'RAM:apkg-row'), ('BACK', 'apkghere', 'not read either', 'RAM:apkg-back'),
+                                  ('THERE', 'apkgthere', 'not read', '"${{apkgtarget}}$apkgfile"'),
+                                  ('HERE', 'apkghere', 'not read either', '"SYS:$apkgfile"')):
+    COMPARE_FILES = COMPARE_FILES.replace(f'@SUM-{_mark}@', SUM.replace('{var}', _var).replace('{none}', _none).replace('{file}', _file))
+COMPARE_FILES = COMPARE_FILES.replace('@UNSAFE@', UNSAFE).replace('@KNOWN@', hashlib.sha256(b'*\n').hexdigest())
 # From the boot medium the whole system is checked by one run of apkg, which
 # reads its records once. Only when that finds something is each package looked
 # at on its own. apkg finds nothing wrong with records that are missing or list
@@ -991,7 +1108,7 @@ If NOT EXISTS {{target}}{drawer}/finished
   C:RequestChoice >NIL: "Package manager" "The installation is NOT finished: the applications*Nand the package manager are missing. The reason is in*N{{target}}{drawer}/finish.log.*N*NThe new system tries again at its first start." "OK"
 Else
   If EXISTS {{target}}{drawer}/differs
-    C:RequestChoice >NIL: "Package manager" "Some system files of the new system are not as they should be.*N{drawer}/finish.log on its disk names them.*N*NTo put them back, start the boot ISO and enter:*NExecute S:apkg-repair-system {{target}}" "OK"
+    C:RequestChoice >NIL: "Package manager" "Some system files of the new system differ, or could not be compared.*N{drawer}/finish.log on its disk names them.*N*NTo put them back, start the boot ISO and enter:*NExecute S:apkg-repair-system {{target}}" "OK"
   EndIf
 EndIf
 """
@@ -2013,7 +2130,6 @@ def make_seed(tree, c, apkg_src, has_apkg_package):
         emptied=iso_remove.leave_out(c.get('_emptied', []), '{target}'), **fill)))
     (drawer / PREPARE_TARGET_FILE).write_text(PREPARE_TARGET.format(**fill))
     (drawer / 'Compare-Files').write_text(COMPARE_FILES.format(**fill))
-    (drawer / 'Compare-File').write_text(COMPARE_FILE.format(**fill))
     (drawer / 'Report').write_text(REPORT.format(**fill))
     (drawer / 'S/Package-Startup').write_text(PACKAGE_STARTUP.format(**fill))
     (drawer / 'Finish-At-Start').write_text(FINISH_AT_START.format(**fill))

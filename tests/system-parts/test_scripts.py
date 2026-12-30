@@ -3,8 +3,9 @@
 user's own post-install script: python3 tests/system-parts/test_scripts.py"""
 import importlib, json, re, sys, tempfile, unittest
 from pathlib import Path
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
+sys.path[:0] = [str(Path(__file__).resolve().parents[2] / 'scripts'), str(Path(__file__).resolve().parents[1])]
 sys.dont_write_bytecode = True
+import amigados
 m = importlib.import_module('make-distribution')
 POSTS = [m.POST_INSTALL.format(name='Example', version='1.0', in_window=how, drawer=m.SETUP_DRAWER).encode()
          for how in ('Execute', m.IN_WINDOW)]
@@ -64,7 +65,7 @@ class Scripts(unittest.TestCase):
 
     def test_no_command_in_backquotes(self):
         # The Shell does not replace a script's key ({target}) in them.
-        for text in (m.FINISH, m.VERIFY_PART, m.COMPARE_FILES, m.COMPARE_FILE, m.VERIFY_APP, m.PREPARE_TARGET, m.REPORT, m.FINISH_AT_START):
+        for text in (m.FINISH, m.VERIFY_PART, m.COMPARE_FILES, m.VERIFY_APP, m.PREPARE_TARGET, m.REPORT, m.FINISH_AT_START):
             for line in text.splitlines():
                 if not line.lstrip().startswith(';'):
                     self.assertNotIn('`', line)
@@ -75,7 +76,7 @@ class Scripts(unittest.TestCase):
                     stop=m.STOP_VARIABLE, in_window=m.IN_WINDOW, variable=m.SETUP_VARIABLE)
         for text in (m.FINISH_AT_START.format(**fill), m.REPORT.format(**fill), m.PACKAGE_STARTUP.format(**fill),
                      m.POST_INSTALL.format(**fill), m.POST_INSTALL_FIRST.format(**fill), m.FINISH, m.PREPARE_TARGET,
-                     m.VERIFY_PART, m.VERIFY_APP):
+                     m.VERIFY_PART, m.VERIFY_APP, m.COMPARE_FILES):
             for short, long in (('{{target}}', target), ('{target}', target), ('{drawer}', m.SETUP_DRAWER),
                                 ('@LOG@', ''), ('@T@', target), ('@S@', f'{target}{m.SETUP_DRAWER}/seed')):
                 text = text.replace(short, long)
@@ -104,7 +105,7 @@ class Scripts(unittest.TestCase):
         step = m.VERIFY_PART.format(part='aros-base', drawer=m.SETUP_DRAWER, strict=' --strict', progress='')
         self.assertIn('If NOT EXISTS {target}System/apkg/progress/had-from-system\n', step)
         self.assertIn('verify SYS: aros-base --strict\n    Set apkgcheck $RC\n', step)
-        self.assertLess(step.index('were not copied whole'), step.index('/Compare-Files {target}'))
+        self.assertLess(step.index('were not copied whole'), step.index('/Compare-Files\n'))
         self.assertEqual(step.count('Skip undo'), 2)
 
     def test_drawers_the_installer_may_leave_out(self):
@@ -231,6 +232,108 @@ class Scripts(unittest.TestCase):
         self.assertEqual(keep(self.tree, 4 << 20), 3)
         self.assertEqual(keep(self.tree, 7 << 20), 2)
         self.assertEqual(keep(self.tree, 12 << 20), 0)      # one release alone is not kept: some may be applying it
+
+
+
+class Comparison(unittest.TestCase):
+    """Finish's comparison of the new system (DH0:) with the one it was
+    installed from (SYS:), run on the host. What apkg says is written here."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.top = Path(self.tmp.name)
+
+    def compare(self, there, here, rows=None, sum_works=True, end=True):
+        """THERE, HERE: {name: contents or None for missing}; ROWS: apkg's
+        lines, or what follows from THERE. Returns (what was found unlike, what
+        could not be compared, was the list read to its end)."""
+        volumes = {v: self.top / v[:-1] for v in ('RAM:', 'SYS:', 'DH0:')}
+        for root, files in ((volumes['DH0:'], there), (volumes['SYS:'], here)):
+            for name, data in files.items():
+                if data is not None:
+                    (root / name).parent.mkdir(parents=True, exist_ok=True)
+                    (root / name).write_text(data)
+        if rows is None:
+            rows = [f'{"missing" if data is None else "changed"} {name}' for name, data in there.items()]
+        volumes['RAM:'].mkdir()
+        count = lambda kind: f'{kind} {sum(r.startswith(kind + " ") for r in rows)}'
+        (volumes['RAM:'] / 'apkg-new').write_text('\n'.join(
+            ['Signature: verified', 'ok 3', count('changed'), 'edited 0', *([count('missing')] if end else []), *rows]) + '\n')
+        shell = amigados.Shell(self.top, volumes, {})
+        shell.vars.update(apkgtarget='DH0:', apkgunlike='no', apkguncompared='no', apkgcompared='no')
+        command = shell.command
+        if sum_works == 'cannot be started':
+            shell.unknown = ('C:Sha256Sum',)
+        elif sum_works is not True:         # what it returns and prints
+            shell.command = lambda name, args, line: sum_works if name == 'C:Sha256Sum' else command(name, args, line)
+        shell.run(m.COMPARE_FILES.format(name='Example', version='1', drawer=m.SETUP_DRAWER))
+        read = lambda n: (volumes['RAM:'] / n).read_text() if (volumes['RAM:'] / n).exists() else ''
+        self.assertEqual(shell.vars['apkgunlike'] == 'yes', bool(read('apkg-unlike')))
+        self.assertEqual(shell.vars['apkguncompared'] == 'yes', bool(read('apkg-uncompared')))
+        return read('apkg-unlike'), read('apkg-uncompared'), shell.vars['apkgcompared'] == 'yes'
+
+    PLAIN = ['C/Which', 'Two Words/A  b', "It's; >here<|(x)#?~%&/a,b=c", '[configuration]', 'missing x', 'pass end',
+             'NOT', 'S/a [mode 644]', 'changed 3']
+    ODD = ['A"b', 'A*Nb', 'A$apkgtarget', 'A`Delete b`', '" ; Delete DH0:x']
+
+    def test_the_same_on_both(self):
+        files = {n: 'edited' for n in self.PLAIN}
+        self.assertEqual(self.compare({**files, 'gone': None}, files), ('', '', True))
+
+    def test_other_contents_under_the_same_name(self):
+        unlike, uncompared, whole = self.compare({n: 'one' for n in self.PLAIN}, {n: 'two' for n in self.PLAIN})
+        for name in self.PLAIN:
+            self.assertIn(f'  {name} has other contents\n', unlike)
+        self.assertEqual((uncompared, whole), ('', True))
+
+    def test_missing_on_the_new_one_only(self):
+        found = self.compare({n: None for n in self.PLAIN}, {n: 'one' for n in self.PLAIN})
+        self.assertEqual(found, (''.join(f'  {n} is missing\n' for n in self.PLAIN), '', True))
+
+    def test_a_name_the_shell_would_change_is_not_compared(self):
+        files = {n: 'same' for n in self.ODD}
+        (self.top / 'DH0').mkdir()
+        (self.top / 'DH0/x').write_text('kept')
+        unlike, uncompared, whole = self.compare(files, files)
+        self.assertEqual((unlike, whole), ('', True))
+        for name in self.ODD:
+            self.assertIn(f' changed {name}\n', uncompared)
+        self.assertEqual((self.top / 'DH0/x').read_text(), 'kept')
+
+    def test_a_byte_apkg_cannot_show_is_not_a_file_missing_on_both(self):
+        self.assertIn('caf\\xE9', self.compare({}, {}, ['missing Locale/caf\\xE9'])[1])
+
+    def test_settings(self):
+        rows = ['missing S/prefs [configuration]']
+        self.assertEqual(self.compare({}, {'S/prefs': 'x'}, rows)[0], '  S/prefs is missing\n')
+
+    def test_a_name_that_ends_as_settings_do(self):
+        name = 'S/prefs [configuration]'
+        self.assertIn(name, self.compare({name: '1', 'S/prefs': '0'}, {name: '2', 'S/prefs': '0'})[1])
+
+    def test_a_comparison_that_fails_is_no_agreement(self):
+        files = {n: 'same' for n in self.PLAIN}
+        for how in ((20, ''), (0, ''), (0, 'the same for every file\n'), 'cannot be started'):
+            with self.subTest(how), tempfile.TemporaryDirectory() as t:
+                self.top = Path(t)
+                self.assertFalse(self.compare(files, files, sum_works=how)[2])
+
+    def test_a_file_that_cannot_be_read_is_not_compared(self):
+        self.assertIn('C/Which', self.compare({'C/Which': 'x'}, {'C/Which/drawer': 'x'})[1])
+
+    def test_a_list_that_breaks_off_is_not_compared(self):
+        self.assertFalse(self.compare({'a': 'x'}, {'a': 'x'}, end=False)[2])
+        with tempfile.TemporaryDirectory() as t:
+            self.top = Path(t)
+            self.assertFalse(self.compare({}, {}, [f'missing f{i}' for i in range(1100)])[2])
+
+    def test_nothing_of_the_list_is_run(self):
+        for text in (m.VERIFY_PART, m.COMPARE_FILES):
+            self.assertNotIn('Alias', text)
+            for line in text.splitlines():
+                if line.strip().startswith('Execute '):
+                    self.assertEqual(line.strip(), 'Execute SYS:{drawer}/Compare-Files')
 
 
 if __name__ == '__main__':
