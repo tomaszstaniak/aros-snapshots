@@ -21,7 +21,7 @@ on:
         type: boolean
         default: false
       apkg_ref:
-        description: A trial with this apkg commit (of .github/apkg-repo unless apkg_repo is given) instead of .github/apkg-ref-nightly; never published, the release files are kept as an artifact
+        description: A trial with this apkg commit (of .github/apkg-repo unless apkg_repo is given) instead of .github/apkg-ref-nightly-pc; never published, the release files are kept as an artifact
         default: ''
       apkg_repo:
         description: A trial only (with apkg_ref) - the engine from another repository than .github/apkg-repo
@@ -47,7 +47,7 @@ env:
   # scripts/make-distribution.py); one configuration value.
   AROS_PACKAGES_ADDRESS: ${{ vars.AROS_PACKAGES_ADDRESS }}
   # apkg and PkgManager: the repository in .github/apkg-repo (the engine in
-  # its engine/ drawer) at the commit pinned in .github/apkg-ref-nightly.
+  # its engine/ drawer) at the commit pinned in .github/apkg-ref-nightly-pc.
   APT_PACKAGES: >-
     libpng-dev zlib1g-dev libxcursor-dev libgl1-mesa-dev libasound2-dev
     gawk bison flex netpbm automake cmake genisoimage meson ninja-build
@@ -65,7 +65,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: The apkg commit snapshots ship (.github/apkg-repo and apkg-ref-nightly, or a trial's)
+      - name: The apkg commit snapshots ship (.github/apkg-repo and apkg-ref-nightly-pc, or a trial's)
         run: |
           ref="${{ inputs.apkg_ref }}"; repo="${{ inputs.apkg_repo }}"
           if [ -n "$ref" ] && [ "${{ inputs.publish }}" = true ]; then
@@ -75,7 +75,7 @@ jobs:
             echo "::error::apkg_repo is for a trial: give apkg_ref too"; exit 1
           fi
           echo "APKG_REPO=${repo:-$(cat .github/apkg-repo)}" >> "$GITHUB_ENV"
-          echo "APKG_REF=${ref:-$(cat .github/apkg-ref-nightly)}" >> "$GITHUB_ENV"
+          echo "APKG_REF=${ref:-$(cat .github/apkg-ref-nightly-pc)}" >> "$GITHUB_ENV"
 
       # Before hours of building: the channel on the server can be read and is
       # the one the public address serves.
@@ -160,7 +160,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: The apkg commit snapshots ship (.github/apkg-repo and apkg-ref-nightly, or a trial's)
+      - name: The apkg commit snapshots ship (.github/apkg-repo and apkg-ref-nightly-pc, or a trial's)
         run: |
           ref="${{ inputs.apkg_ref }}"; repo="${{ inputs.apkg_repo }}"
           if [ -n "$ref" ] && [ "${{ inputs.publish }}" = true ]; then
@@ -170,7 +170,7 @@ jobs:
             echo "::error::apkg_repo is for a trial: give apkg_ref too"; exit 1
           fi
           echo "APKG_REPO=${repo:-$(cat .github/apkg-repo)}" >> "$GITHUB_ENV"
-          echo "APKG_REF=${ref:-$(cat .github/apkg-ref-nightly)}" >> "$GITHUB_ENV"
+          echo "APKG_REF=${ref:-$(cat .github/apkg-ref-nightly-pc)}" >> "$GITHUB_ENV"
 
       - name: Free disk space
         run: |
@@ -518,7 +518,7 @@ jobs:
       # start, with AROS Packages and the Snapshots channel named, and root
       # identities of its own (not the ISO's).
       - name: Test the installed snapshot with apkg set up
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && env.ISO != '' }}
         env:
           SHA: ${{ needs.toolchain.outputs.sha }}
         run: |
@@ -626,7 +626,7 @@ jobs:
       # the trust policy it was installed with; a build that is to be
       # published must be able to do that.
       - name: Install the previous snapshot and update it to this build
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && env.ISO != '' }}
         env:
           MANAGED_UPDATE_REQUIRED: ${{ (github.event_name == 'schedule' && vars.NIGHTLY_PUBLISH == 'true') || inputs.publish }}
         shell: bash
@@ -801,7 +801,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: The apkg commit snapshots ship (.github/apkg-repo and apkg-ref-nightly, or a trial's)
+      - name: The apkg commit snapshots ship (.github/apkg-repo and apkg-ref-nightly-pc, or a trial's)
         run: |
           ref="${{ inputs.apkg_ref }}"; repo="${{ inputs.apkg_repo }}"
           if [ -n "$ref" ] && [ "${{ inputs.publish }}" = true ]; then
@@ -811,7 +811,7 @@ jobs:
             echo "::error::apkg_repo is for a trial: give apkg_ref too"; exit 1
           fi
           echo "APKG_REPO=${repo:-$(cat .github/apkg-repo)}" >> "$GITHUB_ENV"
-          echo "APKG_REF=${ref:-$(cat .github/apkg-ref-nightly)}" >> "$GITHUB_ENV"
+          echo "APKG_REF=${ref:-$(cat .github/apkg-ref-nightly-pc)}" >> "$GITHUB_ENV"
 
       - name: Free disk space
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
