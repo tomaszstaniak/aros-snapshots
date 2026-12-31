@@ -449,6 +449,30 @@ EndIf
 @STOP:identity@
 
 {extras}
+; InstallAROS skips boot/grub during the system copy. BIOS installs
+; populate it separately and own core.img. Never overlay an existing
+; drawer. Stage on the destination so a reset cannot leave half a tree.
+If NOT EXISTS @T@boot/grub
+  If EXISTS SYS:boot/grub
+    Echo >>@LOG@ "Restoring the missing boot/grub drawer from the installation medium."
+    Copy SYS:boot/grub @P@/grub ALL CLONE QUIET
+    If WARN
+      Echo >>@LOG@ "Could not stage boot/grub."
+      Skip undo
+    EndIf
+    If EXISTS @P@/grub/i386-pc/core.img
+      Delete >NIL: @P@/grub/i386-pc/core.img QUIET
+      If EXISTS @P@/grub/i386-pc/core.img
+        Skip undo
+      EndIf
+    EndIf
+    Rename @P@/grub @T@boot/grub QUIET
+    If WARN
+      Echo >>@LOG@ "Could not install boot/grub."
+      Skip undo
+    EndIf
+  EndIf
+EndIf
 C:apkg >>@LOG@ verify {{target}} aros-base{strict}
 If $RC GT 0 VAL
   Echo >>@LOG@ "The system files do not match the package aros-base (see the lines above)."
@@ -1449,6 +1473,52 @@ def has_root_renew(tree):
     return binary.is_file() and b'root-renew' in binary.read_bytes()
 
 
+def install_efi_route(tree):
+    """Use one kernel and module set for the installed PC system.
+
+    The ESP and the SFS partition receive different drawers from InstallAROS.
+    Pair them with an image marker outside aros-base, which survives updates.
+    GRUB's prefix (modules and fonts) stays on the ESP. Never pick another
+    disk by its volume name. Keep the original menu on custom layouts.
+    """
+    cfg = tree / 'efi/BOOT/grub/grub.cfg'
+    if not cfg.is_file():
+        return
+    text = cfg.read_text()
+    # A distribution may be built from an already integrated snapshot.
+    text = re.sub(r'(?ms)^# BEGIN AROS snapshot root\n.*?^# END AROS snapshot root\n', '', text)
+    if 'multiboot2 /boot/pc/bootstrap.xz' not in text or '\nmenuentry ' not in text:
+        return
+    marker = 'efi-' + secrets.token_hex(12)
+    (tree / SETUP_DRAWER / marker).write_text('AROS snapshot boot volume\n')
+    route = f"""# BEGIN AROS snapshot root
+if [ "$grub_platform" = "efi" ]; then
+    insmod regexp
+    if regexp --set=1:aros_disk '^(hd[0-9]+),gpt[0-9]+$' "$root"; then
+        insmod part_gpt
+        insmod part_amiga
+        insmod sfs
+        set aros_sys="$aros_disk,gpt3,amiga1"
+        if [ ! -f "($aros_sys)/System/apkg/{marker}" ]; then
+            unset aros_sys
+            search --no-floppy --file --set=aros_sys /System/apkg/{marker}
+        fi
+        if regexp "^$aros_disk," "$aros_sys"; then
+            if [ -f "($aros_sys)/System/apkg/{marker}" ]; then
+                set root="$aros_sys"
+            fi
+        fi
+        if [ "$root" != "$aros_sys" ]; then
+            echo "AROS system partition not found on $aros_disk. Using the EFI boot copy."
+            sleep 5
+        fi
+    fi
+fi
+# END AROS snapshot root
+"""
+    cfg.write_text(text.replace('\nmenuentry ', '\n' + route + 'menuentry ', 1))
+
+
 def make_seed(tree, c, apkg_src, has_apkg_package):
     """SYS:System/apkg: apkg's records as the ISO has them, the scripts that
     move them into place, and the variable that starts them."""
@@ -1504,6 +1574,7 @@ def make_seed(tree, c, apkg_src, has_apkg_package):
     env = tree / 'Prefs/Env-Archive/SYS/Packages'
     env.mkdir(parents=True, exist_ok=True)
     (env / SETUP_VARIABLE).write_text(f'SYS:{SETUP_DRAWER}\n')
+    install_efi_route(tree)
     return 'renewed at the first start' if renew else "kept from the ISO (this apkg has no root-renew)"
 
 
