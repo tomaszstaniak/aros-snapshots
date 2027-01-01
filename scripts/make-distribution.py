@@ -882,6 +882,12 @@ If NOT "$apkgthere" EQ "$apkghere"
   Skip odd
 EndIf
 If "$apkgkind" EQ "pass"
+  ; A truncated verify report can still contain both totals.
+  If NOT "$apkgpass" EQ "none"
+    If NOT "$apkgcount" EQ "$apkgexpected"
+      Skip end
+    EndIf
+  EndIf
   If "$apkgname" EQ "end"
     ; Both lists begin with their number, so both were there.
     If "$apkgtotals" EQ "missing changed"
@@ -890,6 +896,8 @@ If "$apkgkind" EQ "pass"
     Skip end
   EndIf
   Set apkgpass "$apkgname"
+  Set apkgexpected "absent"
+  Set apkgcount 0
   Set apkgtotal "yes"
   Skip row BACK
 EndIf
@@ -900,6 +908,7 @@ EndIf
 ; The first line of each kind is their number.
 If "$apkgtotal" EQ "yes"
   Set apkgtotal "no"
+  Set apkgexpected "$apkgname"
   If "$apkgpass" EQ "missing"
     Set apkgtotals "missing"
   Else
@@ -930,7 +939,7 @@ If "$apkgkind" EQ "missing"
     Set apkgunlike "yes"
     Echo >>RAM:apkg-unlike "  $apkgfile is missing"
   EndIf
-  Skip row BACK
+  Skip counted
 EndIf
 @SUM-THERE@
 @SUM-HERE@
@@ -944,10 +953,17 @@ If NOT "$apkgthere" EQ "$apkghere"
   Set apkgunlike "yes"
   Echo >>RAM:apkg-unlike "  $apkgfile has other contents"
 EndIf
-Skip row BACK
+Skip counted
 Lab odd
 Set apkguncompared "yes"
 Type >>RAM:apkg-uncompared RAM:apkg-row
+Lab counted
+Set apkgprev "$apkgcount"
+Eval >RAM:apkg-at $apkgcount + 1
+Set >NIL: apkgcount <RAM:apkg-at ?
+If "$apkgcount" EQ "$apkgprev"
+  Skip end
+EndIf
 Skip row BACK
 Lab end
 """

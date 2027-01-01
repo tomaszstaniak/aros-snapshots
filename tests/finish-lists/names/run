@@ -77,6 +77,10 @@ Execute TESTINPUT:compare drawer drawer
 Echo "CONTAINS a-drawer-is-not-compared drawer.txt whole=yes unlike=no uncompared=yes." >>RESULTS:results.txt
 Execute TESTINPUT:compare cut-off cut-off
 Echo "CONTAINS a-list-that-breaks-off cut-off.txt whole=no" >>RESULTS:results.txt
+Execute TESTINPUT:compare short-missing short-missing
+Echo "CONTAINS short-missing short-missing.txt whole=no" >>RESULTS:results.txt
+Execute TESTINPUT:compare short-changed short-changed
+Echo "CONTAINS short-changed short-changed.txt whole=no" >>RESULTS:results.txt
 Execute TESTINPUT:compare long long
 Echo "CONTAINS a-list-that-is-too-long long.txt whole=no" >>RESULTS:results.txt
 Rename C:Sha256Sum C:Sha256Sum-aside

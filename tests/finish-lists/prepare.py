@@ -41,3 +41,10 @@ rows('unsafe', missing=ODD, changed=ODD)
 rows('cut-off', changed=PLAIN, end=False)
 rows('drawer', changed=['Two Words'])
 rows('long', missing=[f'f{i}' for i in range(1100)])
+
+# Both totals survived but the last detail row did not.
+for kind in ('missing', 'changed'):
+    name = 'short-' + kind
+    rows(name, **{kind: ['gone', 'also gone']})
+    path = names / name
+    path.write_bytes(b''.join(path.read_bytes().splitlines(True)[:-1]))
