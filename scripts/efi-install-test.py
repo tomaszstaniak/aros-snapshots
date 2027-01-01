@@ -89,20 +89,18 @@ def install(a, work, disk):
         offset = esp_offset(disk)
         q.cmd('system_reset')
         shell(q, a.out, 'partitioned')
+        # The ESP belongs to this test's fresh, private disk. Format it
+        # before InstallAROS so the test does not depend on USB tablet scaling.
+        q.type('format drive efi: name efi quick\n')
+        time.sleep(4)
+        q.keys('ret')
+        time.sleep(6)
+        q.shot(str(a.out / 'formatted.ppm'))
         q.type('sys:tools/installaros\n')
         time.sleep(7)
         for _ in range(4):
             q.keys('p')
             time.sleep(4)
-        # Select Format it on the new EFI partition via the USB tablet.
-        xy = [('x', 308, 44, 800), ('y', 363, 33, 600)]
-        q.cmd('input-send-event', events=[
-            {'type': 'abs', 'data': {'axis': axis, 'value': int((pos + shift) * 32767 / (1.11 * total))}}
-            for axis, pos, shift, total in xy])
-        time.sleep(1)
-        for down in (True, False):
-            q.cmd('input-send-event', events=[{'type': 'btn', 'data': {'button': 'left', 'down': down}}])
-            time.sleep(.5)
         q.shot(str(a.out / 'format.ppm'))
         q.keys('p')
         time.sleep(4)
