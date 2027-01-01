@@ -97,3 +97,11 @@ Start the ISO with the disk attached and run
 `Execute S:apkg-repair-system DH0:`. It puts back the system files from
 the snapshot's channel, so it needs the network or a copy of the channel
 (`CHANNEL=`). The disk does not keep copies of the system's own files.
+
+## UEFI installation on PC
+
+On new installations made with the EFI-aware snapshot installer, GRUB starts on the EFI System Partition (ESP) and reads the kernel and modules from the matching AROS system partition on that disk. The ESP still holds the loader and its menu. Leave those files in place. If GRUB reports that it is using the EFI boot copy, the kernel may be older than the installed system. Check the partition layout before updating.
+
+After InstallAROS finishes, check `SYS:System/apkg/finish.log` for `Finished: apkg manages`. On older media the installer could report success while this log showed missing files under `boot/grub`. Boot from the matching installation medium before retrying Finish. Updating system files alone does not replace a previously installed ESP menu. Back up the disk before changing the boot setup. Keep bootable recovery media available. System packages do not support application rollback.
+
+Two installs from the same ISO share a marker. The default menu prefers the first AROS partition on GPT partition 3. For dual boot, give each menu entry its own GRUB root and matching AROS `bootdevice=` setting. Installing the bootloader again can overwrite a custom menu.

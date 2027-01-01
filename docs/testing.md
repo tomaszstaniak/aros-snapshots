@@ -15,6 +15,12 @@ variable `NIGHTLY_PUBLISH` is `true` for it; removing it, for example
 while a release is prepared, pauses publication, and the builds are then
 only made and tested.
 
+The PC build compiles AROS from source with GCC 15.2.0 and Rust 1.98.1.
+The automatic source selector can pick an official build still in progress.
+A manual run with an explicit commit skips that selector. Check the snapshot
+manifest for the actual source revision and configure options.
+
+- The final ISO must contain nonempty copies of `Devs/Drivers/nvk.nvdd`, `nouveau.nvdd`, `nvgfx.hidd`, `vulkan.hidd` and `Libs/vulkan.library` matching this build. Run `bash tests/check-pc-vulkan.sh` to test the check with xorriso.
 - The system starts from the ISO and passes the checks in `tests/guest`.
 - InstallAROS installs it on an empty disk, the system starts from that disk, and a second install over it works too.
 - apkg takes over a copy of the system, verifies it and repairs a deleted and an overwritten file.
@@ -152,3 +158,15 @@ python3 scripts/guest-test.py --iso aros-pc-x86_64.iso --tests tests/guest --out
 ```
 
 A test passes only when every check named in the drawer's `expected` file has reported and none failed. A script that stops early fails on the checks it did not reach.
+
+## PC installation under UEFI
+
+The regular `install-test.py` run uses BIOS. For a PC snapshot with apkg, also run the separate UEFI test with an x86_64 EDK II firmware file, QEMU, xorriso and mtools. Use a new output directory.
+
+```sh
+python3 scripts/efi-install-test.py --iso "$ISO" --uefi "$OVMF_CODE" --out "$OUT"
+```
+
+This test creates a disposable 8 GiB q35 disk. It boots a USB CD-ROM, creates GPT, FAT32 ESP and SFS partitions, then runs InstallAROS with the framebuffer menu entry. The UI steps assume 800×600. Increase `--install-wait` on a slow TCG host. A successful installer screen alone is insufficient. The test checks the Finish log, hides the ESP copy of `/boot` on the temporary image, boots without the installation ISO and requires a finished registration and strict verification of aros-base.
+
+To test a change to the boot payload, use an isolated signing identity and successive channel sequences. Check the compressed kernel and each module on the system partition after each update, then cold boot with the ESP copy still hidden. Test recovery by signing the previous payload at a higher revision. An application rollback cannot undo a system transaction.

@@ -23,13 +23,15 @@ on:
 env:
   AROS_REPO: https://github.com/aros-development-team/AROS
   TARGET: pc-x86_64
+  PC_FLAGS: --with-gcc-version=15.2.0 --enable-rust --with-rust-version=1.98.1 --enable-ccache --enable-build-type=nightly
+  CCACHE_MAXSIZE: 1G
   ROOT: /home/runner/aros
   APT_PACKAGES: >-
     libpng-dev zlib1g-dev libxcursor-dev libgl1-mesa-dev libasound2-dev
     gawk bison flex netpbm automake cmake genisoimage meson ninja-build
     python3-mako python3-yaml python3-distutils-extra libswitch-perl gperf
     gcc-multilib g++ libclang-dev jlha-utils wget liblzma-dev mtools xorriso
-    nasm
+    nasm ccache glslang-tools libssl-dev pkg-config
 
 jobs:
   build:
@@ -49,7 +51,7 @@ jobs:
           git checkout -q FETCH_HEAD
           git submodule update -q --init --recursive --depth 1
           key=$(git ls-tree -r HEAD tools/crosstools configure | sha256sum | cut -c1-16)
-          echo "key=toolchain-$TARGET-$key" >> "$GITHUB_OUTPUT"
+          echo "key=toolchain-$TARGET-gcc15.2.0-rust1.98.1-$key" >> "$GITHUB_OUTPUT"
           git init -q contrib && cd contrib
           git fetch -q --depth 1 "${{ inputs.contrib_repo }}" "${{ inputs.contrib_ref }}"
           git checkout -q FETCH_HEAD
@@ -74,7 +76,7 @@ jobs:
       - name: Build the system
         run: |
           mkdir -p "$ROOT/build" "$ROOT/portssources" && cd "$ROOT/build"
-          "$ROOT/src/configure" --target=$TARGET --enable-build-type=nightly \
+          "$ROOT/src/configure" --target=$TARGET $PC_FLAGS \
             --with-portssources="$ROOT/portssources" \
             --with-aros-toolchain-install="$ROOT/toolchain" --with-aros-toolchain=yes
           make -j"$(nproc)" > "$ROOT/build.log" 2>&1 || { tail -n 200 "$ROOT/build.log"; exit 1; }

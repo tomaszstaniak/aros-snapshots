@@ -37,7 +37,7 @@ on:
         description: Repository of the engine of the next revision's apkg and PkgManager (empty for .github/apkg-repo)
         default: ''
       newer_ref:
-        description: Its commit (empty for .github/apkg-ref-nightly)
+        description: Its commit (empty for .github/apkg-ref-nightly-pc)
         default: ''
       newer_mark:
         description: Appended to the version lines of the next revision's apkg and PkgManager (test builds only), so their replacement shows in the bytes even with the same engine commit; empty leaves them as they are
@@ -83,7 +83,7 @@ jobs:
           git init -q "$ROOT/src" && cd "$ROOT/src"
           git fetch -q --depth 1 "$AROS_REPO" "$sha" && git checkout -q FETCH_HEAD
           key=$(git ls-tree -r HEAD tools/crosstools configure | sha256sum | cut -c1-16)
-          echo "key=toolchain-$TARGET-$key" >> "$GITHUB_OUTPUT"
+          echo "key=toolchain-$TARGET-gcc15.2.0-rust1.98.1-$key" >> "$GITHUB_OUTPUT"
 
       - name: Restore the toolchain
         uses: actions/cache/restore@v4
@@ -107,7 +107,7 @@ jobs:
           clone "$APKG_REPO" "$ROOT/apkg-src" "$APKG_COMMIT"; ln -s "$(engine "$ROOT/apkg-src")" "$ROOT/apkg"
           make -s -C "$ROOT/apkg" build/apkg
           newer_repo="${{ inputs.newer_repo }}"; newer_repo=${newer_repo:-$(cat .github/apkg-repo)}
-          newer_ref="${{ inputs.newer_ref }}"; newer_ref=${newer_ref:-$(cat .github/apkg-ref-nightly)}
+          newer_ref="${{ inputs.newer_ref }}"; newer_ref=${newer_ref:-$(cat .github/apkg-ref-nightly-pc)}
           echo "NEWER_REPO=$newer_repo" >> "$GITHUB_ENV"
           clone "$newer_repo" "$ROOT/newer-src" "$newer_ref"; newer=$(engine "$ROOT/newer-src")
           mark="${{ inputs.newer_mark }}"

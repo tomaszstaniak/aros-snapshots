@@ -121,7 +121,7 @@ installs, registers and updates the result in AROS.
 | Updates | `channel-update` from the boot medium | the update and repair commands on the ISO (kit 1.0.0) | updating a running system |
 | Trust changes | `policy` (by hand on each system) | | a policy change carried by an update |
 
-The `C:apkg` of a snapshot is the engine the nightly ships (see
-`.github/apkg-ref-nightly`); it registers and updates your system. To ship a
+The PC snapshot ships the `C:apkg` pinned in
+`.github/apkg-ref-nightly-pc`; it registers and updates your system. To ship a
 newer apkg or PkgManager you need their AROS builds
 ([Building apkg](building-apkg.md)) or the kit's.
