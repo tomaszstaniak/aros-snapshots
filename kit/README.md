@@ -589,12 +589,14 @@ so. Nobody can check for them that the new keys are yours, so publish the reason
 
 ## On GitHub Actions
 
-Copy `build-distribution.yml` into your repository as
-`.github/workflows/build.yml`, add the secret `DISTRIBUTION_KEYS` (the line
-`make-keys.sh` printed) and what your `publish.sh` needs (for example an
-SSH key as `PUBLISH_SSH_KEY`), commit `publish.sh`, and keep your last
-published `channel/` and `repository/` in `published/`. Running the workflow gives the same `out/`
-as an artifact. The keys are unpacked into a private temporary drawer and
+Copy `build-distribution.yml` to `.github/workflows/build.yml`. Save the line
+printed by `make-keys.sh` as the `DISTRIBUTION_KEYS` secret. For later builds
+keep the previous `channel/` and any `repository/` under `published/`.
+
+For offline distributions leave **Publish** unchecked. Download the build
+artifact from the workflow run. If you configure a server, commit your
+`publish.sh`, add any secrets it needs (such as `PUBLISH_SSH_KEY`) and select
+**Publish**. A build with a server configured stops if publishing is disabled. The keys are unpacked into a private temporary drawer and
 removed after the build. The build fails if any of their bytes reach the
 results.
 

@@ -25,6 +25,14 @@ name: Build the distribution
 
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish to the configured servers using publish.sh
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
 
 env:
   # The kit release you build with, and the drawer with distribution.toml.
@@ -52,7 +60,16 @@ jobs:
           tar -xzf "$RUNNER_TEMP/kit.tar.gz" -C "$RUNNER_TEMP"
           echo "KIT=$RUNNER_TEMP/aros-distribution-kit-$KIT_VERSION" >> "$GITHUB_ENV"
 
+      - name: Build without publishing
+        if: ${{ !inputs.publish }}
+        env:
+          DISTRIBUTION_KEYS: ${{ secrets.DISTRIBUTION_KEYS }}
+        run: |
+          previous=()
+          [ -d published ] && previous=(--previous published)
+          "$KIT/build-distribution.sh" "$DRAWER" "$RUNNER_TEMP/out" "${previous[@]}"
       - name: Build and publish
+        if: ${{ inputs.publish }}
         env:
           DISTRIBUTION_KEYS: ${{ secrets.DISTRIBUTION_KEYS }}
           PUBLISH_SSH_KEY: ${{ secrets.PUBLISH_SSH_KEY }}
