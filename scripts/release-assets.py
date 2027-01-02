@@ -24,7 +24,7 @@ put      makes the release as a draft, or goes on with the one that exists,
          that is there completely stays as it is, whatever its bytes; one
          that is there in part is finished under the same rule as a draft.
          The only thing ever deleted is the empty entry GitHub keeps for an
-         upload that broke off (its state is not "uploaded"), and only under
+         upload that broke off (an empty "starter" without a digest), and only under
          the name of a file this run sends.
 
          --exact: a release that is public already is refused.
@@ -165,8 +165,10 @@ def standing(asset, size, sha256):
     """none, broken (an upload that broke off), same or other"""
     if asset is None:
         return 'none'
-    if asset['state'] != 'uploaded':
+    if asset['state'] == 'starter' and asset.get('size') == 0 and not asset.get('digest'):
         return 'broken'
+    if asset['state'] != 'uploaded':
+        stop(f"{asset['name']}: upload not complete. Unexpected state or contents. The entry was kept")
     return 'same' if asset['size'] == size and asset.get('digest') == f'sha256:{sha256}' else 'other'
 
 

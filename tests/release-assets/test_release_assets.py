@@ -163,6 +163,15 @@ class Tool(Case):
         self.save(releases=[{'id': i, 'tag_name': 't', 'draft': True, 'assets': []} for i in (5, 6)])
         self.assertIn('2 releases', self.put(ok=False))
 
+    def test_unknown_or_nonempty_upload_is_never_deleted(self):
+        self.put()
+        for state, size in [('starter', 17), ('unknown', 0)]:
+            releases = self.read('releases')
+            releases[0]['assets'][0].update(state=state, size=size, digest=None)
+            self.save(releases=releases)
+            self.assertIn('entry was kept', self.put(ok=False))
+            self.assertEqual(self.read('releases'), releases)
+
     def test_publish_wants_every_file(self):
         self.put()
         whole = self.read('releases')
