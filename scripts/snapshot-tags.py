@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Orders the release tags of snapshots: snapshot-YYYYMMDD-abcdef12 is the
-first build of an AROS commit (revision 1), snapshot-YYYYMMDD-abcdef12-rN
-a later build of the same commit (the snapshot's own part changed). Tags
+first build for a date (revision 1), snapshot-YYYYMMDD-abcdef12-rN
+a later build on that date. Tags
 are read from standard input, one per line; other lines are ignored.
 
     snapshot-tags.py previous NAME   the newest snapshot older than NAME
@@ -9,9 +9,7 @@ are read from standard input, one per line; other lines are ignored.
     snapshot-tags.py newest          the newest snapshot
     snapshot-tags.py revisions NAME  every tag of NAME's commit, oldest first
 
-Order: the date, then the revision. Two commits of one day keep the order
-of their tags (they are different snapshots; the newer date wins in
-practice, as one nightly is published a day).
+Order: the date, then the revision.
 """
 import re, sys
 

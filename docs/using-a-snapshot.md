@@ -10,13 +10,13 @@ yet.
 
 ## Which snapshot
 
-Each PC release is named `snapshot-<date>-<commit>`: the date and the
-first eight characters of the AROS mainline commit it is built from. A
-later build of the same commit is a **revision**, named
-`snapshot-<date>-<commit>-r2`, `-r3` and so on. A revision has the same
-AROS sources; what changed is the snapshot's own part, such as apkg,
-PkgManager or their setup, and its release notes say what. For apkg it is
-a newer version of the system, so an installed snapshot updates to it.
+The PC release name `snapshot-<date>-<commit>` gives the UTC date of the
+AROS commit and its first eight hexadecimal digits. The first release
+for that date has revision 1. Later releases for the same date add
+`-r2`, `-r3` and so on. This lets apkg offer an update even when the
+date stays the same. Check the commit to see whether AROS changed.
+For a rebuild of the same commit the release notes explain what changed
+in the snapshot itself, such as a new version of PkgManager.
 
 A reference snapshot, `YYYY.MM`, is one tested nightly kept for at least a
 year ([references](../references/README.md)). Take it when you want the

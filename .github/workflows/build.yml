@@ -27,7 +27,7 @@ on:
         description: A trial only (with apkg_ref) - the engine from another repository than .github/apkg-repo
         default: ''
       revision:
-        description: Empty for the first build of an AROS commit; 2 or more for a revision (the same AROS commit, a newer snapshot part - apkg, PkgManager, their setup, these scripts)
+        description: Leave empty for automatic numbering by date. Specify a revision only for a rebuild (the same AROS commit, a newer snapshot part - apkg, PkgManager, their setup, these scripts)
         default: ''
       reason:
         description: For a revision, what changed in the snapshot part (goes into the manifest and the release notes)
@@ -36,6 +36,11 @@ on:
         description: Publish the tested ISO as a release of this repository
         type: boolean
         default: false
+
+# Serialize the choice of revision through the final release.
+concurrency:
+  group: nightly-pc-${{ ((github.event_name == 'schedule' && vars.NIGHTLY_PUBLISH == 'true') || inputs.publish) && 'publish' || github.run_id }}
+  cancel-in-progress: false
 
 env:
   AROS_REPO: https://github.com/aros-development-team/AROS
@@ -60,6 +65,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 350
     outputs:
+      revision: ${{ steps.plan.outputs.revision }}
       sha: ${{ steps.src.outputs.sha }}
       key: ${{ steps.src.outputs.key }}
     steps:
@@ -113,6 +119,15 @@ jobs:
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           echo "key=toolchain-$TARGET-gcc15.2.0-rust1.98.1-$key" >> "$GITHUB_OUTPUT"
           echo "AROS commit \`$sha\` ($(git log -1 --format=%cI))" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Choose the package revision before compiling
+        id: plan
+        if: (github.event_name == 'schedule' && vars.NIGHTLY_PUBLISH == 'true') || inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED: ${{ inputs.revision }}
+          CHANNEL_HOST: ${{ vars.CHANNEL_HOST }}
+        run: bash scripts/plan-nightly.sh
 
       - name: Look for a cached toolchain
         id: cache
@@ -275,18 +290,14 @@ jobs:
           test -n "$iso"
           echo "PLAIN_ISO=$iso" >> "$GITHUB_ENV"
 
-      # Which build of the AROS commit this is. The first build of a commit
-      # is snapshot-YYYYMMDD-abcdef12; a revision (2, 3, ...) is the same
-      # AROS commit with a newer snapshot part, snapshot-...-rN, made only
-      # on request with a reason, after the revision before it was
-      # published, and only when the snapshot part really changed. The
-      # nightly never makes a revision.
+      # Only an explicit rebuild requires a previous tag for the same SHA.
       - name: Name the snapshot
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ needs.toolchain.outputs.sha }}
-          REVISION: ${{ inputs.revision }}
-          REASON: ${{ inputs.reason }}
+          REVISION: ${{ needs.toolchain.outputs.revision || inputs.revision }}
+          REQUESTED: ${{ inputs.revision }}
+          REASON: ${{ inputs.reason || (needs.toolchain.outputs.revision != '' && needs.toolchain.outputs.revision != '1' && 'Another AROS commit on the same UTC date') || '' }}
           PUBLISH: ${{ (github.event_name == 'schedule' && vars.NIGHTLY_PUBLISH == 'true') || inputs.publish }}
         run: |
           day=$(TZ=UTC git -C "$ROOT/src" log -1 --date=format-local:%Y%m%d --format=%cd)
@@ -297,7 +308,7 @@ jobs:
             name="$name-r$rev"
             if [ -z "$REASON" ]; then echo "::error::a revision needs a reason"; exit 1; fi
           fi
-          if [ "$PUBLISH" = true ] && [ "$rev" -gt 1 ]; then
+          if [ "$PUBLISH" = true ] && [ -n "$REQUESTED" ] && [ "$rev" -gt 1 ]; then
             if gh release view "snapshot-$name" >/dev/null 2>&1; then
               echo "::error::snapshot-$name exists already; a published snapshot is never replaced"; exit 1
             fi
@@ -446,7 +457,7 @@ jobs:
         if: inputs.apkg_ref != ''
         env:
           SHA: ${{ needs.toolchain.outputs.sha }}
-          REASON: ${{ inputs.reason }}
+          REASON: ${{ inputs.reason || (needs.toolchain.outputs.revision != '' && needs.toolchain.outputs.revision != '1' && 'Another AROS commit on the same UTC date') || '' }}
         run: |
           out="$ROOT/trial-release" && mkdir -p "$out"
           scripts/release-files.sh "$out"
@@ -597,7 +608,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           version=$DAY
-          tag=$(gh release list --limit 200 --json tagName -q '.[].tagName' | python3 scripts/snapshot-tags.py previous "$NAME")
+          tag=$(gh release list --exclude-drafts --limit 200 --json tagName -q '.[].tagName' | python3 scripts/snapshot-tags.py previous "$NAME")
           if [ -z "$tag" ]; then
             echo "No published snapshot older than $version: the update test was not run." >> "$GITHUB_STEP_SUMMARY"
             exit 0
@@ -673,7 +684,7 @@ jobs:
           CHANNEL_KEYS: ${{ secrets.CHANNEL_NIGHTLY_KEYS }}
           CHANNEL_HOST: ${{ vars.CHANNEL_HOST }}
           SHA: ${{ needs.toolchain.outputs.sha }}
-          REASON: ${{ inputs.reason }}
+          REASON: ${{ inputs.reason || (needs.toolchain.outputs.revision != '' && needs.toolchain.outputs.revision != '1' && 'Another AROS commit on the same UTC date') || '' }}
         run: |
           set -euo pipefail
           if draft=$(gh release view "$TAG" --json isDraft -q .isDraft 2>/dev/null); then
@@ -716,7 +727,7 @@ jobs:
             --report "The started system=$ROOT/guest-test/report.json" \
             > "$ROOT/notes.md"
           if [ "$REV" -gt 1 ]; then
-            printf '\nRevision %s of this AROS commit: %s\n' "$REV" "$REASON" >> "$ROOT/notes.md"
+            printf '\nRevision %s for this date: %s\n' "$REV" "$REASON" >> "$ROOT/notes.md"
           fi
           echo "publish=1" >> "$GITHUB_OUTPUT"
 
@@ -926,3 +937,21 @@ jobs:
           name: ${{ matrix.name }}-${{ needs.toolchain.outputs.sha }}
           retention-days: 7
           path: /home/runner/aros/ports-out
+
+  report-failure:
+    if: failure() && github.event_name == 'schedule'
+    needs: [toolchain, system]
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+    steps:
+      - name: Identify the failed nightly step
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "### Nightly failure for $TARGET"
+            gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" \
+              --jq '.jobs[] | select(.conclusion=="failure") | "- [\(.name)](\(.html_url)) " + ([.steps[]? | select(.conclusion=="failure") | .name] | join(", "))'
+            echo "For an upload or channel failure, check the draft and the published channel before retrying. Keep published files unchanged."
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -12,10 +12,9 @@ The source revisions are the AROS commit and the commit of every submodule
 checked out with it. The manifest does not list itself, any other manifest
 or SHA256SUMS: a file cannot hold its own checksum.
 
-"snapshot" says which build of the AROS commit this is: revision 1 is the
-first; a higher revision is the same AROS commit with a newer snapshot part
-(apkg, PkgManager, their setup, the scripts of this repository), and the
-reason says what changed. aros-base has the snapshot's date as its version
+"snapshot" records the revision for this AROS commit date. A higher
+revision can identify another commit on the same day or a rebuild of
+the same commit. The reason says what changed. aros-base has the snapshot's date as its version
 and the snapshot's revision as its revision.
 """
 import argparse, hashlib, json, os, subprocess

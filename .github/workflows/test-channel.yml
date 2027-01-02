@@ -8,6 +8,8 @@ on:
   workflow_dispatch:
   push:
     paths:
+      - scripts/nightly_revision.py
+      - scripts/plan-nightly.sh
       - scripts/channel-publish.sh
       - scripts/next-channel.sh
       - scripts/prune-channel.py
@@ -22,6 +24,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Check revision selection without publication
+        run: python3 tests/channel/test_nightly_revision.py
       - name: The apkg commit snapshots ship (.github/apkg-ref-nightly)
         run: echo "APKG_REF=$(cat .github/apkg-ref-nightly)" >> "$GITHUB_ENV"
       - name: Build the host apkg

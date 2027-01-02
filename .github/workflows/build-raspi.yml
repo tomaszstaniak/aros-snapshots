@@ -22,7 +22,7 @@ on:
         description: A trial with this apkg commit (of .github/apkg-repo) instead of .github/apkg-ref-nightly; never published
         default: ''
       revision:
-        description: Empty for the first build of an AROS commit; 2 or more for a revision (the same AROS commit, a newer snapshot part)
+        description: Leave empty for automatic numbering by date. Specify a revision only for a rebuild (the same AROS commit, a newer snapshot part)
         default: ''
       reason:
         description: For a revision, what changed in the snapshot part (goes into the manifest and the release notes)
@@ -31,6 +31,11 @@ on:
         description: Publish the variants that started as a release of this repository
         type: boolean
         default: false
+
+# Serialize the choice of revision through the final release.
+concurrency:
+  group: nightly-pi-${{ ((github.event_name == 'schedule' && vars.NIGHTLY_PUBLISH == 'true') || inputs.publish) && 'publish' || github.run_id }}
+  cancel-in-progress: false
 
 env:
   AROS_REPO: https://github.com/aros-development-team/AROS
@@ -47,16 +52,17 @@ env:
 
   # apkg: the repository in .github/apkg-repo at the commit pinned in
   # .github/apkg-ref-nightly, as for the PC build.
-  # A revision of the snapshot of an AROS commit: -rN after the commit in
-  # every name (the first build has none), N as the revision of aros-base.
+  REQUESTED: ${{ inputs.revision }}
+  REVSUFFIX: ""
   REV: ${{ inputs.revision || '1' }}
-  REVSUFFIX: ${{ (inputs.revision != '' && inputs.revision != '1') && format('-r{0}', inputs.revision) || '' }}
+  REASON: ${{ inputs.reason }}
 
 jobs:
   toolchain:
     runs-on: ubuntu-24.04
     timeout-minutes: 355
     outputs:
+      revision: ${{ steps.plan.outputs.revision }}
       sha: ${{ steps.src.outputs.sha }}
       key: ${{ steps.src.outputs.key }}
     steps:
@@ -70,7 +76,7 @@ jobs:
           fi
           echo "APKG_REPO=$(cat .github/apkg-repo)" >> "$GITHUB_ENV"
           case "$REV" in ''|*[!0-9]*|0*) echo "::error::revision is a whole number from 1"; exit 1 ;; esac
-          if [ "$REV" -gt 1 ] && [ -z "${{ inputs.reason }}" ]; then echo "::error::a revision needs a reason"; exit 1; fi
+          if [ "$REV" -gt 1 ] && [ -z "$REASON" ]; then echo "::error::a revision needs a reason"; exit 1; fi
           echo "APKG_REF=${ref:-$(cat .github/apkg-ref-nightly)}" >> "$GITHUB_ENV"
 
       # Before hours of building: the channel on the server can be read and is
@@ -86,7 +92,7 @@ jobs:
         run: |
           set -o pipefail
           for p in "$TARGET" "$TARGET-smp"; do
-            scripts/channel-publish.sh check nightly "$p" "$RUNNER_TEMP/channel-check" | tee -a "$GITHUB_STEP_SUMMARY"
+            scripts/channel-publish.sh check nightly "$p" "$RUNNER_TEMP/channel-check-$p" | tee -a "$GITHUB_STEP_SUMMARY"
           done
 
       - name: Fetch sources
@@ -111,6 +117,15 @@ jobs:
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           echo "key=toolchain-$TARGET-llvm-$key" >> "$GITHUB_OUTPUT"
           echo "AROS commit \`$sha\` ($(git log -1 --format=%cI))" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Choose the package revision before compiling
+        id: plan
+        if: (github.event_name == 'schedule' && vars.NIGHTLY_PUBLISH == 'true') || inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED: ${{ inputs.revision }}
+          CHANNEL_HOST: ${{ vars.CHANNEL_HOST }}
+        run: bash scripts/plan-nightly.sh
 
       - name: Look for a cached toolchain
         id: cache
@@ -153,6 +168,9 @@ jobs:
   # The sources do not depend on a variant: packed once, in their own job, so
   # they are there whichever variant passes.
   sources:
+    env:
+      REV: ${{ needs.toolchain.outputs.revision || inputs.revision || '1' }}
+      REASON: ${{ inputs.reason || (needs.toolchain.outputs.revision != '' && needs.toolchain.outputs.revision != '1' && 'Another AROS commit on the same UTC date') || '' }}
     needs: toolchain
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -167,7 +185,8 @@ jobs:
           fi
           echo "APKG_REPO=$(cat .github/apkg-repo)" >> "$GITHUB_ENV"
           case "$REV" in ''|*[!0-9]*|0*) echo "::error::revision is a whole number from 1"; exit 1 ;; esac
-          if [ "$REV" -gt 1 ] && [ -z "${{ inputs.reason }}" ]; then echo "::error::a revision needs a reason"; exit 1; fi
+          if [ "$REV" -gt 1 ] && [ -z "$REASON" ]; then echo "::error::a revision needs a reason"; exit 1; fi
+          if [ "$REV" -gt 1 ]; then echo "REVSUFFIX=-r$REV" >> "$GITHUB_ENV"; fi
           echo "APKG_REF=${ref:-$(cat .github/apkg-ref-nightly)}" >> "$GITHUB_ENV"
 
       - name: Fetch and pack the sources
@@ -195,6 +214,9 @@ jobs:
           path: /home/runner/aros/out
 
   system:
+    env:
+      REV: ${{ needs.toolchain.outputs.revision || inputs.revision || '1' }}
+      REASON: ${{ inputs.reason || (needs.toolchain.outputs.revision != '' && needs.toolchain.outputs.revision != '1' && 'Another AROS commit on the same UTC date') || '' }}
     needs: toolchain
     runs-on: ubuntu-24.04
     timeout-minutes: 355
@@ -213,7 +235,8 @@ jobs:
           fi
           echo "APKG_REPO=$(cat .github/apkg-repo)" >> "$GITHUB_ENV"
           case "$REV" in ''|*[!0-9]*|0*) echo "::error::revision is a whole number from 1"; exit 1 ;; esac
-          if [ "$REV" -gt 1 ] && [ -z "${{ inputs.reason }}" ]; then echo "::error::a revision needs a reason"; exit 1; fi
+          if [ "$REV" -gt 1 ] && [ -z "$REASON" ]; then echo "::error::a revision needs a reason"; exit 1; fi
+          if [ "$REV" -gt 1 ]; then echo "REVSUFFIX=-r$REV" >> "$GITHUB_ENV"; fi
           echo "APKG_REF=${ref:-$(cat .github/apkg-ref-nightly)}" >> "$GITHUB_ENV"
 
       - name: Free disk space
@@ -341,7 +364,7 @@ jobs:
             --extra "qemu_start=$(python3 -c "import json;print(json.load(open('$ROOT/start-test/report.json'))['boot_seconds'])") s" \
             --extra "sources=aros-$day-${SHA:0:8}$REVSUFFIX-sources.tar.xz" \
             --extra "apkg=$APKG_REPO@$APKG_REF" --extra "apkg_commit=$(git -C "$ROOT/apkg" rev-parse HEAD)" \
-            --revision "$REV" --reason "${{ inputs.reason }}" --snapshots-commit "$GITHUB_SHA" \
+            --revision "$REV" --reason "$REASON" --snapshots-commit "$GITHUB_SHA" \
             --arch aarch64 --abi v1 --aros-base "$day" \
             --artifacts "$out" --out "$out/$name-manifest.json"
           (cd "$out" && sha256sum * > "$name-SHA256SUMS")
@@ -372,6 +395,9 @@ jobs:
   # files already published are never replaced. Every variant has its own
   # checksum file, so adding one changes nothing that was published.
   publish:
+    env:
+      REV: ${{ needs.toolchain.outputs.revision || inputs.revision || '1' }}
+      REASON: ${{ inputs.reason || (needs.toolchain.outputs.revision != '' && needs.toolchain.outputs.revision != '1' && 'Another AROS commit on the same UTC date') || '' }}
     needs: [toolchain, sources, system]
     if: always() && needs.toolchain.result == 'success' && ((github.event_name == 'schedule' && vars.NIGHTLY_PUBLISH == 'true') || inputs.publish)
     runs-on: ubuntu-24.04
@@ -388,7 +414,8 @@ jobs:
           fi
           echo "APKG_REPO=$(cat .github/apkg-repo)" >> "$GITHUB_ENV"
           case "$REV" in ''|*[!0-9]*|0*) echo "::error::revision is a whole number from 1"; exit 1 ;; esac
-          if [ "$REV" -gt 1 ] && [ -z "${{ inputs.reason }}" ]; then echo "::error::a revision needs a reason"; exit 1; fi
+          if [ "$REV" -gt 1 ] && [ -z "$REASON" ]; then echo "::error::a revision needs a reason"; exit 1; fi
+          if [ "$REV" -gt 1 ]; then echo "REVSUFFIX=-r$REV" >> "$GITHUB_ENV"; fi
           echo "APKG_REF=${ref:-$(cat .github/apkg-ref-nightly)}" >> "$GITHUB_ENV"
 
       - name: Fetch the variants that passed
@@ -412,7 +439,7 @@ jobs:
           tag="raspi-snapshot-$day-${SHA:0:8}$REVSUFFIX"
           # A revision follows the one before it, and only when the snapshot
           # part changed (as for the PC snapshot).
-          if [ "$REV" -gt 1 ] && ! gh release view "$tag" >/dev/null 2>&1; then
+          if [ -n "${REQUESTED:-}" ] && [ "$REV" -gt 1 ] && ! gh release view "$tag" >/dev/null 2>&1; then
             before="raspi-snapshot-$day-${SHA:0:8}"; [ "$REV" -gt 2 ] && before="$before-r$((REV - 1))"
             gh release view "$before" >/dev/null 2>&1 || { echo "::error::revision $REV follows $before, which is not published"; exit 1; }
             mkdir -p "$ROOT/before"
@@ -486,7 +513,7 @@ jobs:
             echo "Each variant was started on QEMU's raspi3b machine and passed the same system tests as the PC snapshot (Shell, RAM disk, Zune, datatypes, copying a drawer, apkg), typed into a Shell with the results written to a USB stick. The system includes apkg as \`C:apkg\`, with no channel set up. Nobody has tried it on a real Raspberry Pi. [Build and test run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)."
             if [ "$REV" -gt 1 ]; then
               echo
-              echo "Revision $REV of this AROS commit: ${{ inputs.reason }}"
+              echo "Revision $REV for this date: $REASON"
             fi
           } > "$ROOT/notes.md"
           gh release edit "$tag" --notes-file "$ROOT/notes.md"
@@ -530,3 +557,21 @@ jobs:
         run: |
           gh release edit "$TAG" --draft=false --latest=false
           echo "Public: [$TAG]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG)" >> "$GITHUB_STEP_SUMMARY"
+
+  report-failure:
+    if: failure() && github.event_name == 'schedule'
+    needs: [toolchain, sources, system, publish]
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+    steps:
+      - name: Identify the failed nightly step
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "### Nightly failure for $TARGET"
+            gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" \
+              --jq '.jobs[] | select(.conclusion=="failure") | "- [\(.name)](\(.html_url)) " + ([.steps[]? | select(.conclusion=="failure") | .name] | join(", "))'
+            echo "For an upload or channel failure, check the draft and the published channel before retrying. Keep published files unchanged."
+          } >> "$GITHUB_STEP_SUMMARY"
