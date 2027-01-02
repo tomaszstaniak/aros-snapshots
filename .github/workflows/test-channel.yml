@@ -32,5 +32,7 @@ jobs:
         run: |
           "$GITHUB_WORKSPACE/scripts/fetch-apkg.sh" "$RUNNER_TEMP/apkg" "$APKG_REF" >/dev/null && cd "$RUNNER_TEMP/apkg"
           make -s build/apkg
+      - name: Check PC and both Pi package targets and retention
+        run: python3 tests/channel/platform-targets.py "$RUNNER_TEMP/apkg"
       - name: Publish builds, check the channel and what stops a publication
         run: tests/channel/run.sh "$RUNNER_TEMP/apkg" "$RUNNER_TEMP/work"

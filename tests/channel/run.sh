@@ -7,7 +7,7 @@ set -eu
 apkg=$1; work=$2
 here=$(cd "$(dirname "$0")/../.." && pwd)
 rm -rf "$work" && mkdir -p "$work/server/nightly" "$work/elsewhere"
-CHANNEL_KEYS=$("$here/scripts/make-channel-keys.sh" "$apkg" "$work/keys" pc-x86_64 raspi-aarch64)
+CHANNEL_KEYS=$("$here/scripts/make-channel-keys.sh" "$apkg" "$work/keys" pc-x86_64 raspi-aarch64 raspi-aarch64-smp)
 export CHANNEL_KEYS CHANNEL_LOCAL=$work/server CHANNEL_KEEP=2
 
 serve() {  # <drawer> <file for the port>
@@ -134,6 +134,14 @@ python3 "$here/tests/channel/check.py" "$apkg/build/apkg" "$ch" "$work/keys/iden
 echo 1000 > "$work/busy/left"
 PATH=$work/busy:$PATH CHANNEL_LOCK_TRIES=4 refused "a server that stays busy" "Another instance of rrsync" publish 20261207
 unset CHANNEL_LOCK_WAIT
-CHANNEL_FIRST=yes publish 20261206 raspi-aarch64
-if [ -f "$work/server/nightly/raspi-aarch64/current" ]; then echo "PASS a second platform beside the first"; else echo "FAIL a second platform"; failed=1; fi
+for pi in raspi-aarch64 raspi-aarch64-smp; do
+  CHANNEL_FIRST=yes publish 20261206 "$pi"
+  path="$work/server/nightly/$pi"
+  python3 - "$path/snapshots/$(cat "$path/current")/channel.json" <<'PYTHON'
+import json, sys
+entries = json.load(open(sys.argv[1]))['body']['entries']
+assert [e['descriptor']['body']['target'] for e in entries] == ['aarch64-aros-v1-native']
+PYTHON
+  echo "PASS $pi publishes AArch64"
+done
 exit $failed

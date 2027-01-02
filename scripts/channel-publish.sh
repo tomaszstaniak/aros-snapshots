@@ -142,7 +142,13 @@ printf '%s' "$CHANNEL_KEYS" | base64 -d | tar -xzf - -C "$work/keys"
 id=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["channels"][sys.argv[2]])' \
   "$work/keys/identities.json" "$platform")
 
-pruned=$(python3 "$here/scripts/prune-channel.py" --directory "$ch" --keep $((keep - 1)) --id "$id" \
+history=
+case "$platform" in
+  raspi-aarch64|raspi-aarch64-smp) history=--pi-history; target=aarch64-aros-v1-native ;;
+  pc-x86_64) target=x86_64-aros-v1-native ;;
+  *) stop "unknown platform $platform" ;;
+esac
+pruned=$(python3 "$here/scripts/prune-channel.py" $history --directory "$ch" --keep $((keep - 1)) --id "$id" \
   --sign "$work/keys/channel.key" --apkg-source "$apkg")
 if [ -n "${PREBUILT_CHANNEL:-}" ]; then
   pkg=$(python3 - "$PREBUILT_CHANNEL" "$version" "$work/package.json" <<'PY'
@@ -168,6 +174,18 @@ else
     --revision "${CHANNEL_REVISION:-1}" --apkg-source "$apkg" --keys "$work/keys" --channel "$ch" > "$work/package.json"
 fi
 after=$(cat "$ch/current")
+# Check the actual signed entry before the first write to the server.
+python3 - "$ch/snapshots/$after/channel.json" "$work/package.json" "$target" <<'PYTHON'
+import json, sys
+entries = json.load(open(sys.argv[1]))['body']['entries']
+package = json.load(open(sys.argv[2]))
+target = sys.argv[3]
+def matches(body):
+    return (body['name'] == package['name'] and body['version'] == package['version']
+            and int(body['revision']) == package['revision'] and body['target'] == target)
+if sum(matches(e['descriptor']['body']) for e in entries) != 1:
+    sys.exit(f"expected one {package['name']} {package['version']} r{package['revision']} for {target}")
+PYTHON
 rm -f "$ch/.publish.lock"
 
 # Up: archives and snapshots first, never replacing a file that is there.

@@ -39,6 +39,8 @@ def main():
     ap.add_argument('--id', required=True)
     ap.add_argument('--sign', required=True, type=Path)
     ap.add_argument('--apkg-source', required=True, type=Path)
+    ap.add_argument('--pi-history', action='store_true',
+                    help='count old PC-labelled Pi builds against the same retention limit')
     ap.add_argument('--without', metavar='VERSION-REVISION')
     a = ap.parse_args()
     tool = load_channel_tool(a.apkg_source)
@@ -63,7 +65,12 @@ def main():
         groups = {}
         for e in entries:
             body = e['descriptor']['body']
-            groups.setdefault((body['authority'], body['name'], body['target']), []).append(e)
+            target = body['target']
+            if a.pi_history and body['name'] == 'aros-base' and target == 'x86_64-aros-v1-native':
+                # Historical Pi packages used the default PC target. Keep the
+                # same total history while those entries age out unchanged.
+                target = 'aarch64-aros-v1-native'
+            groups.setdefault((body['authority'], body['name'], target), []).append(e)
         dropped = []
         for group in groups.values():
             group.sort(key=version_key)

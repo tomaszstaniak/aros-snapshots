@@ -47,7 +47,7 @@ def main():
     ap.add_argument('--name', default='aros-base')
     ap.add_argument('--version', required=True)
     ap.add_argument('--revision', type=int, default=1)
-    ap.add_argument('--arch', default='x86_64')
+    ap.add_argument('--arch', help='defaults to the architecture of the platform')
     ap.add_argument('--abi', default='v1')
     ap.add_argument('--exclude', action='append', default=None, help='top drawer to leave out')
     ap.add_argument('--exclude-file', action='append', default=[], help='file to leave out, relative to the tree')
@@ -58,6 +58,11 @@ def main():
     ap.add_argument('--depends', action='append', default=[],
                     help='a package this one needs, as "name >= version"; an update brings it along')
     a = ap.parse_args()
+    expected = {'pc-x86_64': 'x86_64', 'raspi-aarch64': 'aarch64',
+                'raspi-aarch64-smp': 'aarch64'}.get(a.platform)
+    if expected and a.arch and expected != a.arch:
+        ap.error(f'{a.platform} requires --arch {expected}')
+    a.arch = a.arch or expected or 'x86_64'
     exclude = set(a.exclude or ['Developer', 'efi'])
     apkg = a.apkg_source / 'build/apkg'
 
