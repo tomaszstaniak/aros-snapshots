@@ -1,0 +1,26 @@
+name: Test the release uploader
+
+# scripts/release-assets.py and the last steps of the nightly workflows
+# against a stand-in for gh: uploads that break off (HTTP 408), drafts
+# finished later, files that must not be replaced. No token is used and no
+# release is made.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - scripts/release-assets.py
+      - tests/release-assets/**
+      - .github/workflows/build.yml
+      - .github/workflows/build-raspi.yml
+      - .github/workflows/test-release-assets.yml
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tests/release-assets/test_release_assets.py -v

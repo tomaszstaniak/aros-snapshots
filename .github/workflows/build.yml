@@ -663,7 +663,8 @@ jobs:
       # its files compared with them, aros-base, the very archive the ISO
       # registers, goes into the nightly channel, and only then is the
       # release made public. A release that exists is never replaced; a
-      # draft left by a run that stopped is reported, not reused.
+      # draft left by a run that stopped is finished only with the same
+      # bytes, and reported otherwise (scripts/release-assets.py).
       - name: Check what is published
         id: check
         if: success() && ((github.event_name == 'schedule' && vars.NIGHTLY_PUBLISH == 'true') || inputs.publish)
@@ -676,10 +677,8 @@ jobs:
           REASON: ${{ inputs.reason }}
         run: |
           set -euo pipefail
-          if draft=$(gh release view "$TAG" --json isDraft -q .isDraft 2>/dev/null); then
-            if [ "$draft" = true ]; then
-              echo "::error::a draft of $TAG exists from a run that stopped; check it and delete it, then run again"; exit 1
-            fi
+          was=$(python3 scripts/release-assets.py state --tag "$TAG")
+          if [ "$was" = public ]; then
             echo "Release $TAG exists already, nothing published." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
@@ -725,11 +724,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          out="$ROOT/release"
-          gh release create "$TAG" --draft --title "AROS $TARGET snapshot $NAME" --notes-file "$ROOT/notes.md" "$out"/*
-          gh release view "$TAG" --json assets -q '.assets[] | "\(.name) \(.size)"' | sort > "$ROOT/release-assets"
-          (cd "$out" && for f in *; do echo "$f $(stat -c %s "$f")"; done) | sort > "$ROOT/release-local"
-          diff "$ROOT/release-local" "$ROOT/release-assets"
+          python3 scripts/release-assets.py put --tag "$TAG" --title "AROS $TARGET snapshot $NAME" \
+            --notes-file "$ROOT/notes.md" --record "$ROOT/release.json" --exact --group "pc=$ROOT/release"
 
       # The aros-base the ISO registers, byte for byte: an installed
       # snapshot and the channel must hold the same signed package.
@@ -753,7 +749,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release edit "$TAG" --draft=false
+          python3 scripts/release-assets.py publish --record "$ROOT/release.json"
           echo "Published [$TAG]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG)" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload results

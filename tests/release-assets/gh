@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+"""A stand-in for gh: releases in the JSON file $FAKE_GH, no network.
+
+The file holds {"releases": [...], "faults": [...], "log": [...]}. A fault
+{"on": "upload NAME" or "create", "edit", "view", "list", "delete", "how": ...}
+is used once, in order:
+    408 / 403 / 502   the call fails with that code and changes nothing
+    broken            408, and the empty entry of the upload stays ("starter")
+    lost              the call works, but its answer is an error (HTTP 502)
+    wrong             the upload arrives with other bytes and is accepted
+    hang              the call never ends
+"""
+import hashlib, json, os, sys, time
+from pathlib import Path
+
+store = Path(os.environ['FAKE_GH'])
+s = json.loads(store.read_text())
+args = sys.argv[1:]
+
+
+def end(code=0, out='', err=''):
+    store.write_text(json.dumps(s))
+    sys.stdout.write(out); sys.stderr.write(err)
+    sys.exit(code)
+
+
+def fault(on):
+    for f in s['faults']:
+        if f['on'] == on:
+            s['faults'].remove(f)
+            return f['how']
+
+
+def by_tag(tag):
+    return next((r for r in s['releases'] if r['tag_name'] == tag), None)
+
+
+def option(name):
+    return args[args.index(name) + 1] if name in args else None
+
+
+def number():
+    s['next'] = s.get('next', 100) + 1
+    return s['next']
+
+
+def call(on, work):
+    how = fault(on)
+    s['log'].append(on + (f' [{how}]' if how else ''))
+    if how == 'hang':
+        store.write_text(json.dumps(s)); time.sleep(60)
+    if how and how.isdigit():
+        end(1, err=f'HTTP {how}: refused by the test (https://uploads.example/)\n')
+    out = work(how)
+    if how == 'broken':
+        end(1, err='HTTP 408: Upload body timed out due to inactivity (https://uploads.example/)\n')
+    if how == 'lost':
+        end(1, err='HTTP 502: the answer was lost (https://api.example/)\n')
+    end(0, out or '')
+
+
+if args[0] == 'api':
+    path = args[-1]
+    if 'DELETE' in args:
+        ident = int(path.rsplit('/', 1)[1])
+        r, a = next(((r, a) for r in s['releases'] for a in r['assets'] if a['id'] == ident), (None, None))
+        if not a:
+            end(1, err='gh: Not Found (HTTP 404)\n')
+        if a['state'] == 'uploaded':
+            s['violations'].append(f"deleted {a['name']}")
+        call('delete', lambda how: r['assets'].remove(a))
+    if '?' in path:
+        assert '--paginate' in args and '--slurp' in args
+        rs = s['releases']
+        call('list', lambda how: json.dumps([rs[:1], rs[1:]]))
+    r = next(r for r in s['releases'] if r['id'] == int(path.rsplit('/', 1)[1]))
+    call('view', lambda how: json.dumps(r))
+
+assert args[0] == 'release', args
+tag = args[2]
+r = by_tag(tag)
+if args[1] == 'create':
+    assert '--draft' in args and r is None, args
+    notes = Path(option('--notes-file')).read_text()
+    call('create', lambda how: s['releases'].insert(0, {
+        'id': number(), 'tag_name': tag, 'draft': True, 'name': option('--title'), 'body': notes, 'assets': []}))
+if r is None:
+    end(1, err='release not found\n')
+if args[1] == 'edit':
+    def edit(how):
+        if '--notes-file' in args:
+            r['body'] = Path(option('--notes-file')).read_text()
+        if '--draft=false' in args:
+            r['draft'] = False
+            r['latest'] = '--latest=false' not in args
+    call('edit', edit)
+if args[1] == 'upload':
+    assert '--clobber' not in args
+    for name in args[3:]:
+        f = Path(name)
+        if any(a['name'] == f.name for a in r['assets']):
+            s['log'].append(f'upload {f.name} [422]')
+            end(1, err='HTTP 422: Validation Failed\nReleaseAsset.name already exists\n')
+
+        def upload(how):
+            data = b'' if how == 'broken' else b'changed' if how == 'wrong' else f.read_bytes()
+            r['assets'].append({'id': number(), 'name': f.name, 'size': len(data),
+                                'state': 'starter' if how == 'broken' else 'uploaded',
+                                'digest': None if how == 'broken' else 'sha256:' + hashlib.sha256(data).hexdigest()})
+        call(f'upload {f.name}', upload)
+end(2, err=f'the stand-in does not know {args}\n')
