@@ -140,7 +140,7 @@ for pi in raspi-aarch64 raspi-aarch64-smp; do
   python3 - "$path/snapshots/$(cat "$path/current")/channel.json" <<'PYTHON'
 import json, sys
 entries = json.load(open(sys.argv[1]))['body']['entries']
-assert [e['descriptor']['body']['target'] for e in entries] == ['aarch64-aros-v1-native']
+assert [e['descriptor']['body']['target'] for e in entries] == ['aarch64-aros-v1-raspi']
 PYTHON
   echo "PASS $pi publishes AArch64"
 done

@@ -63,6 +63,8 @@ def main():
     if expected and a.arch and expected != a.arch:
         ap.error(f'{a.platform} requires --arch {expected}')
     a.arch = a.arch or expected or 'x86_64'
+    # Match the runtime selected when building C:apkg in build-raspi.yml.
+    runtime = 'raspi' if a.platform in ('raspi-aarch64', 'raspi-aarch64-smp') else 'native'
     exclude = set(a.exclude or ['Developer', 'efi'])
     apkg = a.apkg_source / 'build/apkg'
 
@@ -107,13 +109,13 @@ def main():
         pkg = work / f'{a.name}-{a.version}-r{a.revision}.pkg'
         run(sys.executable, a.apkg_source / 'tools/apkg-build', drawer, '--output', pkg,
             '--sign', a.keys / 'author.key', '--authority', identity['authority'],
-            '--runtime', 'native', '--engine', apkg)
+            '--runtime', runtime, '--engine', apkg)
         run(sys.executable, a.apkg_source / 'tools/apkg-channel', pkg, '--directory', a.channel,
             '--id', identity['channel'], '--sign', a.keys / 'channel.key', '--engine', apkg)
         size = pkg.stat().st_size
     print(json.dumps({'name': a.name, 'version': a.version, 'revision': a.revision, 'files': len(names),
                       'configuration_files': len(config), 'archive_bytes': size,
-                      'channel_id': identity['channel'], 'target': f'{a.arch}-aros-{a.abi}-native'}))
+                      'channel_id': identity['channel'], 'target': f'{a.arch}-aros-{a.abi}-{runtime}'}))
 
 
 if __name__ == '__main__':

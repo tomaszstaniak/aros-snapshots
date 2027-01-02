@@ -54,9 +54,15 @@ with tempfile.TemporaryDirectory() as tmp:
         ids.write_text(json.dumps(identities))
         pack(platform, '20270102')
         assert entries(platform) == [('20270101', 'x86_64-aros-v1-native'),
-                                     ('20270102', 'aarch64-aros-v1-native')]
+                                     ('20270102', 'aarch64-aros-v1-raspi')]
+        root = work / ('installed-' + platform)
+        root.mkdir()
+        subprocess.run([engine / 'build/apkg', 'channel-update', root, work / platform,
+                        identities['channels'][platform], 'aros-base', '--policy', keys / 'policy.json',
+                        '--target', 'aarch64-aros-v1-raspi', '--yes'], check=True)
+        assert (root / 'C/Copy').read_text() == 'test'
         subprocess.run([sys.executable, scripts / 'prune-channel.py', '--directory', work / platform,
                         '--keep', '1', '--pi-history', '--id', identities['channels'][platform],
                         '--sign', keys / 'channel.key', '--apkg-source', engine], check=True)
-        assert entries(platform) == [('20270102', 'aarch64-aros-v1-native')]
+        assert entries(platform) == [('20270102', 'aarch64-aros-v1-raspi')]
         print(platform, 'target and retention OK')

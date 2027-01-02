@@ -69,7 +69,7 @@ def main():
             if a.pi_history and body['name'] == 'aros-base' and target == 'x86_64-aros-v1-native':
                 # Historical Pi packages used the default PC target. Keep the
                 # same total history while those entries age out unchanged.
-                target = 'aarch64-aros-v1-native'
+                target = 'aarch64-aros-v1-raspi'
             groups.setdefault((body['authority'], body['name'], target), []).append(e)
         dropped = []
         for group in groups.values():

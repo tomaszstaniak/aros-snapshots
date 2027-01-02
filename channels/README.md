@@ -60,3 +60,14 @@ address that resolves nowhere, a local drawer, keys made for a run).
 The release is made as a draft, aros-base goes into the channel, and
 then the release is made public. Trial builds use keys made for the run
 and are never published.
+
+## Raspberry Pi package targets
+
+The plain and SMP channels have different IDs. Both use the target
+`aarch64-aros-v1-raspi`, matching the apkg runtime on the SD card.
+Older Pi channel entries through 1 January 2027 were labelled
+`x86_64-aros-v1-native` by mistake. They count towards the same seven
+builds until they leave the channel. The Pi images shipped without a
+configured system package root. If you manually set up a root with the
+old PC target, it cannot select new Pi packages. Keep that installation
+intact and test a separate root with the Pi target before migrating.

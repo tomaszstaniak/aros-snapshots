@@ -144,7 +144,7 @@ id=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["channels"]
 
 history=
 case "$platform" in
-  raspi-aarch64|raspi-aarch64-smp) history=--pi-history; target=aarch64-aros-v1-native ;;
+  raspi-aarch64|raspi-aarch64-smp) history=--pi-history; target=aarch64-aros-v1-raspi ;;
   pc-x86_64) target=x86_64-aros-v1-native ;;
   *) stop "unknown platform $platform" ;;
 esac
