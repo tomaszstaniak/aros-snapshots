@@ -449,43 +449,33 @@ jobs:
               echo "::error::$before was built from the same aros-snapshots commit and apkg; a revision needs a change"; exit 1
             fi
           fi
-          if gh release view "$tag" >/dev/null 2>&1; then
-            have=$(gh release view "$tag" --json assets -q '.assets[].name')
-          else
-            have=
-          fi
-          new="$ROOT/new" && mkdir -p "$new"
-          added=
+          groups=()
           for v in plain smp; do
             d="$ROOT/variants/raspi-$v/out"
-            ls "$d"/*-system.tar.xz >/dev/null 2>&1 || continue
-            system=$(basename "$(ls "$d"/*-system.tar.xz)")
-            if printf '%s\n' "$have" | grep -qxF "$system"; then continue; fi
-            cp "$d"/* "$new/"; added="$added $v"
+            if ls "$d"/*-system.tar.xz >/dev/null 2>&1; then groups+=(--group "$v=$d"); fi
           done
-          for f in "$src"/*; do
-            printf '%s\n' "$have" | grep -qxF "$(basename "$f")" || cp "$f" "$new/"
-          done
-          if [ -z "$added" ]; then
-            if [ -n "$have" ]; then
-              echo "Release $tag has every variant that passed in this run already, nothing added." >> "$GITHUB_STEP_SUMMARY"
-              exit 0
-            fi
+          if [ "${#groups[@]}" = 0 ]; then
             echo "No variant built and started: nothing published." >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
-          if [ -z "$have" ]; then
-            # A new release stays a draft until its variants are in the
-            # nightly channel (the last step makes it public).
-            printf 'Being published.\n' > "$ROOT/notes.md"
-            gh release create "$tag" --draft --title "AROS raspi-aarch64 snapshot $day-${SHA:0:8}$REVSUFFIX" --latest=false \
-              --notes-file "$ROOT/notes.md" "$new"/*
-            echo "draft=1" >> "$GITHUB_OUTPUT"
-          else
-            gh release upload "$tag" "$new"/*
+          # A new release stays a draft until its variants are in the
+          # nightly channel (the last step makes it public). A draft left by
+          # a run that stopped is finished only with the same bytes, and its
+          # variants go into the channel too; a variant that is public
+          # already stays as it is.
+          printf 'Being published.\n' > "$ROOT/notes.md"
+          record="$ROOT/release.json"
+          python3 scripts/release-assets.py put --tag "$tag" --title "AROS raspi-aarch64 snapshot $day-${SHA:0:8}$REVSUFFIX" \
+            --notes-file "$ROOT/notes.md" --record "$record" "${groups[@]}" --group "sources=$src"
+          added=$(python3 -c 'import json,sys; g=json.load(open(sys.argv[1]))["groups"]; print("".join(" "+v for v in ("plain","smp") if g.get(v)=="added"))' "$record")
+          if [ -z "$added" ]; then
+            echo "Release $tag has every variant that passed in this run already, nothing added." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
           fi
+          draft=$(python3 -c 'import json,sys; print(int(json.load(open(sys.argv[1]))["draft"]))' "$record")
+          if [ "$draft" = 1 ]; then echo "draft=1" >> "$GITHUB_OUTPUT"; fi
           # The notes describe what the release holds now.
-          all=$(gh release view "$tag" --json assets -q '.assets[].name')
+          all=$(python3 -c 'import json,sys; print("\n".join(json.load(open(sys.argv[1]))["names"]))' "$record")
           present=; missing=
           for v in plain smp; do
             if printf '%s\n' "$all" | grep -q "^aros-$TARGET$([ $v = smp ] && echo -smp)-$day-${SHA:0:8}$REVSUFFIX-system.tar.xz$"; then
@@ -516,7 +506,7 @@ jobs:
               echo "Revision $REV for this date: $REASON"
             fi
           } > "$ROOT/notes.md"
-          gh release edit "$tag" --notes-file "$ROOT/notes.md"
+          python3 scripts/release-assets.py notes --tag "$tag" --notes-file "$ROOT/notes.md"
           echo "Published [$tag]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$tag), added:$added; the release holds:$present" >> "$GITHUB_STEP_SUMMARY"
           echo "added=$added" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
@@ -555,7 +545,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.release.outputs.tag }}
         run: |
-          gh release edit "$TAG" --draft=false --latest=false
+          python3 scripts/release-assets.py publish --record "$ROOT/release.json" -- --latest=false
           echo "Public: [$TAG]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG)" >> "$GITHUB_STEP_SUMMARY"
 
   report-failure:

@@ -114,6 +114,10 @@ Snapshots:
   snapshots`, `Test installing a snapshot and updating it to a newer one`,
   `Test an AROS boot ISO`: the nightly tests above, on any published
   snapshot.
+- `Test the release uploader`: how the nightlies put their files into a
+  GitHub release, against a stand-in for `gh`: uploads that break off, a
+  draft finished by a later run, a draft of another build and a public
+  release left as they are.
 - `Test reference snapshots`: promotion of real nightlies into a drawer,
   the refusals (incomplete files, no test evidence, a second promotion),
   publishing through a draft release stopped and resumed (never
